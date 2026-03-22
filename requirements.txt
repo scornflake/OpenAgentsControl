@@ -1,0 +1,12 @@
+# Training / eval stack (Unsloth, llama-cpp-python, Zendesk deps, etc.).
+unsloth-mlx>=0.4.0; sys_platform == "darwin"     # M4 Pro
+unsloth>=2025.12.0; sys_platform != "darwin"     # 3090
+mlx-lm
+llama-cpp-python
+fastapi
+uvicorn
+pandas
+datasets
+tqdm
+httpx>=0.27.0
+python-dotenv>=1.0.0

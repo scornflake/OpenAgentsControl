@@ -1,0 +1,14 @@
+@echo off
+REM Pull N tickets from Zendesk with progress bar (stage 1). See docs/features/zendesk.md
+cd /d "%~dp0"
+if "%~1"=="" (
+  echo Usage: %~nx0 N [extra pull args...]
+  echo Example: %~nx0 25
+  exit /b 1
+)
+set "PY=%~dp0.venv\Scripts\python.exe"
+if exist "%PY%" (
+  "%PY%" -m scripts.zendesk pull --limit %~1 %2 %3 %4 %5 %6 %7 %8 %9
+) else (
+  python -m scripts.zendesk pull --limit %~1 %2 %3 %4 %5 %6 %7 %8 %9
+)

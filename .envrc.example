@@ -1,0 +1,3 @@
+# Optional: copy to .envrc and run "direnv allow" in this directory.
+# Auto-activates the project venv when you cd here (requires https://direnv.net/).
+source .venv/bin/activate

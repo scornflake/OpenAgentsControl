@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import argparse
+import sys
+
+from scripts.zendesk import __version__
+from scripts.zendesk.pull import run_pull
+from scripts.zendesk.to_ndjson import run_to_ndjson
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="python -m scripts.zendesk",
+        description="Zendesk ingest: pull raw tickets + comments, or convert to NDJSON (stage 2).",
+    )
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    pull = sub.add_parser("pull", help="Stage 1: incremental export to data/raw_zendesk/{id}.json")
+    pull.add_argument(
+        "--data-dir",
+        default="data/raw_zendesk",
+        help="Directory for per-ticket JSON and sync_state.json (default: data/raw_zendesk)",
+    )
+    pull.add_argument(
+        "--since-id",
+        type=int,
+        dest="since_id",
+        metavar="TICKET_ID",
+        help=(
+            "Zendesk numeric ticket id: fetch that ticket, use its updated_at as incremental "
+            "start_time (Unix seconds UTC), then run incremental export and overwrite matching files."
+        ),
+    )
+    pull.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print incremental pages only; do not write ticket files or sync_state.json",
+    )
+    pull.add_argument(
+        "--reset-state",
+        action="store_true",
+        help="Delete sync_state.json before run (does not delete ticket JSON files)",
+    )
+    pull.add_argument(
+        "--next-one",
+        action="store_true",
+        help="Write only the first ticket from the incremental stream (same as --limit 1; for eyeball testing)",
+    )
+    pull.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Stop after writing N tickets from the stream (default: no limit). Shows a progress bar unless --no-progress. Use 1 or --next-one for a single sample.",
+    )
+    pull.add_argument(
+        "--progress",
+        action="store_true",
+        help="Show a ticket progress bar for unlimited pulls (no --limit); off by default for large backfills",
+    )
+    pull.add_argument(
+        "--no-progress",
+        action="store_true",
+        help="Disable the progress bar (for --limit / --next-one, bar is on by default)",
+    )
+    pull.add_argument(
+        "--clear-all",
+        action="store_true",
+        help="Delete sync_state.json and all per-ticket *.json in --data-dir, then exit (no API calls). Requires --yes.",
+    )
+    pull.add_argument(
+        "--yes",
+        action="store_true",
+        help="Confirm destructive operations (--clear-all)",
+    )
+    pull.add_argument(
+        "--concurrency",
+        type=int,
+        default=6,
+        metavar="N",
+        help=(
+            "Max concurrent ticket comment fetches per incremental page (default: 6). "
+            "Incremental export stays serial; rate limits are enforced via response headers and 429."
+        ),
+    )
+    pull.set_defaults(_run=lambda a: run_pull(a))
+
+    ndj = sub.add_parser(
+        "to-ndjson",
+        help="Stage 2: raw JSON files to NDJSON (not implemented yet)",
+    )
+    ndj.add_argument(
+        "--data-dir",
+        default="data/raw_zendesk",
+        help="Input directory with per-ticket JSON",
+    )
+    ndj.add_argument(
+        "--output",
+        default="data/processed/tickets.ndjson",
+        help="Output NDJSON path (default: data/processed/tickets.ndjson)",
+    )
+    ndj.set_defaults(_run=lambda a: run_to_ndjson(a))
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = argv if argv is not None else sys.argv[1:]
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    fn = getattr(args, "_run", None)
+    if fn is None:
+        parser.print_help()
+        return 2
+    return int(fn(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

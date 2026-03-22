@@ -1,0 +1,46 @@
+# Initial review — TODO checklist
+
+Work through these in order where dependencies apply. Check items off as you complete them.
+
+## TODO
+
+### 1. Zendesk data pipeline (extraction + splits)
+
+Full detail, file layout, incremental sync, and sub-checklists: **[docs/features/zendesk.md](features/zendesk.md)**.
+
+- [ ] **1a — Extraction to local** — complete the [Extraction to local (1a)](features/zendesk.md#extraction-to-local-1a) checklist in the Zendesk doc.
+- [ ] **1b — Separating into datasets** — complete the [Separating into datasets (1b)](features/zendesk.md#separating-into-datasets-1b) checklist in the Zendesk doc.
+
+---
+
+### 2. Training and experiment setup
+
+- [ ] Pin Python and document OS-specific Unsloth vs MLX (see `requirements.txt` and comments in `scripts/train.py`).
+- [ ] Add `config/base_config.yaml` (or equivalent) for shared hyperparameters and paths if you want one place to edit runs.
+- [ ] Run initial SFT with `scripts/train.py`; store adapters under `experiments/<run>/adapter`.
+- [ ] Validate `scripts/continue_train.py` against Unsloth’s recommended “resume LoRA / incremental data” flow; confirm checkpoint vs adapter semantics.
+
+---
+
+### 3. Evaluation
+
+- [ ] Export or obtain GGUF models for models you want to compare (`scripts/generate_batch.py`).
+- [ ] Run generations on the held-out test set; inspect failure modes.
+- [ ] Run `scripts/judge.py` with a judge GGUF; optionally parse scores from raw judgments or standardize output format.
+- [ ] Track results per experiment (e.g. under `experiments/generations/` and a single eval summary file).
+
+---
+
+### 4. Inference and product
+
+- [ ] Define merge/export pipeline from LoRA adapter to deployment format (GGUF, HF, etc.).
+- [ ] Add or wire `backend/` (e.g. FastAPI) so prompts match `DATA_FORMAT.md` at inference time.
+- [ ] If adding RAG later: ingestion, chunking, retrieval, and eval that includes retrieval — only after baseline full-context SFT is stable.
+
+---
+
+### 5. Repo hygiene
+
+- [ ] Keep `DATA_FORMAT.md` as the single source of truth for message structure; update if the live prompt changes.
+- [ ] Add `README.md` usage examples and data layout (see root `README.md`).
+- [ ] Ignore secrets, large exports, and checkpoints in `.gitignore` as appropriate.

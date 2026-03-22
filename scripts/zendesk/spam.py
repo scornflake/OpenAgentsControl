@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+from typing import Any, Sequence
+
+# Same phrase list as docs/detect_spam.md (parity with reference SpamDetector).
+# Short tokens (e.g. "eth") can false-positive on legitimate text; tune if needed.
+DEFAULT_SPAM_PHRASES: tuple[str, ...] = (
+    "eth coins",
+    "eth",
+    "unclaimed coin",
+    "unclaimed bitcoin",
+    "receipt of your coins",
+    "miss out on your coins",
+    "bitcoin",
+    "your coins",
+    "coin receipt",
+    "coin balance",
+    "verify your wallet",
+    "acne",
+)
+
+
+def is_spam_ticket(
+    ticket: dict[str, Any],
+    spam_phrases: Sequence[str] | None = None,
+) -> bool:
+    """
+    True if any phrase appears in subject or description (case-insensitive substring match).
+    """
+    phrases = spam_phrases if spam_phrases is not None else DEFAULT_SPAM_PHRASES
+    subj = str(ticket.get("subject") or "").lower()
+    desc = str(ticket.get("description") or "").lower()
+    hay = f"{subj}\n{desc}"
+    return any(p.lower() in hay for p in phrases)
+
+
+def should_skip_ticket(ticket: dict[str, Any]) -> bool:
+    """Privacy scrub or spam: omit from export / downstream."""
+    if str(ticket.get("subject") or "") == "SCRUBBED":
+        return True
+    return is_spam_ticket(ticket)
+
+
+def should_skip_stored_export(record: dict[str, Any]) -> bool:
+    """
+    Second-pass filter for raw per-ticket JSON ({ "ticket", "comments", ... }).
+    Use when walking data/raw_zendesk/*.json (e.g. to-ndjson).
+    """
+    raw = record.get("ticket")
+    if not isinstance(raw, dict):
+        return False
+    return should_skip_ticket(raw)

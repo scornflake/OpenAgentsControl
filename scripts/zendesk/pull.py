@@ -14,6 +14,7 @@ from tqdm import tqdm
 
 from scripts.zendesk.client import ZendeskAsyncClient
 from scripts.zendesk.config import ZendeskConfig, print_zendesk_connection_banner
+from scripts.zendesk.spam import should_skip_ticket
 from scripts.zendesk.state import SyncState
 from scripts.zendesk.timefmt import format_start_time_line, zendesk_iso_to_unix_seconds
 
@@ -44,6 +45,26 @@ def _incremental_cursor_unix_for_ticket(t: dict[str, Any]) -> int:
     if not updated:
         raise ValueError(f"Ticket {t.get('id')} has no generated_timestamp or updated_at")
     return zendesk_iso_to_unix_seconds(str(updated))
+
+
+def _parse_resume_skip_ids(loaded: dict[str, Any] | None) -> set[int]:
+    """Ticket ids already written at the current incremental start_time (see incremental_resume_skip_ids)."""
+    if not loaded:
+        return set()
+    out: set[int] = set()
+    raw_list = loaded.get("incremental_resume_skip_ids")
+    if isinstance(raw_list, list):
+        for x in raw_list:
+            if isinstance(x, int):
+                out.add(x)
+            elif isinstance(x, str) and x.strip().isdigit():
+                out.add(int(x.strip()))
+    legacy = loaded.get("incremental_resume_skip_ticket_id")
+    if isinstance(legacy, int):
+        out.add(legacy)
+    elif isinstance(legacy, str) and legacy.strip().isdigit():
+        out.add(int(legacy.strip()))
+    return out
 
 
 def _default_initial_start_time() -> int:
@@ -109,15 +130,23 @@ async def _fetch_comments_for_tickets(
     client: ZendeskAsyncClient,
     tickets: list[dict[str, Any]],
     concurrency: int,
-) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
+):
+    """Yield ``(ticket, comments, error_or_None)`` as each ticket completes."""
     sem = asyncio.Semaphore(max(1, concurrency))
 
-    async def one(t: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    async def one(
+        t: dict[str, Any],
+    ) -> tuple[dict[str, Any], list[dict[str, Any]], Exception | None]:
         async with sem:
-            comments = await client.list_comments(int(t["id"]))
-            return t, comments
+            try:
+                comments = await client.list_comments(int(t["id"]))
+                return t, comments, None
+            except Exception as e:
+                return t, [], e
 
-    return await asyncio.gather(*[one(t) for t in tickets])
+    tasks = [asyncio.ensure_future(one(t)) for t in tickets]
+    for fut in asyncio.as_completed(tasks):
+        yield await fut
 
 
 async def _run_pull_async(args: argparse.Namespace) -> int:
@@ -150,6 +179,7 @@ async def _run_pull_async(args: argparse.Namespace) -> int:
         print("Removed sync state file (reset).")
 
     async with ZendeskAsyncClient(cfg) as client:
+        loaded_state: dict[str, Any] | None = None
         since_note = ""
         if args.since_id is not None:
             unix_from_ticket, iso_raw = await _resolve_start_time_from_since_id(
@@ -161,14 +191,16 @@ async def _run_pull_async(args: argparse.Namespace) -> int:
                 f"-> start_time {unix_from_ticket}, clamped for API to {start_time})"
             )
         else:
-            loaded = state_store.load()
-            if loaded and "next_start_time_unix" in loaded:
-                start_time = int(loaded["next_start_time_unix"])
+            loaded_state = state_store.load()
+            if loaded_state and "next_start_time_unix" in loaded_state:
+                start_time = int(loaded_state["next_start_time_unix"])
             else:
                 start_time = _default_initial_start_time()
             start_time = _clamp_start_time(start_time)
 
-        print(format_start_time_line(start_time, "start_time for this run") + since_note)
+        resume_skip_ids = _parse_resume_skip_ids(loaded_state)
+
+        print(format_start_time_line(start_time, "start_time for this run") + since_note, flush=True)
 
         bounded = max_tickets is not None
         want_progress = (not getattr(args, "no_progress", False)) and (
@@ -187,6 +219,8 @@ async def _run_pull_async(args: argparse.Namespace) -> int:
         current_start = start_time
         pages = 0
         tickets_written = 0
+        ignored_spam_scrubbed = 0
+        comment_errors_total = 0
         stopped_for_limit = False
         last_end_time: int | None = None
         last_end_of_stream = True
@@ -206,22 +240,42 @@ async def _run_pull_async(args: argparse.Namespace) -> int:
                     body = await client.incremental_tickets_page(current_start)
 
                 pages += 1
-                tickets = body.get("tickets") or []
+                raw_tickets = body.get("tickets") or []
+                tickets = list(raw_tickets)
+                # Same Unix second can include many tickets; API order is not necessarily by id.
+                # Drop any ticket ids we've already written at this start_time (tracked in state).
+                if resume_skip_ids and next_url is None and tickets:
+                    removed_ids = sorted(
+                        int(t["id"]) for t in tickets if int(t["id"]) in resume_skip_ids
+                    )
+                    if removed_ids:
+                        print(
+                            "  (resume) skipping ticket id(s) already written at this incremental cursor "
+                            f"(same start_time bucket): {removed_ids}"
+                        )
+                    tickets = [t for t in tickets if int(t["id"]) not in resume_skip_ids]
                 last_end_time = body.get("end_time")
                 last_end_of_stream = bool(body.get("end_of_stream", True))
                 next_page = body.get("next_page")
                 last_next_page = next_page if isinstance(next_page, str) else None
 
                 processed_in_page = 0
+                skipped_spam_on_page = 0
                 batch: list[dict[str, Any]] = []
                 for t in tickets:
-                    if max_tickets is not None and tickets_written >= max_tickets:
-                        stopped_for_limit = True
-                        break
-                    batch.append(t)
                     if max_tickets is not None and tickets_written + len(batch) >= max_tickets:
                         stopped_for_limit = True
                         break
+                    if should_skip_ticket(t):
+                        skipped_spam_on_page += 1
+                        continue
+                    batch.append(t)
+                ignored_spam_scrubbed += skipped_spam_on_page
+                if skipped_spam_on_page:
+                    print(
+                        f"  ignored {skipped_spam_on_page} spam/scrubbed ticket(s) on this page "
+                        "(no comments fetched)"
+                    )
 
                 if args.dry_run:
                     for t in batch:
@@ -236,13 +290,28 @@ async def _run_pull_async(args: argparse.Namespace) -> int:
                         if max_tickets is not None and tickets_written >= max_tickets:
                             stopped_for_limit = True
                 elif batch:
-                    pairs = await _fetch_comments_for_tickets(client, batch, concurrency)
-                    for t, comments in pairs:
+                    page_errors = 0
+                    async for t, comments, err in _fetch_comments_for_tickets(
+                        client, batch, concurrency
+                    ):
+                        processed_in_page += 1
+                        if err is not None:
+                            page_errors += 1
+                            print(
+                                f"  WARNING: failed to fetch comments for ticket "
+                                f"{t.get('id')}: {err}",
+                                flush=True,
+                            )
+                            continue
                         tid = int(t["id"])
                         _write_ticket_file(raw_dir, t, comments)
-                        last_written_ticket = t
+                        cursor = _incremental_cursor_unix_for_ticket(t)
+                        if (
+                            last_written_ticket is None
+                            or cursor > _incremental_cursor_unix_for_ticket(last_written_ticket)
+                        ):
+                            last_written_ticket = t
                         tickets_written += 1
-                        processed_in_page += 1
                         if pbar is not None:
                             pbar.update(1)
                             pbar.set_postfix_str(f"id={tid}", refresh=False)
@@ -250,9 +319,15 @@ async def _run_pull_async(args: argparse.Namespace) -> int:
                             print(f"  ... wrote {tickets_written} tickets so far")
                         if max_tickets is not None and tickets_written >= max_tickets:
                             stopped_for_limit = True
+                            break
+                    comment_errors_total += page_errors
+                    if page_errors:
+                        print(
+                            f"  {page_errors} ticket(s) had comment fetch errors on this page"
+                        )
 
                 if stopped_for_limit:
-                    skipped_same_page = len(tickets) - processed_in_page
+                    skipped_same_page = len(raw_tickets) - processed_in_page
                     more_pages = bool(last_next_page)
                     ticket_cursor_for_note = (
                         not args.dry_run
@@ -323,10 +398,33 @@ async def _run_pull_async(args: argparse.Namespace) -> int:
                 "tickets_processed": tickets_written,
             }
             if use_ticket_cursor and last_written_ticket is not None:
-                payload["next_start_time_ticket_id"] = int(last_written_ticket["id"])
+                tid = int(last_written_ticket["id"])
+                payload["next_start_time_ticket_id"] = tid
+                new_cursor = int(next_for_state)
+                prev_cursor: int | None = None
+                if loaded_state and "next_start_time_unix" in loaded_state:
+                    prev_cursor = int(loaded_state["next_start_time_unix"])
+                if prev_cursor is not None and prev_cursor == new_cursor:
+                    merged_skip = set(_parse_resume_skip_ids(loaded_state))
+                else:
+                    merged_skip = set()
+                merged_skip.add(tid)
+                payload["incremental_resume_skip_ids"] = sorted(merged_skip)
             state_store.save(payload)
 
-        print(f"Pages fetched: {pages}, ticket files written (or dry-run lines): {tickets_written}")
+        print(
+            f"Pages fetched: {pages}, ticket files written (or dry-run lines): {tickets_written}"
+            + (
+                f", ignored spam/scrubbed: {ignored_spam_scrubbed}"
+                if ignored_spam_scrubbed
+                else ""
+            )
+            + (
+                f", comment fetch errors: {comment_errors_total}"
+                if comment_errors_total
+                else ""
+            )
+        )
         if last_end_time is not None:
             print(
                 format_start_time_line(

@@ -26,9 +26,9 @@ def _mask_email(email: str) -> str:
 
 def print_zendesk_connection_banner(cfg: ZendeskConfig) -> None:
     """Log which Zendesk account is used without exposing full credentials."""
-    print(f"Zendesk host: {cfg.base_url}")
-    print(f"API email (masked): {_mask_email(cfg.email)}")
-    print(f"API token (masked): {_mask_secret(cfg.api_token)}")
+    print(f"Zendesk host: {cfg.base_url}", flush=True)
+    print(f"API email (masked): {_mask_email(cfg.email)}", flush=True)
+    print(f"API token (masked): {_mask_secret(cfg.api_token)}", flush=True)
 
 
 def load_dotenv_from_repo() -> None:

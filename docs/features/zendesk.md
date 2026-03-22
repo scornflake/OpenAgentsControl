@@ -67,7 +67,7 @@ python -m scripts.zendesk to-ndjson   # not implemented yet
 
 ### Behaviour
 
-- **Default:** read/write **`sync_state.json`** so daily or on-demand runs continue from the last successful incremental cursor (`next_start_time_unix`, usually from the previous run’s `end_time`; after **`--limit` / `--next-one`** stops mid-page, from the last written ticket’s cursor — see `next_start_time_source` in the JSON).
+- **Default:** read/write **`sync_state.json`** so daily or on-demand runs continue from the last successful incremental cursor (`next_start_time_unix`, usually from the previous run’s `end_time`; after **`--limit` / `--next-one`** stops mid-page, from the last written ticket’s cursor — see `next_start_time_source` in the JSON). Because Zendesk’s incremental `start_time` is inclusive (and many tickets can share the same Unix second), the next run may repeat tickets; the pull stores **`incremental_resume_skip_ids`** (ticket ids already written at this `next_start_time_unix`) so those rows are dropped from the first incremental page and the rest of the page can proceed.
 - **`--since-id`:** Uses that ticket’s **`updated_at`** as the incremental `start_time`, then exports; **overwrites** `data/raw_zendesk/{id}.json` for returned tickets; still **updates** `sync_state.json` at the end.
 - **Storage:** one JSON file per ticket: **`data/raw_zendesk/{ticket_id}.json`**. Raw dir is gitignored.
 

@@ -171,6 +171,8 @@ class ZendeskAsyncClient:
         self._timeout = timeout
         self._watermark = _rate_limit_watermark()
         self._pace_fallback = _pace_fallback_seconds()
+        self._pace_lock = asyncio.Lock()
+        self._paced_until: float = 0.0
         self._client = httpx.AsyncClient(
             base_url=config.base_url,
             auth=(f"{config.email}/token", config.api_token),
@@ -195,12 +197,27 @@ class ZendeskAsyncClient:
                 await asyncio.sleep(wait)
                 continue
             r.raise_for_status()
-            await pace_after_success_async(
-                r,
-                watermark=self._watermark,
-                fallback_sleep=self._pace_fallback,
-            )
+            await self._coordinated_pace(r)
             return r
+
+    async def _coordinated_pace(self, response: httpx.Response) -> None:
+        """Sleep when rate-limit remaining is low, coordinating across concurrent tasks."""
+        remaining = _header_int(
+            response.headers,
+            "x-rate-limit-remaining",
+            "ratelimit-remaining",
+        )
+        if remaining is None or remaining > self._watermark:
+            return
+        async with self._pace_lock:
+            now = asyncio.get_running_loop().time()
+            if now < self._paced_until:
+                return
+            reset_sec = _header_int(response.headers, "ratelimit-reset")
+            wait = float(reset_sec) if reset_sec is not None else self._pace_fallback
+            if wait > 0:
+                self._paced_until = now + wait
+                await asyncio.sleep(wait)
 
     async def get_ticket(self, ticket_id: int) -> dict[str, Any]:
         r = await self._get(f"/api/v2/tickets/{ticket_id}.json")

@@ -7,7 +7,8 @@ import unittest
 
 from training.data.select_answers import (
     answer_row_is_valid_mapping,
-    build_prompt,
+    build_system_prompt,
+    build_user_prompt,
     parse_llm_response,
     ticket_ids_with_valid_mapping,
 )
@@ -113,23 +114,27 @@ class AnswerRowValidMappingTests(unittest.TestCase):
 
 
 class BuildPromptTests(unittest.TestCase):
-    def test_agent_comment_indices_substituted(self) -> None:
+    def test_system_agent_comment_indices_and_json_braces(self) -> None:
+        template = 'Allowlist: {agent_comment_indices}\nExample: {{"answered":true}}'
+        out = build_system_prompt(template, "1, 3, 5")
+        self.assertIn("Allowlist: 1, 3, 5", out)
+        self.assertIn('Example: {"answered":true}', out)
+
+    def test_user_placeholders_substituted(self) -> None:
         template = (
             "Tags: {tags}\n{formatted_comments}\n"
-            "Allowlist: {agent_comment_indices}\n"
-            "Subj: {subject}\n"
+            "Subj: {subject}\nStatus: {status}\n"
         )
         ticket = {"subject": "S", "status": "open", "tags": ["a"]}
-        out = build_prompt(
+        out = build_user_prompt(
             template,
             ticket,
             "Comment 0 [Agent]: hi",
-            "1, 3, 5",
         )
-        self.assertIn("Allowlist: 1, 3, 5", out)
         self.assertIn("Comment 0 [Agent]: hi", out)
         self.assertIn("Tags: a", out)
         self.assertIn("Subj: S", out)
+        self.assertIn("Status: open", out)
 
 
 if __name__ == "__main__":

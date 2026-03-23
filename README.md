@@ -16,7 +16,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/training/zendesk/` | Zendesk ingest: `pull` (API), `to-ndjson` (stage 2, local only) — [docs/features/zendesk.md](docs/features/zendesk.md) |
 | `server/training/data/` | Dataset splits (`split`, stage 3) and answer selection (`select-answers`, stage 4) — [docs/features/zendesk.md](docs/features/zendesk.md) |
 | `server/config/answer_selection.yaml` | Stage 4 config: LLM provider, experiment name, paths |
-| `server/config/prompts/select_answer.txt` | Default prompt template for answer selection (editable) |
+| `server/config/prompts/select_answer_system.txt` / `select_answer_user.txt` | Default system and user templates for answer selection (editable) |
 | `server/setup-venv.cmd` / `server/setup-venv.zsh` | Create `.venv` and install [server/requirements.txt](server/requirements.txt) (not numbered — not part of the extract pipeline) |
 | `server/activate-venv.cmd` / `server/activate-venv.ps1` / `server/activate-venv.zsh` | Activate the project venv in the **current** shell (see Setup) |
 | `server/1-extract-next.cmd` | Windows: one sample ticket (`pull --next-one`); uses `.venv` Python if present |
@@ -157,14 +157,14 @@ openai_compat:
 To **browse** selections in a static HTML report (joins `answers.jsonl` with ticket text from the NDJSON path in the experiment snapshot), run `4-visualize.cmd data\experiments\<name>` or `python -m training.data visualize-experiment --experiment-dir ...` (writes `report.html` in the experiment folder).
 
 Each experiment creates a folder under `data/experiments/{experiment}/` containing:
-- `config.yaml` / `prompt.txt` — frozen snapshots for reproducibility
+- `config.yaml` / `prompt_system.txt` / `prompt_user.txt` — frozen snapshots for reproducibility
 - `answers.jsonl` — one entry per ticket with `comment_idx`, `confidence`, and `reasoning`
-- `parse_failures.jsonl` — if the LLM output cannot be validated (invalid JSON vs schema, or index out of range), one JSON object per line: `ticket_id`, `reason`, `prompt`, `llm_response`, `created_at`. Those tickets are **not retried** on later runs; delete a line or the file to force a retry.
+- `parse_failures.jsonl` — if the LLM output cannot be validated (invalid JSON vs schema, or index out of range), one JSON object per line: `ticket_id`, `reason`, `system_prompt`, `user_prompt`, `llm_response`, `created_at`. Those tickets are **not retried** on later runs; delete a line or the file to force a retry.
 - `experiment_summary.md` — run stats including a confidence breakdown and the prompt used
 
 Re-runs of the same experiment only process unmapped tickets (append-only). To try a different prompt or model, change `experiment:` in the config and re-run for a fresh experiment folder.
 
-The default prompt template lives at `config/prompts/select_answer.txt`. Override per-experiment by either changing `prompt_file:` in the config before the first run, or by placing a `prompt.txt` directly in the experiment folder.
+The default templates live at `config/prompts/select_answer_system.txt` and `config/prompts/select_answer_user.txt`. Override per-experiment by changing `system_prompt_file:` / `user_prompt_file:` in the config before the first run, or by placing `prompt_system.txt` and `prompt_user.txt` directly in the experiment folder.
 
 ## Training (example)
 

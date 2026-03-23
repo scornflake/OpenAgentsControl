@@ -16,7 +16,7 @@ LLM-produced rows store the full raw model text in ``llm_response`` plus
 ``ticket_summary`` and ``comments_summary`` from the parsed JSON.
 
 Tickets whose LLM output fails validation are appended to
-``parse_failures.jsonl`` (ticket_id, reason, prompt, llm_response) **and** to
+``parse_failures.jsonl`` (ticket_id, reason, system_prompt, user_prompt, llm_response) **and** to
 ``answers.jsonl`` as a stub row with ``parse_failed: true`` and the same raw
 ``llm_response`` for debugging. Stub rows do **not** count as mapped; removing
 the ticket from ``parse_failures.jsonl`` allows a retry.
@@ -34,6 +34,12 @@ from typing import Any
 import yaml
 from tqdm import tqdm
 
+from training.data.date_window import (
+    DateWindowBounds,
+    filter_tickets_by_date_window,
+    format_date_window_header,
+    parse_date_window_from_config,
+)
 from training.data.providers import get_provider
 from training.data.select_answer_schema import parse_select_answer_json
 from training.zendesk.authors_config import load_author_map
@@ -42,7 +48,16 @@ from training.zendesk.authors_config import load_author_map
 # Config loading
 # ---------------------------------------------------------------------------
 
-_REQUIRED_TOP_KEYS = {"experiment", "provider", "generation", "prompt_file", "input", "output_dir", "agent_ids_config"}
+_REQUIRED_TOP_KEYS = {
+    "experiment",
+    "provider",
+    "generation",
+    "system_prompt_file",
+    "user_prompt_file",
+    "input",
+    "output_dir",
+    "agent_ids_config",
+}
 
 
 def load_config(path: Path) -> dict[str, Any]:
@@ -67,23 +82,36 @@ def init_experiment(cfg: dict[str, Any], cfg_path: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     snap_cfg = out_dir / "config.yaml"
-    snap_prompt = out_dir / "prompt.txt"
+    snap_system = out_dir / "prompt_system.txt"
+    snap_user = out_dir / "prompt_user.txt"
 
     if not snap_cfg.exists():
         shutil.copy2(cfg_path, snap_cfg)
     else:
         print(f"  Resuming experiment '{exp_name}' (using existing config snapshot)")
 
-    if not snap_prompt.exists():
-        src_prompt = Path(cfg["prompt_file"])
-        if not src_prompt.is_file():
+    src_system = Path(cfg["system_prompt_file"])
+    src_user = Path(cfg["user_prompt_file"])
+    if snap_system.exists() != snap_user.exists():
+        raise SystemExit(
+            f"select-answers: experiment folder {out_dir} has incomplete prompt snapshots "
+            f"({snap_system.name} / {snap_user.name}). Remove the orphan file or add both from config."
+        )
+    if not snap_system.exists():
+        if not src_system.is_file():
             raise SystemExit(
-                f"select-answers: prompt_file not found: {src_prompt}\n"
-                "  Create it or update prompt_file in the config."
+                f"select-answers: system_prompt_file not found: {src_system}\n"
+                "  Create it or update system_prompt_file in the config."
             )
-        shutil.copy2(src_prompt, snap_prompt)
+        if not src_user.is_file():
+            raise SystemExit(
+                f"select-answers: user_prompt_file not found: {src_user}\n"
+                "  Create it or update user_prompt_file in the config."
+            )
+        shutil.copy2(src_system, snap_system)
+        shutil.copy2(src_user, snap_user)
     else:
-        print(f"  Using existing prompt snapshot in {snap_prompt}")
+        print(f"  Using existing prompt snapshots in {snap_system.name} and {snap_user.name}")
 
     return out_dir
 
@@ -132,20 +160,23 @@ def format_comments_for_prompt(
 # LLM prompt / response helpers
 # ---------------------------------------------------------------------------
 
-def build_prompt(
+def build_system_prompt(template: str, agent_comment_indices: str) -> str:
+    """Fill system template. ``agent_comment_indices`` is e.g. ``"1, 3, 5"`` (global Comment N)."""
+    return template.format(agent_comment_indices=agent_comment_indices)
+
+
+def build_user_prompt(
     template: str,
     ticket: dict[str, Any],
     formatted_comments: str,
-    agent_comment_indices: str,
 ) -> str:
-    """Fill prompt template. ``agent_comment_indices`` is e.g. ``"1, 3, 5"`` (global Comment N)."""
+    """Fill user template with ticket thread fields only."""
     tags = ticket.get("tags") or []
     return template.format(
         subject=ticket.get("subject", ""),
         status=ticket.get("status", ""),
         tags=", ".join(tags) if tags else "(none)",
         formatted_comments=formatted_comments,
-        agent_comment_indices=agent_comment_indices,
     )
 
 
@@ -194,7 +225,8 @@ def process_single_ticket(
     ticket_rec: dict[str, Any],
     *,
     agent_ids: set[int],
-    prompt_template: str,
+    system_template: str,
+    user_template: str,
     gen_cfg: dict[str, Any],
     provider: Any,
     model_name: str | None,
@@ -224,8 +256,9 @@ def process_single_ticket(
 
     formatted = format_comments_for_prompt(comments, roles)
     allow = ", ".join(str(i) for i in agent_indices)
-    prompt = build_prompt(prompt_template, ticket, formatted, allow)
-    raw_response = provider.query(prompt, gen_cfg)
+    system = build_system_prompt(system_template, allow)
+    user = build_user_prompt(user_template, ticket, formatted)
+    raw_response = provider.query(system, user, gen_cfg)
     parsed = parse_llm_response(raw_response)
 
     idx_val = parsed.get("comment_idx") if parsed else None
@@ -243,7 +276,8 @@ def process_single_ticket(
         fail_record = {
             "ticket_id": tid,
             "reason": reason,
-            "prompt": prompt,
+            "system_prompt": system,
+            "user_prompt": user,
             "llm_response": raw_response,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
@@ -364,8 +398,11 @@ def write_summary(
     limit_note: str | None = None,
     model_display: str | None = None,
     skipped_prior_validation_failures: int = 0,
+    ndjson_total: int | None = None,
+    date_window_bounds: DateWindowBounds | None = None,
 ) -> None:
-    prompt_text = (exp_dir / "prompt.txt").read_text(encoding="utf-8")
+    system_text = (exp_dir / "prompt_system.txt").read_text(encoding="utf-8")
+    user_text = (exp_dir / "prompt_user.txt").read_text(encoding="utf-8")
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S %Z")
 
     if not model_display:
@@ -376,9 +413,21 @@ def write_summary(
         "",
         f"**Run date**: {now}",
         f"**Model**: {model_display}",
-        f"**Input**: {cfg['input']} ({total_tickets} tickets)",
-        "",
     ]
+    if date_window_bounds is not None and ndjson_total is not None:
+        lines += [
+            f"**Input**: {cfg['input']}",
+            "",
+            f"- NDJSON rows: {ndjson_total}",
+            f"- Date window: {format_date_window_header(date_window_bounds)}",
+            f"- Tickets in window: {total_tickets}",
+            "",
+        ]
+    else:
+        lines += [
+            f"**Input**: {cfg['input']} ({total_tickets} tickets)",
+            "",
+        ]
     if limit_note:
         lines.append(f"**Run mode**: {limit_note}")
         lines.append("")
@@ -399,17 +448,29 @@ def write_summary(
             f"- Excluded (already in parse_failures.jsonl): {skipped_prior_validation_failures}",
             "",
         ]
+    lines += ["## Confidence breakdown", ""]
+    if date_window_bounds is not None:
+        lines.append(
+            "_(High / medium / low counts include only tickets in the configured date window.)_"
+        )
+        lines.append("")
     lines += [
-        "## Confidence breakdown",
-        "",
         f"- High: {confidence_counts.get('high', 0)}",
         f"- Medium: {confidence_counts.get('medium', 0)}",
         f"- Low: {confidence_counts.get('low', 0)} (review recommended)",
         "",
         "## Prompt used",
         "",
+        "### System (template snapshot)",
+        "",
         "```",
-        prompt_text.rstrip(),
+        system_text.rstrip(),
+        "```",
+        "",
+        "### User (template snapshot)",
+        "",
+        "```",
+        user_text.rstrip(),
         "```",
         "",
     ]
@@ -461,10 +522,31 @@ def run_select_answers(
                 return 1
             tickets.append(obj)
 
+    ndjson_total = len(tickets)
+    bounds = parse_date_window_from_config(cfg)
+    scoped_ids: set[int] | None = None
+    if bounds is not None:
+        tickets_for_queue, missing_ts, outside_win = filter_tickets_by_date_window(tickets, bounds)
+        scoped_ids = {
+            int(t["ticket"]["id"])
+            for t in tickets_for_queue
+            if isinstance(t.get("ticket"), dict) and isinstance(t["ticket"].get("id"), int)
+        }
+        tickets = tickets_for_queue
+    else:
+        missing_ts = 0
+        outside_win = 0
+
     existing = load_existing_answers(answers_path)
     successful_at_start = ticket_ids_with_valid_mapping(existing)
     failed_validation_ids = load_parse_failure_ticket_ids(parse_failures_path)
-    prompt_template = (exp_dir / "prompt.txt").read_text(encoding="utf-8")
+    system_template = (exp_dir / "prompt_system.txt").read_text(encoding="utf-8")
+    user_template = (exp_dir / "prompt_user.txt").read_text(encoding="utf-8")
+
+    if scoped_ids is not None:
+        mapped_already = len(successful_at_start & scoped_ids)
+    else:
+        mapped_already = len(successful_at_start)
 
     pending_answers = [t for t in tickets if t["ticket"]["id"] not in successful_at_start]
     skipped_prior_validation_failures = sum(
@@ -486,8 +568,17 @@ def run_select_answers(
             limit_note = f"Limit {limit} requested; {len(unmapped)} unmapped ticket(s) to process (all fit under limit)."
 
     print(f"select-answers: experiment '{cfg['experiment']}'")
-    print(f"  Input: {input_path} ({len(tickets)} tickets)")
-    print(f"  Already mapped: {len(successful_at_start)}")
+    if bounds is not None:
+        print(f"  Date window: {format_date_window_header(bounds)}")
+        print(
+            f"  Input: {input_path} (NDJSON rows: {ndjson_total}; "
+            f"in window: {len(tickets)}; outside window: {outside_win}; "
+            f"excluded missing/invalid {bounds.field}: {missing_ts})"
+        )
+        print(f"  Already mapped (in window): {mapped_already}")
+    else:
+        print(f"  Input: {input_path} ({len(tickets)} tickets)")
+        print(f"  Already mapped: {mapped_already}")
     if skipped_prior_validation_failures:
         print(
             f"  Excluded (prior LLM validation failures in {parse_failures_path.name}): "
@@ -548,7 +639,8 @@ def run_select_answers(
         record, outcome, msgs, fail_detail = process_single_ticket(
             ticket_rec,
             agent_ids=agent_ids,
-            prompt_template=prompt_template,
+            system_template=system_template,
+            user_template=user_template,
             gen_cfg=gen_cfg,
             provider=provider,
             model_name=model_name,
@@ -568,13 +660,17 @@ def run_select_answers(
             stats_parse_fail += 1
         pbar.set_postfix(llm=stats_llm, skip=stats_skipped, fail=stats_parse_fail)
 
-    # Confidence breakdown from the full answers file (including previous runs)
+    # Confidence breakdown from answers file (scoped to date window when configured)
     all_answers = load_existing_answers(answers_path)
     confidence_counts: dict[str, int] = {"high": 0, "medium": 0, "low": 0}
     not_answered_total = 0
     for ans in all_answers.values():
         if not answer_row_is_valid_mapping(ans):
             continue
+        tid = ans.get("ticket_id")
+        if scoped_ids is not None:
+            if not isinstance(tid, int) or tid not in scoped_ids:
+                continue
         level = ans.get("confidence", "low")
         confidence_counts[level] = confidence_counts.get(level, 0) + 1
         if (
@@ -588,7 +684,7 @@ def run_select_answers(
         exp_dir=exp_dir,
         cfg=cfg,
         total_tickets=len(tickets),
-        mapped_previous=len(successful_at_start),
+        mapped_previous=mapped_already,
         mapped_this_run=mapped_this_run,
         llm_selected=stats_llm,
         skipped_no_agent=stats_skipped,
@@ -598,6 +694,8 @@ def run_select_answers(
         limit_note=limit_note,
         model_display=model_name,
         skipped_prior_validation_failures=skipped_prior_validation_failures,
+        ndjson_total=ndjson_total if bounds is not None else None,
+        date_window_bounds=bounds,
     )
 
     print(

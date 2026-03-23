@@ -1,6 +1,6 @@
 # Prompt engineering reference (ticket notes)
 
-Internal notes tied to specific Zendesk ticket IDs. Use when tuning [`select_answer.txt`](select_answer.txt), interpreting model behavior, or deciding whether a row should be gold-reply training data.
+Internal notes tied to specific Zendesk ticket IDs. Use when tuning [`select_answer_system.txt`](select_answer_system.txt) / [`select_answer_user.txt`](select_answer_user.txt), interpreting model behavior, or deciding whether a row should be gold-reply training data.
 
 The model output is a **JSON object** with keys `answered`, `comment_idx`, `confidence`, `reasoning`, `ticket_summary`, `comments_summary` (see [`select_answer_schema.py`](../../training/data/select_answer_schema.py) for the canonical schema).
 

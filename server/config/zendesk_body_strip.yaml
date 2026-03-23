@@ -51,6 +51,7 @@ trailers:
   markers:
     - "**Follow Us:**"
     - "Follow Us:"
+    - "** Feedback on next iShowU **"
   marker_must_be_in_last_chars_fraction: 0.85
 
   line_start_markers:

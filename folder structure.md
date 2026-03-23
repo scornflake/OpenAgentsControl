@@ -25,7 +25,8 @@ support-trainer/
 │   │   ├── zendesk_author_ids.yaml
 │   │   ├── zendesk_export_fields.yaml
 │   │   └── prompts/
-│   │       └── select_answer.txt
+│   │       ├── select_answer_system.txt
+│   │       └── select_answer_user.txt
 │   ├── data/
 │   │   ├── raw_zendesk/            ← per-ticket JSON exports (gitignored)
 │   │   ├── processed/              ← tickets.ndjson, splits (gitignored)

@@ -51,14 +51,18 @@ class OpenAICompatProvider:
         }
 
     def probe(self, gen_cfg: dict[str, Any]) -> None:
-        prompt = (
-            "Connectivity probe. Respond with JSON only: answered=false, comment_idx=0, "
+        system = "Connectivity probe for JSON-schema output."
+        user = (
+            "Respond with JSON only: answered=false, comment_idx=0, "
             "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe."
         )
         try:
             resp = self._client.chat.completions.create(
                 model=self._model,
-                messages=[{"role": "user", "content": prompt}],
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
                 max_tokens=min(256, gen_cfg.get("max_tokens", 512)),
                 temperature=0.0,
                 response_format=self._response_format(),
@@ -74,10 +78,13 @@ class OpenAICompatProvider:
         if not content or not content.strip():
             raise RuntimeError(f"Probe returned empty content: {resp!r}")
 
-    def query(self, prompt: str, gen_cfg: dict[str, Any]) -> str:
+    def query(self, system: str, user: str, gen_cfg: dict[str, Any]) -> str:
         resp = self._client.chat.completions.create(
             model=self._model,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
             max_tokens=gen_cfg.get("max_tokens", 512),
             temperature=gen_cfg.get("temperature", 0.1),
             response_format=self._response_format(),

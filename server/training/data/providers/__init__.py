@@ -25,7 +25,7 @@ class LlmProvider(Protocol):
         """
         ...
 
-    def query(self, prompt: str, gen_cfg: dict[str, Any]) -> str:
+    def query(self, system: str, user: str, gen_cfg: dict[str, Any]) -> str:
         """Run a completion and return the response text (JSON for select-answers)."""
         ...
 

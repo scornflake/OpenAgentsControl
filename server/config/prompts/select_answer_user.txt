@@ -1,0 +1,7 @@
+=== TICKET ===
+Subject: {subject}
+Status: {status}
+Tags: {tags}
+
+=== COMMENTS ===
+{formatted_comments}

@@ -54,6 +54,7 @@ class AnthropicProvider:
 
     def _run(
         self,
+        system: str,
         user_prompt: str,
         *,
         max_tokens: int,
@@ -63,6 +64,7 @@ class AnthropicProvider:
             model=self._model,
             max_tokens=max_tokens,
             temperature=temperature,
+            system=system,
             tools=self._tools(),
             tool_choice={"type": "tool", "name": _TOOL_NAME},
             messages=[{"role": "user", "content": user_prompt}],
@@ -73,22 +75,25 @@ class AnthropicProvider:
         raise RuntimeError(f"Anthropic returned no { _TOOL_NAME!r} tool_use: {msg!r}")
 
     def probe(self, gen_cfg: dict[str, Any]) -> None:
-        prompt = (
-            "Connectivity probe. Call select_answer with answered=false, comment_idx=0, "
+        system = "Connectivity probe for tool use."
+        user = (
+            "Call select_answer with answered=false, comment_idx=0, "
             "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe."
         )
         try:
             self._run(
-                prompt,
+                system,
+                user,
                 max_tokens=min(256, gen_cfg.get("max_tokens", 512)),
                 temperature=0.0,
             )
         except Exception as e:
             raise RuntimeError(f"Anthropic probe failed: {e}") from e
 
-    def query(self, prompt: str, gen_cfg: dict[str, Any]) -> str:
+    def query(self, system: str, user: str, gen_cfg: dict[str, Any]) -> str:
         return self._run(
-            prompt,
+            system,
+            user,
             max_tokens=min(self._max_tokens, gen_cfg.get("max_tokens", 512)),
             temperature=float(gen_cfg.get("temperature", 0.1)),
         )

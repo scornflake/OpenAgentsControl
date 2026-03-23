@@ -8,13 +8,7 @@ fences) with exactly these keys: `answered` (boolean), `comment_idx` (integer),
 `ticket_summary` (string: the ticket description and what the user is asking—problem framing, distinct from the thread),
 `comments_summary` (string: summary of the comment thread only—back-and-forth, who said what, key facts).
 
-=== TICKET ===
-Subject: {subject}
-Status: {status}
-Tags: {tags}
-
-=== COMMENTS ===
-{formatted_comments}
+The user message contains `=== TICKET ===` and `=== COMMENTS ===` with the thread. Comments are labeled "Comment 0", "Comment 1", … in the user message.
 
 === INSTRUCTIONS ===
 First decide whether **any** allowlisted agent comment qualifies as gold
@@ -60,8 +54,6 @@ Allowlist (staff replies only — `comment_idx` must be one of these indices):
 {agent_comment_indices}
 
 Other comments are context only; do not choose them for `comment_idx`.
-
-Comments are labeled "Comment 0", "Comment 1", … above.
 
 **`answered` is authoritative for gold vs not gold.** `comment_idx` must **always**
 be exactly one integer from the allowlist, whether `answered` is true or false.

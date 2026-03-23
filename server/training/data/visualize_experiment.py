@@ -12,6 +12,12 @@ from urllib.parse import urlparse
 
 import yaml
 
+from training.data.date_window import (
+    DateWindowBounds,
+    format_date_window_header,
+    parse_date_window_from_config,
+    ticket_rec_matches_date_window,
+)
 from training.data.select_answers import answer_row_is_valid_mapping, classify_comments
 from training.zendesk.authors_config import load_author_map
 
@@ -110,6 +116,52 @@ def _parse_failure_header_html(ticket_id: int | None, agent_url: str | None) -> 
     return f'<p class="{cls}">{html.escape(label)}</p>'
 
 
+def _ticket_summary_under_description_html(ticket_summary: Any) -> str:
+    """LLM ticket summary below the raw Zendesk description."""
+    if ticket_summary is None or not str(ticket_summary).strip():
+        return ""
+    ts_esc = html.escape(str(ticket_summary).strip())
+    return f"""
+        <p class="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">Ticket summary</p>
+        <div class="mt-2 max-h-[28rem] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{ts_esc}</div>"""
+
+
+def _reasoning_details_html(reasoning: Any, comments_summary: Any) -> str:
+    """Expandable Reasoning block: optional comments_summary, then model reasoning text."""
+    r = str(reasoning).strip() if reasoning is not None else ""
+    cs = str(comments_summary).strip() if comments_summary is not None else ""
+    if not r and not cs:
+        return ""
+    blocks: list[str] = []
+    if cs:
+        blocks.append(
+            f"""
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Comments summary</p>
+        <p class="mt-2 whitespace-pre-wrap">{html.escape(cs)}</p>
+      </div>"""
+        )
+    if r:
+        if cs:
+            blocks.append(
+                f"""
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Model reasoning</p>
+        <p class="mt-2 whitespace-pre-wrap">{html.escape(r)}</p>
+      </div>"""
+            )
+        else:
+            blocks.append(f"""
+      <p class="mt-2 whitespace-pre-wrap">{html.escape(r)}</p>""")
+    inner = "\n".join(blocks)
+    return f"""
+      <details class="mt-3 rounded-lg border border-gray-200 bg-gray-50/80 p-3 text-sm text-gray-700">
+        <summary class="cursor-pointer font-medium text-gray-900">Reasoning</summary>
+        <div class="mt-2 space-y-4">{inner}
+        </div>
+      </details>"""
+
+
 def _error_card_title_plain(title: str) -> str:
     return f'<p class="text-sm font-semibold text-amber-900">{html.escape(title)}</p>'
 
@@ -138,6 +190,22 @@ def _load_experiment_config(experiment_dir: Path) -> dict[str, Any]:
         print(f"visualize-experiment: {cfg_path} root must be a YAML mapping", file=sys.stderr)
         raise SystemExit(1)
     return cfg
+
+
+def _skip_answer_row_for_date_window(
+    bounds: DateWindowBounds | None,
+    ticket_id: Any,
+    ticket_index: dict[int, dict[str, Any]],
+) -> bool:
+    """True when this row should be omitted from the report (in index and outside configured window)."""
+    if bounds is None:
+        return False
+    if not isinstance(ticket_id, int):
+        return False
+    rec = ticket_index.get(ticket_id)
+    if rec is None:
+        return False
+    return not ticket_rec_matches_date_window(rec, bounds)
 
 
 def _load_answers(path: Path) -> list[dict[str, Any]]:
@@ -406,6 +474,7 @@ def _report_script() -> str:
   if (showSingleAgentCb) {{
     showSingleAgentCb.addEventListener('change', applyFilters);
   }}
+  applyFilters();
   scrollSelectedIntoView();
 }})();
 </script>"""
@@ -457,6 +526,7 @@ def run_visualize_experiment(
     hide_set = {h.strip().lower() for h in (hide_confidence or []) if h and str(h).strip()}
     hide_source_set = {h.strip().lower() for h in (hide_source or []) if h and str(h).strip()}
     zendesk_fb = _effective_zendesk_subdomain(cli=zendesk_subdomain, cfg=cfg)
+    date_bounds = parse_date_window_from_config(cfg)
 
     out = out_path if out_path is not None else experiment_dir / "report.html"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -468,6 +538,9 @@ def run_visualize_experiment(
 
     for orig_idx, ans in enumerate(answers):
         if not answer_row_is_valid_mapping(ans):
+            tid_pf = ans.get("ticket_id")
+            if _skip_answer_row_for_date_window(date_bounds, tid_pf, ticket_index):
+                continue
             reason = (ans.get("parse_failure_reason") or "Could not validate LLM output.").strip()
             reason_e = html.escape(reason)
             raw = ans.get("llm_response")
@@ -509,6 +582,8 @@ def run_visualize_experiment(
         src_attr = html.escape(src_norm, quote=True)
 
         ticket_id = ans.get("ticket_id")
+        if _skip_answer_row_for_date_window(date_bounds, ticket_id, ticket_index):
+            continue
         comment_id = ans.get("comment_id")
         if not isinstance(ticket_id, int):
             rows_out.append(
@@ -566,20 +641,15 @@ def run_visualize_experiment(
                 conf = ans.get("confidence")
                 src = ans.get("source")
                 model = ans.get("model")
-                reasoning = ans.get("reasoning")
                 conf_s = html.escape(str(conf)) if conf is not None else "—"
                 src_s = html.escape(str(src)) if src is not None else "—"
                 model_s = html.escape(str(model)) if model is not None else "—"
                 conf_kind = str(conf).lower() if isinstance(conf, str) else "neutral"
                 src_kind = str(src).lower() if isinstance(src, str) else "neutral"
-                reasoning_block = ""
-                if reasoning is not None and str(reasoning).strip():
-                    r_esc = html.escape(str(reasoning).strip())
-                    reasoning_block = f"""
-      <details class="mt-3 rounded-lg border border-gray-200 bg-gray-50/80 p-3 text-sm text-gray-700">
-        <summary class="cursor-pointer font-medium text-gray-900">Reasoning</summary>
-        <p class="mt-2 whitespace-pre-wrap">{r_esc}</p>
-      </details>"""
+                reasoning_block = _reasoning_details_html(
+                    ans.get("reasoning"),
+                    ans.get("comments_summary"),
+                )
                 meta_block_na = f"""
     <div class="mt-2 flex flex-wrap items-center gap-2">
       <span class="{_badge_class('not_answered')}">answer: not answered</span>
@@ -590,6 +660,7 @@ def run_visualize_experiment(
 
             subj_esc = html.escape(subject)
             desc_esc = html.escape(description)
+            ticket_summary_html = _ticket_summary_under_description_html(ans.get("ticket_summary"))
             reason_plain = (ans.get("reasoning") or "").strip()
             reason_esc = html.escape(reason_plain) if reason_plain else "(no reasoning recorded)"
             comments_na = rec.get("comments") or []
@@ -629,6 +700,7 @@ def run_visualize_experiment(
       <section class="p-5">
         <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Description</h3>
         <div class="max-h-[32rem] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{desc_esc}</div>
+{ticket_summary_html}
       </section>
       <section class="p-5 md:bg-slate-50/50">
         <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Selected agent reply</h3>
@@ -688,7 +760,6 @@ def run_visualize_experiment(
             conf = ans.get("confidence")
             src = ans.get("source")
             model = ans.get("model")
-            reasoning = ans.get("reasoning")
 
             conf_s = html.escape(str(conf)) if conf is not None else "—"
             src_s = html.escape(str(src)) if src is not None else "—"
@@ -697,14 +768,10 @@ def run_visualize_experiment(
             conf_kind = str(conf).lower() if isinstance(conf, str) else "neutral"
             src_kind = str(src).lower() if isinstance(src, str) else "neutral"
 
-            reasoning_block = ""
-            if reasoning is not None and str(reasoning).strip():
-                r_esc = html.escape(str(reasoning).strip())
-                reasoning_block = f"""
-      <details class="mt-3 rounded-lg border border-gray-200 bg-gray-50/80 p-3 text-sm text-gray-700">
-        <summary class="cursor-pointer font-medium text-gray-900">Reasoning</summary>
-        <p class="mt-2 whitespace-pre-wrap">{r_esc}</p>
-      </details>"""
+            reasoning_block = _reasoning_details_html(
+                ans.get("reasoning"),
+                ans.get("comments_summary"),
+            )
 
             meta_block = f"""
     <div class="mt-2 flex flex-wrap items-center gap-2">
@@ -715,6 +782,7 @@ def run_visualize_experiment(
 
         subj_esc = html.escape(subject)
         desc_esc = html.escape(description)
+        ticket_summary_html = _ticket_summary_under_description_html(ans.get("ticket_summary"))
         body_esc = html.escape(body)
 
         ck = _confidence_sort_key(conf_norm)
@@ -734,6 +802,7 @@ def run_visualize_experiment(
       <section class="p-5">
         <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Description</h3>
         <div class="max-h-[32rem] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{desc_esc}</div>
+{ticket_summary_html}
       </section>
       <section class="p-5 md:bg-slate-50/50">
         <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Selected agent reply</h3>
@@ -758,6 +827,15 @@ def run_visualize_experiment(
 
     count = len(rows_out)
     inner = "\n".join(cards_html)
+
+    if date_bounds is not None:
+        df_h = html.escape(format_date_window_header(date_bounds))
+        date_filter_html = f"""      <p class="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm leading-relaxed">
+        <span class="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-500">Date filter</span>
+        <span class="min-w-0 text-slate-800">{df_h}</span>
+      </p>"""
+    else:
+        date_filter_html = """      <p class="mt-1 text-sm text-slate-600">Date filter · none</p>"""
 
     conf_list = sorted(confidences_seen, key=lambda c: (_confidence_sort_key(c), c))
 
@@ -793,7 +871,7 @@ def run_visualize_experiment(
         <div class="flex flex-col gap-2">
           <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Thread</span>
           <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 shadow-sm">
-            <input type="checkbox" id="report-viz-show-single-agent-only" checked class="rounded border-slate-300" />
+            <input type="checkbox" id="report-viz-show-single-agent-only" class="rounded border-slate-300" />
             <span>Show tickets with only one agent comment</span>
           </label>
         </div>
@@ -816,6 +894,7 @@ def run_visualize_experiment(
       <p class="text-sm font-medium text-slate-500">Answer selection experiment</p>
       <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">{html.escape(exp_name)}</h1>
       <p class="mt-2 text-sm text-slate-600">{count} ticket(s) · NDJSON: <code class="rounded bg-slate-200/80 px-1.5 py-0.5 text-xs">{html.escape(str(ndjson_path))}</code></p>
+{date_filter_html}
     </header>
 {toolbar}
     <div id="report-cards" class="flex flex-col gap-8">

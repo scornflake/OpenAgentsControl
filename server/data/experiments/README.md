@@ -15,7 +15,7 @@ You can **resume** a run: the tool reuses the existing folder and appends to `an
 | File | Purpose |
 |------|---------|
 | `config.yaml` | Frozen copy of the answer-selection config used for this folder (so results stay reproducible even if the repo default config changes). |
-| `prompt.txt` | Frozen copy of the prompt template referenced by that config. |
+| `prompt_system.txt` / `prompt_user.txt` | Frozen copies of the system and user prompt templates referenced by that config. |
 | `answers.jsonl` | One JSON object per line: `answered` (bool), `comment_id` / `comment_idx`, `ticket_summary`, `comments_summary`, `llm_response`, confidence, `source` (`llm` on success), model id, reasoning, timestamps, etc. Append-only across resumed runs. Rows with `parse_failed: true` / `source: llm_parse_fail` record a failed validation attempt (including raw `llm_response`; summaries null) and **do not** count as mapped until a later successful row for the same `ticket_id` overwrites them. |
 | `parse_failures.jsonl` | Tickets where the model output could not be parsed or validated against the JSON schema. Each line includes `ticket_id`, `reason`, full `prompt`, and raw `llm_response` for debugging. |
 | `experiment_summary.md` | Human-readable stats for the **last** invocation (counts, confidence breakdown, prompt text snapshot). |

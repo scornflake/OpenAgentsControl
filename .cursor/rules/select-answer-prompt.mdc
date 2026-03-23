@@ -1,14 +1,15 @@
 ---
 description: Answer-selection prompt — always cross-check REFERENCE.md for ticket examples and expected outputs.
 globs:
-  - server/config/prompts/select_answer.txt
+  - server/config/prompts/select_answer_system.txt
+  - server/config/prompts/select_answer_user.txt
   - server/config/prompts/**/*.md
 alwaysApply: false
 ---
 
-# `select_answer.txt` and [`server/config/prompts/REFERENCE.md`](server/config/prompts/REFERENCE.md)
+# Answer-selection prompts and [`server/config/prompts/REFERENCE.md`](server/config/prompts/REFERENCE.md)
 
-When editing or reviewing [`server/config/prompts/select_answer.txt`](server/config/prompts/select_answer.txt):
+When editing or reviewing [`server/config/prompts/select_answer_system.txt`](server/config/prompts/select_answer_system.txt) or [`server/config/prompts/select_answer_user.txt`](server/config/prompts/select_answer_user.txt):
 
 1. **Read** [`server/config/prompts/REFERENCE.md`](server/config/prompts/REFERENCE.md) in the same session. Treat it as authoritative ticket-level context (numbered tickets, failure modes, expected JSON fields `answered` / `comment_idx` / `confidence` / `reasoning` / `ticket_summary` / `comments_summary` and how they map to `answers.jsonl`).
 

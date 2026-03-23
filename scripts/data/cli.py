@@ -5,13 +5,14 @@ import sys
 from pathlib import Path
 
 from scripts.data import __version__
+from scripts.data.select_answers import run_select_answers
 from scripts.data.split_ndjson import run_split_ndjson
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m scripts.data",
-        description="Dataset utilities: split processed NDJSON into train / val / test shards.",
+        description="Dataset utilities: answer selection (stage 3) and train/val/test splitting (stage 4).",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
@@ -72,6 +73,36 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.set_defaults(_run=_run_split)
 
+    # -- select-answers (stage 3) -------------------------------------------
+    sa = sub.add_parser(
+        "select-answers",
+        help="Stage 3: LLM-assisted selection of the best agent answer per ticket",
+    )
+    sa.add_argument(
+        "--config",
+        type=Path,
+        default=Path("config/answer_selection.yaml"),
+        help="Path to answer-selection config YAML (default: config/answer_selection.yaml)",
+    )
+    sa.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show ticket counts and experiment path without loading the LLM or processing",
+    )
+    sa.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Process at most N unmapped tickets this run (for manual testing; omit for full corpus)",
+    )
+    sa.add_argument(
+        "--skip-llm-probe",
+        action="store_true",
+        help="Skip the pre-flight smoke inference after loading the LLM (not recommended)",
+    )
+    sa.set_defaults(_run=_run_select_answers)
+
     return p
 
 
@@ -85,6 +116,15 @@ def _run_split(args: argparse.Namespace) -> int:
         train_ratio=args.train_ratio,
         val_ratio=args.val_ratio,
         test_ratio=args.test_ratio,
+    )
+
+
+def _run_select_answers(args: argparse.Namespace) -> int:
+    return run_select_answers(
+        config_path=args.config,
+        dry_run=args.dry_run,
+        limit=args.limit,
+        skip_llm_probe=args.skip_llm_probe,
     )
 
 

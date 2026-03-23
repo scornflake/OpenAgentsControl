@@ -10,7 +10,8 @@ Full detail, file layout, incremental sync, and sub-checklists: **[docs/features
 
 - [x] **1a — Extraction to local** — complete the [Extraction to local (1a)](features/zendesk.md#extraction-to-local-1a) checklist in the Zendesk doc.
 - [x] **1b — Filtering down to subset** — complete the [Separating into datasets (1b)](features/zendesk.md#separating-into-datasets-1b) checklist in the Zendesk doc.
-- [ ] **1c - Extraction of datasets** - taking the output of stage1b and producing a training, test and validation datasets
+- [x] **1c — Answer selection (stage 3)** — LLM-assisted identification of the best agent answer per ticket. Config: `config/answer_selection.yaml`, prompt: `config/prompts/select_answer.txt`, output: `data/training/{experiment}/`. Run: `python -m scripts.data select-answers`.
+- [ ] **1d — Extraction of datasets** — taking the answer mappings from stage 3 plus splits from stage 4 and producing training, test and validation datasets in messages JSONL format
 
 ---
 

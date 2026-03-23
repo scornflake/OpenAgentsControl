@@ -1,0 +1,25 @@
+# Stage 3: answer-selection config.
+# Change `experiment` for each new run; the experiment folder under `output_dir`
+# gets a frozen snapshot of this config and the prompt so results are reproducible.
+
+schema_version: 1
+
+experiment: baseline-llama3
+
+provider: llama_cpp
+
+llama_cpp:
+  model_path: models/your-model.gguf
+  n_gpu_layers: -1
+  n_ctx: 8192
+
+generation:
+  temperature: 0.1
+  max_tokens: 512
+
+prompt_file: config/prompts/select_answer.txt
+
+input: data/processed/tickets.ndjson
+output_dir: data/training
+
+agent_ids_config: config/zendesk_author_ids.yaml

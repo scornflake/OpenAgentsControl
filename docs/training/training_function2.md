@@ -5,7 +5,7 @@ This note is based **only** on:
 - `server/data/experiments/baseline-qwen35-s/answers.jsonl` (one row per labeled ticket in this export)
 - `server/data/processed/tickets.ndjson` (Zendesk ticket metadata plus ordered `comments[]`)
 
-No assumptions are made about other code paths or training scripts in the repository.
+No assumptions are made about other code paths or training scripts in the repository. For an **implemented** training loop and offline evaluation in this repo (e.g. batch generation and LLM-as-judge), see [original_training_function.md](original_training_function.md); this note stays **data-and-objective** focused.
 
 **Field-level schemas** (NDJSON / JSONL column meanings): [DATA_FORMAT.md](DATA_FORMAT.md).
 
@@ -66,6 +66,10 @@ These issues apply to every approach below.
 **Temporal split (recommended to try).** `ticket.created_at` (and optionally `updated_at`) supports sorting tickets by time and training on past tickets while testing on future ones. That better matches deployment (new tickets resemble recent data) and reduces spurious correlation with old templates.
 
 **Subset alignment.** `answers.jsonl` references a subset of tickets. Training only on labeled tickets is fine; if you ever merge unlabeled `tickets.ndjson` rows, keep test sets **ticket-disjoint** and document whether unlabeled data is used (e.g. unsupervised pre-training only).
+
+**Training objective vs offline metrics vs live outcomes.** Losses in §3 (e.g. [CE](terms.md#ce--cross-entropy-loss) on the supervised target, [BCE](terms.md#bce--binary-cross-entropy-loss) for answerability in Approach C) are what optimization **minimizes**; they are **not** identical to “good support.” Use **offline evaluation** on held-out tickets—human review, rubrics, or a judge model—to **compare runs** and select checkpoints. **Product outcomes** (satisfaction, reopen rate, cost of review) are the long-run check; they are not replaced by training loss or automatic scores.
+
+**Automatic metrics (accuracy, F1, BLEU, …).** **Accuracy** is mainly for **classification** pieces (e.g. `answered` in Approach C), not for overall reply quality. **Precision / recall / F1** on `answered` or abstention-vs-answer are appropriate **there**. For **generation** vs one gold string, **BLEU**, **ROUGE**, and similar n-gram scores are **cheap regression checks** but **weak** for support text: valid paraphrases can score poorly; templated overlap can score well. Prefer **semantic similarity** to gold or to \(y_{\mathrm{none}}\), plus **human** or **rubric / LLM-as-judge** scoring, for whether the reply actually helps—see [original_training_function.md](original_training_function.md) for one concrete judge-based pipeline.
 
 **Label semantics for `answered == false` (aligned with abstention).** Those tickets either have no satisfactory agent reply in-thread, or the labeler judged the best staff message insufficient—see [§5](#5-abstention-targets-real-tickets-and-summarization) for how that differs from a literal macro in Zendesk. For training, you may still use a **single synthetic target** \(y_{\mathrm{none}}\) ([canonical abstention](terms.md#canonical-abstention--escalation-string-y_none)) so the model learns a **consistent deferral**; that text is **chosen for the training recipe**, not copied from historical replies. Consistent with [§ Product goals](#product-goals-automation-and-safe-abstention).
 
@@ -160,6 +164,7 @@ Per-example weights from the **`confidence`** label are **not** applied ([§2](#
 
 **Evaluation.**
 
+- **Metric choice:** Offline scores are **not** the training objective; see [shared methodology](#2-train--test-methodology-shared-concerns) above. Treat overlap metrics as **sanity checks**, not deployment readiness.
 - **`answered == true`:** compare generated reply to reference (automatic + human); measures **automation** quality on resolvable threads.
 - **`answered == false`:** primary metric = **abstention** success (exact match or **semantic** match to \(y_{\mathrm{none}}\), or human rubric: “did **not** assert a false fix”). **Reward** correct deferral.
 - **Novel / rare:** hold out **hard** or **out-of-domain** tickets (or time-split **future** tickets); **appropriate** “don’t know” / escalation is **good**—track **false automation** separately from overlap metrics.

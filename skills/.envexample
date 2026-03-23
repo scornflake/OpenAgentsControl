@@ -1,0 +1,8 @@
+# Copy to .env in this directory and fill in values.
+# Do not commit .env.
+
+# Base URL (no trailing slash)
+SWB_API_BASE=https://shinywhitebox.com
+
+# Django-style token (Authorization: Token …)
+SWB_API_TOKEN=

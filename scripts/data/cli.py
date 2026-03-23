@@ -101,6 +101,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip the pre-flight smoke inference after loading the LLM (not recommended)",
     )
+    sa.add_argument(
+        "--allow-cpu",
+        action="store_true",
+        help="Allow CPU-only llama-cpp-python builds even if GPU offload is requested (not recommended)",
+    )
+    sa.add_argument(
+        "--no-progress",
+        action="store_true",
+        help="Disable the tqdm progress bar (plain log output only)",
+    )
     sa.set_defaults(_run=_run_select_answers)
 
     return p
@@ -125,6 +135,8 @@ def _run_select_answers(args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
         limit=args.limit,
         skip_llm_probe=args.skip_llm_probe,
+        allow_cpu=args.allow_cpu,
+        no_progress=args.no_progress,
     )
 
 

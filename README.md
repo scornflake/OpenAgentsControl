@@ -34,7 +34,7 @@ Expected data locations (create as needed):
 - `data/raw_zendesk/` — raw per-ticket JSON + `sync_state.json` (Zendesk pull; see feature doc)
 - `data/processed/tickets.ndjson` — stage 2 output (all tickets, projected NDJSON)
 - `data/processed/{train,val,test}.ndjson` — stage 4 splits
-- `data/training/{experiment}/` — stage 3 answer-selection experiments (answers.jsonl, snapshots, summary)
+- `data/training/{experiment}/` — stage 3 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
 - `data/train.jsonl` — training examples (future: stage 1d output)
 - `data/test_set_100.jsonl` — held-out eval set
 - `data/replay_buffer.jsonl` — optional, for `continue_train.py`
@@ -130,21 +130,43 @@ Default output: `data/processed/tickets.ndjson`. Override paths: `python -m scri
 
 ## Answer selection (stage 3)
 
-After `tickets.ndjson` exists, run stage 3 to identify the best agent reply per ticket using a local GGUF LLM. Edit `config/answer_selection.yaml` to set the experiment name, model path, and prompt file, then:
+After `tickets.ndjson` exists, run stage 3 to identify the best agent reply per ticket. Two **LLM providers** are supported — configure which one via the `provider:` field in `config/answer_selection.yaml`:
+
+| Provider | When to use |
+|----------|-------------|
+| `llama_cpp` (default) | Local GGUF inference with `llama-cpp-python`. Set `llama_cpp.model_path` to the `.gguf` file. Supports `n_gpu_layers`, `n_ctx`, and `verbose` settings. |
+| `openai_compat` | Any server exposing an OpenAI-compatible `/v1/completions` endpoint (LM Studio, vLLM, Ollama, etc.). Set `openai_compat.base_url`, `api_key`, and `model`. No GPU check needed — the server manages hardware. |
+
+Edit the config, then:
 
 ```bash
 python -m scripts.data select-answers
 ```
 
-Use `--dry-run` to see ticket counts without loading the LLM. Use `--config path/to/config.yaml` to override the default config. Use `--limit N` to process at most **N** unmapped tickets in this run (handy for manual testing).
+Use `--dry-run` to see ticket counts without loading the LLM. Use `--config path/to/config.yaml` to override the default config. Use `--limit N` to process at most **N** unmapped tickets in this run (handy for manual testing). While processing, a **tqdm** progress bar shows position and running counts (`auto` / `llm` / `skip` / `fail`); use **`--no-progress`** to disable it (e.g. logs only).
 
 When the run needs the LLM (multi-agent tickets), a **short smoke inference** runs right after load; if it fails, the command exits before processing any tickets. Use **`--skip-llm-probe`** only if you must bypass that check (e.g. debugging).
+
+**GPU check (`llama_cpp` only):** if `n_gpu_layers` is non-zero (the default) and the installed `llama-cpp-python` build has no GPU offload, the command stops with a clear message. Pass **`--allow-cpu`** to override this check and run on CPU anyway (not recommended for speed).
+
+**LM Studio example:** start LM Studio with a model loaded, then:
+
+```yaml
+# config/answer_selection.yaml
+provider: openai_compat
+
+openai_compat:
+  base_url: http://localhost:1234/v1
+  api_key: lm-studio
+  model: qwen2.5-7b-instruct
+```
 
 **Windows:** from the repo root, `3-select-answers.cmd` runs a full pass (extra args forwarded). For a short test run, `3-select-answers-few.cmd` adds `--limit 5` by default; set `FEW_LIMIT=10` before calling to change the cap, or use `3-select-answers.cmd --limit 10`.
 
 Each experiment creates a folder under `data/training/{experiment}/` containing:
 - `config.yaml` / `prompt.txt` — frozen snapshots for reproducibility
 - `answers.jsonl` — one entry per ticket with `comment_idx`, `confidence`, and `reasoning`
+- `parse_failures.jsonl` — if the LLM output cannot be validated (no usable `BEST:` line, or index out of range), one JSON object per line: `ticket_id`, `reason`, `prompt`, `llm_response`, `created_at`. Those tickets are **not retried** on later runs; delete a line or the file to force a retry.
 - `experiment_summary.md` — run stats including a confidence breakdown and the prompt used
 
 Re-runs of the same experiment only process unmapped tickets (append-only). To try a different prompt or model, change `experiment:` in the config and re-run for a fresh experiment folder.

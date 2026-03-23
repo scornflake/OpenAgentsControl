@@ -4,6 +4,10 @@ For each ticket in tickets.ndjson, identify which comment is the best agent
 reply for use as a training target.  Results are persisted per-experiment under
 ``data/training/{experiment}/answers.jsonl`` with frozen config and prompt
 snapshots so runs are reproducible.
+
+Tickets whose LLM output fails validation are logged to
+``parse_failures.jsonl`` (JSON lines: ticket_id, reason, prompt, llm_response)
+and are not retried on later runs unless that line is removed manually.
 """
 
 from __future__ import annotations
@@ -17,7 +21,9 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from tqdm import tqdm
 
+from scripts.data.providers import get_provider
 from scripts.zendesk.authors_config import load_author_map
 
 # ---------------------------------------------------------------------------
@@ -111,7 +117,7 @@ def format_comments_for_prompt(
 
 
 # ---------------------------------------------------------------------------
-# LLM interaction
+# LLM prompt / response helpers
 # ---------------------------------------------------------------------------
 
 def build_prompt(template: str, ticket: dict[str, Any], formatted_comments: str) -> str:
@@ -143,67 +149,141 @@ def parse_llm_response(text: str) -> dict[str, Any] | None:
     }
 
 
-def create_llm(cfg: dict[str, Any]) -> Any:
-    """Instantiate the llama-cpp-python Llama model from config."""
-    provider = cfg["provider"]
-    if provider != "llama_cpp":
-        raise SystemExit(f"select-answers: unsupported provider '{provider}' (only 'llama_cpp' is implemented)")
+def _validation_failure_reason(
+    parsed: dict[str, Any] | None,
+    *,
+    num_comments: int,
+) -> str:
+    """Human-readable reason why LLM output failed validation."""
+    if parsed is None:
+        return (
+            "Could not parse required fields from LLM output "
+            "(missing or invalid BEST: line, or malformed response)."
+        )
+    idx = parsed["comment_idx"]
+    if idx not in range(num_comments):
+        return (
+            f"comment_idx {idx} is out of range for this ticket "
+            f"(valid indices: 0..{num_comments - 1})."
+        )
+    return "unknown validation failure"
 
-    llama_cfg = cfg.get("llama_cpp", {})
-    model_path = llama_cfg.get("model_path")
-    if not model_path or not Path(model_path).is_file():
-        raise SystemExit(
-            f"select-answers: model file not found: {model_path}\n"
-            "  Set llama_cpp.model_path in the config to a valid .gguf file."
+
+def process_single_ticket(
+    ticket_rec: dict[str, Any],
+    *,
+    agent_ids: set[int],
+    prompt_template: str,
+    gen_cfg: dict[str, Any],
+    provider: Any,
+    model_name: str | None,
+) -> tuple[dict[str, Any] | None, str, list[str], dict[str, Any] | None]:
+    """Classify ticket and optionally call the LLM.
+
+    Returns ``(record_or_none, outcome, stderr_messages, parse_failure_record)``.
+    ``outcome`` is one of: ``skip``, ``auto``, ``llm``, ``parse_fail``.
+    ``record_or_none`` is set unless outcome is ``skip`` or ``parse_fail``.
+    ``parse_failure_record`` is set only for ``parse_fail`` — append to ``parse_failures.jsonl``.
+    """
+    stderr_msgs: list[str] = []
+    ticket = ticket_rec["ticket"]
+    tid = ticket["id"]
+    comments = ticket_rec.get("comments", [])
+    requester_id = ticket.get("requester_id")
+    roles = classify_comments(comments, agent_ids, requester_id)
+    agent_indices = [j for j, r in enumerate(roles) if r == "Agent"]
+
+    if not agent_indices:
+        stderr_msgs.append(f"  SKIP ticket {tid}: no agent comments")
+        return None, "skip", stderr_msgs, None
+
+    if len(agent_indices) == 1:
+        idx = agent_indices[0]
+        record = {
+            "ticket_id": tid,
+            "comment_id": comments[idx].get("id"),
+            "comment_idx": idx,
+            "confidence": "high",
+            "source": "auto",
+            "model": None,
+            "reasoning": "Single agent comment — auto-selected",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        return record, "auto", stderr_msgs, None
+
+    if provider is None:
+        raise RuntimeError(f"ticket {tid}: multi-agent path but provider is None")
+
+    formatted = format_comments_for_prompt(comments, roles)
+    prompt = build_prompt(prompt_template, ticket, formatted)
+    raw_response = provider.query(prompt, gen_cfg)
+    parsed = parse_llm_response(raw_response)
+
+    if parsed is None or parsed["comment_idx"] not in range(len(comments)):
+        reason = _validation_failure_reason(parsed, num_comments=len(comments))
+        stderr_msgs.append(
+            f"  PARSE FAIL ticket {tid}: could not extract valid answer from LLM output:\n"
+            f"    {raw_response!r}"
+        )
+        fail_record = {
+            "ticket_id": tid,
+            "reason": reason,
+            "prompt": prompt,
+            "llm_response": raw_response,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        return None, "parse_fail", stderr_msgs, fail_record
+
+    chosen_idx = parsed["comment_idx"]
+    if roles[chosen_idx] != "Agent":
+        stderr_msgs.append(
+            f"  WARN ticket {tid}: LLM chose comment {chosen_idx} which is {roles[chosen_idx]}, "
+            f"not Agent. Falling back to first agent comment."
+        )
+        chosen_idx = agent_indices[0]
+        parsed["confidence"] = "low"
+        parsed["reasoning"] = (
+            f"LLM chose non-agent comment {parsed['comment_idx']}; "
+            f"fell back to first agent comment {chosen_idx}"
         )
 
-    from llama_cpp import Llama  # deferred so --dry-run doesn't require the dep
-
-    return Llama(
-        model_path=str(model_path),
-        n_gpu_layers=llama_cfg.get("n_gpu_layers", -1),
-        n_ctx=llama_cfg.get("n_ctx", 8192),
-        verbose=False,
-    )
-
-
-def probe_llm(llm: Any, gen_cfg: dict[str, Any]) -> None:
-    """
-    Run a minimal completion to verify the loaded model can run inference.
-    Raises RuntimeError if load path works but generation fails or returns an unusable shape.
-    """
-    try:
-        output = llm(
-            "Reply with the single word OK.\n",
-            max_tokens=min(32, gen_cfg.get("max_tokens", 512)),
-            temperature=0.0,
-            stop=["\n\n", "\n"],
-        )
-    except Exception as e:
-        raise RuntimeError(f"LLM inference raised an exception: {e}") from e
-
-    choices = output.get("choices")
-    if not isinstance(choices, list) or len(choices) == 0:
-        raise RuntimeError(f"LLM returned no choices: {output!r}")
-    first = choices[0]
-    if not isinstance(first, dict) or "text" not in first:
-        raise RuntimeError(f"LLM choice has unexpected shape: {first!r}")
-    # text may be empty on some models; structure is enough for a smoke test
-
-
-def query_llm(llm: Any, prompt: str, gen_cfg: dict[str, Any]) -> str:
-    output = llm(
-        prompt,
-        max_tokens=gen_cfg.get("max_tokens", 512),
-        temperature=gen_cfg.get("temperature", 0.1),
-        stop=["\n\n"],
-    )
-    return output["choices"][0]["text"].strip()
+    record = {
+        "ticket_id": tid,
+        "comment_id": comments[chosen_idx].get("id"),
+        "comment_idx": chosen_idx,
+        "confidence": parsed["confidence"],
+        "source": "llm",
+        "model": model_name,
+        "reasoning": parsed["reasoning"],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    return record, "llm", stderr_msgs, None
 
 
 # ---------------------------------------------------------------------------
 # Answers file I/O (append-only JSONL, dedup by last-write-wins)
 # ---------------------------------------------------------------------------
+
+def load_parse_failure_ticket_ids(path: Path) -> set[int]:
+    """Ticket IDs that already failed validation; do not send to the LLM again."""
+    ids: set[int] = set()
+    if not path.is_file():
+        return ids
+    with path.open("r", encoding="utf-8") as fh:
+        for line_no, raw in enumerate(fh, 1):
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                obj = json.loads(raw)
+                ids.add(int(obj["ticket_id"]))
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
+                print(
+                    f"select-answers: {path} line {line_no}: skip bad record: {e}",
+                    file=sys.stderr,
+                )
+    return ids
+
 
 def load_existing_answers(path: Path) -> dict[int, dict[str, Any]]:
     mapping: dict[int, dict[str, Any]] = {}
@@ -220,6 +300,12 @@ def load_existing_answers(path: Path) -> dict[int, dict[str, Any]]:
 
 
 def append_answer(path: Path, record: dict[str, Any]) -> None:
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def append_parse_failure(path: Path, record: dict[str, Any]) -> None:
+    """Append one JSON object per line (same pattern as ``answers.jsonl``)."""
     with path.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
 
@@ -241,12 +327,14 @@ def write_summary(
     confidence_counts: dict[str, int],
     *,
     limit_note: str | None = None,
+    model_display: str | None = None,
+    skipped_prior_validation_failures: int = 0,
 ) -> None:
     prompt_text = (exp_dir / "prompt.txt").read_text(encoding="utf-8")
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S %Z")
 
-    llama_cfg = cfg.get("llama_cpp", {})
-    model_display = llama_cfg.get("model_path", "(unknown)")
+    if not model_display:
+        model_display = "(unknown)"
 
     lines = [
         f"# Experiment: {cfg['experiment']}",
@@ -268,8 +356,15 @@ def write_summary(
         f"- Auto-selected (single agent comment): {auto_selected}",
         f"- LLM-selected: {llm_selected}",
         f"- Skipped (no agent comments): {skipped_no_agent}",
-        f"- Parse failures: {parse_failures}",
+        f"- Parse failures (this run): {parse_failures}",
         "",
+    ]
+    if skipped_prior_validation_failures:
+        lines += [
+            f"- Excluded (already in parse_failures.jsonl): {skipped_prior_validation_failures}",
+            "",
+        ]
+    lines += [
         "## Confidence breakdown",
         "",
         f"- High: {confidence_counts.get('high', 0)}",
@@ -297,6 +392,8 @@ def run_select_answers(
     dry_run: bool = False,
     limit: int | None = None,
     skip_llm_probe: bool = False,
+    allow_cpu: bool = False,
+    no_progress: bool = False,
 ) -> int:
     cfg = load_config(config_path)
 
@@ -307,6 +404,7 @@ def run_select_answers(
 
     exp_dir = init_experiment(cfg, config_path)
     answers_path = exp_dir / "answers.jsonl"
+    parse_failures_path = exp_dir / "parse_failures.jsonl"
 
     agent_ids_path = Path(cfg["agent_ids_config"])
     if not agent_ids_path.is_file():
@@ -330,9 +428,16 @@ def run_select_answers(
             tickets.append(obj)
 
     existing = load_existing_answers(answers_path)
+    failed_validation_ids = load_parse_failure_ticket_ids(parse_failures_path)
     prompt_template = (exp_dir / "prompt.txt").read_text(encoding="utf-8")
 
-    unmapped = [t for t in tickets if t["ticket"]["id"] not in existing]
+    pending_answers = [t for t in tickets if t["ticket"]["id"] not in existing]
+    skipped_prior_validation_failures = sum(
+        1 for t in pending_answers if t["ticket"]["id"] in failed_validation_ids
+    )
+    unmapped = [
+        t for t in pending_answers if t["ticket"]["id"] not in failed_validation_ids
+    ]
     unmapped_total = len(unmapped)
     limit_note: str | None = None
     if limit is not None:
@@ -348,6 +453,11 @@ def run_select_answers(
     print(f"select-answers: experiment '{cfg['experiment']}'")
     print(f"  Input: {input_path} ({len(tickets)} tickets)")
     print(f"  Already mapped: {len(existing)}")
+    if skipped_prior_validation_failures:
+        print(
+            f"  Excluded (prior LLM validation failures in {parse_failures_path.name}): "
+            f"{skipped_prior_validation_failures}"
+        )
     print(f"  Unmapped (queue): {unmapped_total}")
     print(f"  To process this run: {len(unmapped)}")
     if limit is not None and limit_note:
@@ -357,27 +467,25 @@ def run_select_answers(
         print("  --dry-run: stopping here (no LLM loaded, no tickets processed)")
         return 0
 
-    # Load LLM only when there's work to do
-    llm = None
+    # Determine whether any ticket actually needs the LLM
+    provider = None
     needs_llm = False
     for t in unmapped:
         comments = t.get("comments", [])
         requester_id = t["ticket"].get("requester_id")
         roles = classify_comments(comments, agent_ids, requester_id)
-        agent_count = roles.count("Agent")
-        if agent_count > 1:
+        if roles.count("Agent") > 1:
             needs_llm = True
             break
 
     gen_cfg = cfg.get("generation", {})
-    model_name = Path(cfg.get("llama_cpp", {}).get("model_path", "unknown")).stem
 
     if needs_llm:
-        print("  Loading LLM...")
-        llm = create_llm(cfg)
+        print("  Resolving LLM provider...")
+        provider = get_provider(cfg, allow_cpu=allow_cpu)
         if not skip_llm_probe:
             try:
-                probe_llm(llm, gen_cfg)
+                provider.probe(gen_cfg)
             except RuntimeError as e:
                 print(f"select-answers: LLM probe failed: {e}", file=sys.stderr)
                 return 1
@@ -387,89 +495,47 @@ def run_select_answers(
     else:
         print("  No multi-agent-comment tickets to process; skipping LLM load")
 
+    model_name = provider.model_display_name if provider else None
+
     stats_auto = 0
     stats_llm = 0
     stats_skipped = 0
     stats_parse_fail = 0
     mapped_this_run = 0
 
-    for i, ticket_rec in enumerate(unmapped):
-        ticket = ticket_rec["ticket"]
-        tid = ticket["id"]
-        comments = ticket_rec.get("comments", [])
-        requester_id = ticket.get("requester_id")
-        roles = classify_comments(comments, agent_ids, requester_id)
-
-        agent_indices = [j for j, r in enumerate(roles) if r == "Agent"]
-
-        if not agent_indices:
-            print(f"  SKIP ticket {tid}: no agent comments", file=sys.stderr)
-            stats_skipped += 1
-            continue
-
-        if len(agent_indices) == 1:
-            idx = agent_indices[0]
-            record = {
-                "ticket_id": tid,
-                "comment_id": comments[idx].get("id"),
-                "comment_idx": idx,
-                "confidence": "high",
-                "source": "auto",
-                "model": None,
-                "reasoning": "Single agent comment — auto-selected",
-                "created_at": datetime.now(timezone.utc).isoformat(),
-            }
+    pbar = tqdm(
+        unmapped,
+        desc="select-answers",
+        unit="ticket",
+        disable=no_progress,
+        dynamic_ncols=True,
+    )
+    for ticket_rec in pbar:
+        record, outcome, msgs, fail_detail = process_single_ticket(
+            ticket_rec,
+            agent_ids=agent_ids,
+            prompt_template=prompt_template,
+            gen_cfg=gen_cfg,
+            provider=provider,
+            model_name=model_name,
+        )
+        for m in msgs:
+            tqdm.write(m, file=sys.stderr)
+        if record is not None:
             append_answer(answers_path, record)
-            mapped_this_run += 1
+        if outcome == "parse_fail" and fail_detail is not None:
+            append_parse_failure(parse_failures_path, fail_detail)
+        if outcome == "skip":
+            stats_skipped += 1
+        elif outcome == "auto":
             stats_auto += 1
-            continue
-
-        # Multiple agent comments — ask the LLM
-        formatted = format_comments_for_prompt(comments, roles)
-        prompt = build_prompt(prompt_template, ticket, formatted)
-
-        raw_response = query_llm(llm, prompt, gen_cfg)
-        parsed = parse_llm_response(raw_response)
-
-        if parsed is None or parsed["comment_idx"] not in range(len(comments)):
-            print(
-                f"  PARSE FAIL ticket {tid}: could not extract valid answer from LLM output:\n"
-                f"    {raw_response!r}",
-                file=sys.stderr,
-            )
+            mapped_this_run += 1
+        elif outcome == "llm":
+            stats_llm += 1
+            mapped_this_run += 1
+        elif outcome == "parse_fail":
             stats_parse_fail += 1
-            continue
-
-        chosen_idx = parsed["comment_idx"]
-        if roles[chosen_idx] != "Agent":
-            print(
-                f"  WARN ticket {tid}: LLM chose comment {chosen_idx} which is {roles[chosen_idx]}, "
-                f"not Agent. Falling back to first agent comment.",
-                file=sys.stderr,
-            )
-            chosen_idx = agent_indices[0]
-            parsed["confidence"] = "low"
-            parsed["reasoning"] = (
-                f"LLM chose non-agent comment {parsed['comment_idx']}; "
-                f"fell back to first agent comment {chosen_idx}"
-            )
-
-        record = {
-            "ticket_id": tid,
-            "comment_id": comments[chosen_idx].get("id"),
-            "comment_idx": chosen_idx,
-            "confidence": parsed["confidence"],
-            "source": "llm",
-            "model": model_name,
-            "reasoning": parsed["reasoning"],
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        append_answer(answers_path, record)
-        mapped_this_run += 1
-        stats_llm += 1
-
-        if (i + 1) % 50 == 0:
-            print(f"  Processed {i + 1}/{len(unmapped)} unmapped tickets...")
+        pbar.set_postfix(auto=stats_auto, llm=stats_llm, skip=stats_skipped, fail=stats_parse_fail)
 
     # Confidence breakdown from the full answers file (including previous runs)
     all_answers = load_existing_answers(answers_path)
@@ -490,6 +556,8 @@ def run_select_answers(
         parse_failures=stats_parse_fail,
         confidence_counts=confidence_counts,
         limit_note=limit_note,
+        model_display=model_name,
+        skipped_prior_validation_failures=skipped_prior_validation_failures,
     )
 
     print(
@@ -498,6 +566,7 @@ def run_select_answers(
         f"skipped={stats_skipped}, parse_failures={stats_parse_fail}"
     )
     print(f"  Answers:  {answers_path}")
+    print(f"  Parse failures (JSONL):  {parse_failures_path}")
     print(f"  Summary:  {exp_dir / 'experiment_summary.md'}")
 
     return 0

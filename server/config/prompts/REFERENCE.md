@@ -2,6 +2,8 @@
 
 Internal notes tied to specific Zendesk ticket IDs. Use when tuning [`select_answer.txt`](select_answer.txt), interpreting model behavior, or deciding whether a row should be gold-reply training data.
 
+The model output is a **JSON object** with keys `answered`, `comment_idx`, `confidence`, `reasoning` (see [`select_answer_schema.py`](../../training/data/select_answer_schema.py) for the canonical schema).
+
 ---
 
 ## Ticket 31201
@@ -27,17 +29,19 @@ Index 3 is likewise not gold (closure / wait — no technical resolution).
 
 ### Expected outcome with current instructions
 
-`ANSWERED: false` with **high** confidence is appropriate: **no agent comment in the allowlist provides a resolution** suitable for training a model to answer the customer’s problem. The pipeline still expects a numeric `BEST:` (e.g. the most on-topic allowlisted reply, often index **1** here — the screenshot request) and stores `answered: false` together with that `comment_id` / `comment_idx` as a **best-effort** pointer, not gold.
+`"answered": false` with **high** confidence is appropriate: **no agent comment in the allowlist provides a resolution** suitable for training a model to answer the customer’s problem. The pipeline still expects a numeric `comment_idx` (e.g. the most on-topic allowlisted reply, often index **1** here — the screenshot request) and stores `answered: false` together with that `comment_id` / `comment_idx` as a **best-effort** pointer, not gold.
 
 ### Example model output (no gold reply)
 
-Literal four-line shape the selector should emit for this ticket (for regression and prompt review). **`ANSWERED` is authoritative for gold** — it must not contradict the prose in `REASON`. **`BEST`** is still a single allowlisted integer.
+Literal JSON shape the selector should emit for this ticket (for regression and prompt review). **`answered` is authoritative for gold** — it must not contradict the prose in `reasoning`. **`comment_idx`** is still a single allowlisted integer.
 
-```
-ANSWERED: false
-BEST: 1
-CONFIDENCE: high
-REASON: Allowlisted agent comments only request screenshots and prefs or acknowledge waiting; none explain audio routing, iShowU settings, or a fix the customer can apply without supplying more data; comment 1 is the most useful staff message but is not gold.
+```json
+{
+  "answered": false,
+  "comment_idx": 1,
+  "confidence": "high",
+  "reasoning": "Allowlisted agent comments only request screenshots and prefs or acknowledge waiting; none explain audio routing, iShowU settings, or a fix the customer can apply without supplying more data; comment 1 is the most useful staff message but is not gold."
+}
 ```
 
 ### Known gap (single-agent auto-select)
@@ -53,5 +57,6 @@ Add a new `## Ticket <id>` section with:
 1. **Subject** and one-line problem summary.  
 2. **Comment index table** (index, comment id, Agent/Customer, short summary).  
 3. **Failure mode** — what the model or pipeline did wrong (e.g. picked a question, picked thanks-only).  
-4. **Expected prompt outcome** — `ANSWERED: true` vs `ANSWERED: false` (both always with a numeric `BEST:` from the allowlist), and suggested confidence.  
-5. **Date added** (optional) for changelog-style tracking.
+4. **Expected prompt outcome** — `answered: true` vs `answered: false` (both always with a numeric `comment_idx` from the allowlist), and suggested confidence.  
+5. **Example JSON** — one object matching the schema.  
+6. **Date added** (optional) for changelog-style tracking.

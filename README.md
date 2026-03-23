@@ -1,6 +1,6 @@
 # support-trainer
 
-Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then evaluate generations with llama.cpp and an optional LLM-as-judge.
+Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then evaluate generations via **OpenAI-compatible APIs** (batch generation and LLM-as-judge).
 
 ## Layout
 
@@ -11,10 +11,8 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `docs/features/zendesk.md` | Zendesk extraction, incremental sync, dataset splits |
 | `server/training/train.py` | Initial LoRA SFT |
 | `server/training/continue_train.py` | Continued training from a previous adapter + new (and optional replay) data |
-| `server/training/generate_batch.py` | Batch replies from GGUF models on a test JSONL |
-| `server/training/judge.py` | Compare model output vs gold with a judge GGUF |
-| `server/training/download_hf_gguf.py` | Download `.gguf` from a Hugging Face model URL into `server/models/<name>/` |
-| `server/download-model.cmd` | Windows: run `download_hf_gguf.py` with `.venv` if present; forwards args |
+| `server/training/generate_batch.py` | Batch replies via Chat Completions API on a test JSONL |
+| `server/training/judge.py` | Compare model output vs gold with a judge model (same API family) |
 | `server/training/zendesk/` | Zendesk ingest: `pull` (API), `to-ndjson` (stage 2, local only) — [docs/features/zendesk.md](docs/features/zendesk.md) |
 | `server/training/data/` | Dataset splits (`split`, stage 3) and answer selection (`select-answers`, stage 4) — [docs/features/zendesk.md](docs/features/zendesk.md) |
 | `server/config/answer_selection.yaml` | Stage 4 config: LLM provider, experiment name, paths |
@@ -27,7 +25,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/3-split-datasets.cmd` | Windows: stage 3 — `tickets.ndjson` → train/val/test NDJSON (editable defaults in script); uses `.venv` if present |
 | `server/4-grade-experiment-answers.cmd` | Windows: stage 4 — full answer-selection run (`python -m training.data select-answers`); forwards args |
 | `server/4-grade-experiment-answers-few.cmd` | Windows: stage 4 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
-| `server/4-visualize.cmd` | Windows: optional HTML report for an experiment (`report.html`); pass experiment dir (e.g. `data\experiments\baseline-llama3`); not grading — uses `visualize-experiment` |
+| `server/4-visualize.cmd` | Windows: optional HTML report for an experiment (`report.html`); pass experiment dir (e.g. `data\experiments\baseline-qwen35`); not grading — uses `visualize-experiment` |
 | `server/requirements.txt` | Dependencies (`unsloth` on Linux/NVIDIA, `unsloth-mlx` on macOS, `httpx` for Zendesk) |
 
 Expected data locations (create as needed, all under `server/`):
@@ -39,7 +37,7 @@ Expected data locations (create as needed, all under `server/`):
 - `server/data/train.jsonl` — training examples (future: stage 1d output)
 - `server/data/test_set_100.jsonl` — held-out eval set
 - `server/data/replay_buffer.jsonl` — optional, for `continue_train.py`
-- `server/models/<repo-name>/` — GGUF files for llama.cpp (gitignored except `server/models/.gitkeep`; use the download script below)
+- `server/models/<repo-name>/` — optional local weights / exports (gitignored except `server/models/.gitkeep`)
 
 ## Setup
 
@@ -49,7 +47,7 @@ Use **Python 3.9+** (required by training dependencies). On **macOS**, `setup-ve
 
 ### One-time: create the virtual environment
 
-Setup installs **[server/requirements.txt](server/requirements.txt)** (Unsloth, llama-cpp-python, Zendesk libraries, etc.).
+Setup installs **[server/requirements.txt](server/requirements.txt)** (Unsloth, OpenAI/Anthropic clients, Zendesk libraries, etc.).
 
 **Windows (CMD or PowerShell):** from the `server/` directory
 
@@ -89,26 +87,6 @@ Copy [`server/.env.example`](server/.env.example) to `server/.env` and edit (Zen
 
 Copy [`server/.envrc.example`](server/.envrc.example) to `server/.envrc`, then run `direnv allow` in the `server/` directory so the venv activates when you `cd` there ([direnv](https://direnv.net/) must be installed and hooked into your shell).
 
-### Download a GGUF model (llama.cpp)
-
-From the **`server/`** directory, with `huggingface_hub` installed (included in [server/requirements.txt](server/requirements.txt)). Paste a model page URL or pass `org/repo`:
-
-```bash
-python training/download_hf_gguf.py "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF"
-```
-
-Fetch one quant only:
-
-```bash
-python training/download_hf_gguf.py "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF" --include "*q5_k_m*.gguf"
-```
-
-The script checks that the repo lists at least one `.gguf` file, downloads into `models/<repo-name>/`, and prints a suggested path for `llama_cpp.model_path` in `config/answer_selection.yaml`. For gated models, set **`HF_TOKEN`** in `.env` (loaded automatically), export it in the shell, or run **`huggingface-cli login`**.
-
-Optional **`--merge`**: if the repo uses split shards (`*-00001-of-*.gguf`) and `gguf-split` from [llama.cpp](https://github.com/ggml-org/llama.cpp) is on your `PATH`, merges to a single `-merged.gguf`. Otherwise you can point `model_path` at the **first shard**; llama-cpp-python loads sibling shards automatically.
-
-**Windows:** `download-model.cmd` from the `server/` directory (same as the `python training/download_hf_gguf.py ...` lines above; forwards all arguments).
-
 ## Zendesk pull (stage 1)
 
 From the **`server/`** directory, set `ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, and `ZENDESK_API_TOKEN` (e.g. in `.env`), then:
@@ -145,12 +123,12 @@ python -m training.data split --input data/processed/tickets.ndjson --seed suppo
 
 ## Answer selection (stage 4)
 
-After `tickets.ndjson` exists, run stage 4 to identify the best agent reply per ticket. Two **LLM providers** are supported — configure which one via the `provider:` field in `config/answer_selection.yaml`:
+After `tickets.ndjson` exists, run stage 4 to identify the best agent reply per ticket. The LLM must return **JSON** constrained by a fixed schema (enforced by the API). Configure the backend via the `provider:` field in `config/answer_selection.yaml`:
 
 | Provider | When to use |
 |----------|-------------|
-| `llama_cpp` (default) | Local GGUF inference with `llama-cpp-python`. Set `llama_cpp.model_path` to the `.gguf` file. Supports `n_gpu_layers`, `n_ctx`, and `verbose` settings. |
-| `openai_compat` | Any server exposing an OpenAI-compatible `/v1/completions` endpoint (LM Studio, vLLM, Ollama, etc.). Set `openai_compat.base_url`, `api_key`, and `model`. No GPU check needed — the server manages hardware. |
+| `openai_compat` | OpenAI or any server with OpenAI-compatible **`/v1/chat/completions`** and JSON-schema structured output (LM Studio, vLLM, etc.). Set `openai_compat.base_url`, `api_key`, and `model`. |
+| `anthropic` | Anthropic Claude via the official API (`anthropic.api_key`, `model`, optional `max_tokens`). Uses tool use to emit the same JSON object. |
 
 Edit the config, then from the `server/` directory:
 
@@ -162,9 +140,7 @@ Use `--dry-run` to see ticket counts without loading the LLM. Use `--config path
 
 When the run needs the LLM (multi-agent tickets), a **short smoke inference** runs right after load; if it fails, the command exits before processing any tickets. Use **`--skip-llm-probe`** only if you must bypass that check (e.g. debugging).
 
-**GPU check (`llama_cpp` only):** if `n_gpu_layers` is non-zero (the default) and the installed `llama-cpp-python` build has no GPU offload, the command stops with a clear message. Pass **`--allow-cpu`** to override this check and run on CPU anyway (not recommended for speed).
-
-**LM Studio example:** start LM Studio with a model loaded, then:
+**LM Studio example:** start LM Studio with a model loaded that supports structured JSON output, then:
 
 ```yaml
 # config/answer_selection.yaml
@@ -183,7 +159,7 @@ To **browse** selections in a static HTML report (joins `answers.jsonl` with tic
 Each experiment creates a folder under `data/experiments/{experiment}/` containing:
 - `config.yaml` / `prompt.txt` — frozen snapshots for reproducibility
 - `answers.jsonl` — one entry per ticket with `comment_idx`, `confidence`, and `reasoning`
-- `parse_failures.jsonl` — if the LLM output cannot be validated (no usable `BEST:` line, or index out of range), one JSON object per line: `ticket_id`, `reason`, `prompt`, `llm_response`, `created_at`. Those tickets are **not retried** on later runs; delete a line or the file to force a retry.
+- `parse_failures.jsonl` — if the LLM output cannot be validated (invalid JSON vs schema, or index out of range), one JSON object per line: `ticket_id`, `reason`, `prompt`, `llm_response`, `created_at`. Those tickets are **not retried** on later runs; delete a line or the file to force a retry.
 - `experiment_summary.md` — run stats including a confidence breakdown and the prompt used
 
 Re-runs of the same experiment only process unmapped tickets (append-only). To try a different prompt or model, change `experiment:` in the config and re-run for a fresh experiment folder.
@@ -210,11 +186,11 @@ python training/continue_train.py --prev-adapter experiments/run1/adapter --outp
 
 ## Evaluation (example)
 
-Build or download GGUF checkpoints, then from the `server/` directory:
+Set **`OPENAI_API_KEY`** (and optionally **`OPENAI_BASE_URL`** for a local gateway), then from the `server/` directory:
 
 ```bash
-python training/generate_batch.py --models models/model-a.gguf models/model-b.gguf --test data/test_set_100.jsonl
-python training/judge.py --judge-gguf models/judge.gguf --generations-dir experiments/generations
+python training/generate_batch.py --model gpt-4o-mini --test data/test_set_100.jsonl
+python training/judge.py --judge-model gpt-4o-mini --generations-dir experiments/generations
 ```
 
 ## Docs

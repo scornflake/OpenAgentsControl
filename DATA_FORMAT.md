@@ -37,7 +37,7 @@ Last comment (Customer): [latest customer message]
 - Matches 100% what your inference backend will send (full current ticket history).
 - No retrieval step, no chunking issues.
 - Works for both short (1–3 comments) and long (15–20 comments) tickets.
-- Unsloth-MLX / Unsloth + llama.cpp all use this chat format natively.
+- Unsloth-MLX / Unsloth and API-based chat inference all use this chat format natively.
 
 ### Alternative (advanced multi-turn) – only if you want the model to learn mid-conversation replies too
 You can instead expand into full alternating turns:

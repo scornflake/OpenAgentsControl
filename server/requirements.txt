@@ -1,8 +1,7 @@
-# Training / eval stack (Unsloth, llama-cpp-python, Zendesk deps, etc.).
+# Training / eval stack (Unsloth, Zendesk deps, etc.).
 unsloth-mlx>=0.4.0; sys_platform == "darwin"     # M4 Pro
 unsloth>=2025.12.0; sys_platform != "darwin"     # 3090
 mlx-lm
-llama-cpp-python
 fastapi
 uvicorn
 pandas
@@ -13,3 +12,5 @@ python-dotenv>=1.0.0
 PyYAML>=6.0.0
 huggingface_hub>=0.20.0
 openai>=1.0.0
+anthropic>=0.40.0
+jsonschema>=4.0.0

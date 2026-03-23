@@ -1,12 +1,14 @@
-"""OpenAI-compatible API provider (LM Studio, vLLM, Ollama, etc.)."""
+"""OpenAI Chat Completions API provider (OpenAI, LM Studio, vLLM, Ollama, etc.)."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from training.data.select_answer_schema import SELECT_ANSWER_JSON_SCHEMA
+
 
 class OpenAICompatProvider:
-    """Call any server that exposes an OpenAI-compatible ``/v1/completions`` endpoint."""
+    """Call any server that exposes OpenAI-compatible ``/v1/chat/completions`` with JSON schema output."""
 
     def __init__(self, cfg: dict[str, Any]) -> None:
         try:
@@ -24,7 +26,7 @@ class OpenAICompatProvider:
         if not base_url:
             raise SystemExit(
                 "select-answers: openai_compat.base_url is required "
-                "(e.g. http://localhost:1234/v1)"
+                "(e.g. https://api.openai.com/v1 or http://localhost:1234/v1)"
             )
 
         self._client = openai.OpenAI(
@@ -38,13 +40,28 @@ class OpenAICompatProvider:
     def model_display_name(self) -> str:
         return self._model_display
 
+    def _response_format(self) -> dict[str, Any]:
+        return {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "select_answer",
+                "strict": True,
+                "schema": SELECT_ANSWER_JSON_SCHEMA,
+            },
+        }
+
     def probe(self, gen_cfg: dict[str, Any]) -> None:
+        prompt = (
+            "Connectivity probe. Respond with JSON only: set answered=false, "
+            "comment_idx=0, confidence=low, reasoning=probe."
+        )
         try:
-            resp = self._client.completions.create(
+            resp = self._client.chat.completions.create(
                 model=self._model,
-                prompt="Reply with the single word OK.\n",
-                max_tokens=min(32, gen_cfg.get("max_tokens", 512)),
+                messages=[{"role": "user", "content": prompt}],
+                max_tokens=min(256, gen_cfg.get("max_tokens", 512)),
                 temperature=0.0,
+                response_format=self._response_format(),
             )
         except Exception as e:
             raise RuntimeError(
@@ -53,14 +70,21 @@ class OpenAICompatProvider:
 
         if not resp.choices:
             raise RuntimeError(f"Probe returned no choices: {resp!r}")
+        content = resp.choices[0].message.content
+        if not content or not content.strip():
+            raise RuntimeError(f"Probe returned empty content: {resp!r}")
 
     def query(self, prompt: str, gen_cfg: dict[str, Any]) -> str:
-        # Do not use stop sequences that match blank lines inside the four-line
-        # ANSWERED/BEST/CONFIDENCE/REASON contract — that truncates completions.
-        resp = self._client.completions.create(
+        resp = self._client.chat.completions.create(
             model=self._model,
-            prompt=prompt,
+            messages=[{"role": "user", "content": prompt}],
             max_tokens=gen_cfg.get("max_tokens", 512),
             temperature=gen_cfg.get("temperature", 0.1),
+            response_format=self._response_format(),
         )
-        return resp.choices[0].text.strip()
+        if not resp.choices:
+            raise RuntimeError(f"Completion returned no choices: {resp!r}")
+        content = resp.choices[0].message.content
+        if content is None:
+            raise RuntimeError(f"Completion returned no message content: {resp!r}")
+        return content.strip()

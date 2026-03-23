@@ -10,8 +10,8 @@ alwaysApply: false
 
 When editing or reviewing [`server/config/prompts/select_answer.txt`](server/config/prompts/select_answer.txt):
 
-1. **Read** [`server/config/prompts/REFERENCE.md`](server/config/prompts/REFERENCE.md) in the same session. Treat it as authoritative ticket-level context (numbered tickets, failure modes, expected `ANSWERED` / `BEST` / `CONFIDENCE` / `REASON` patterns and how they map to `answered` in `answers.jsonl`).
+1. **Read** [`server/config/prompts/REFERENCE.md`](server/config/prompts/REFERENCE.md) in the same session. Treat it as authoritative ticket-level context (numbered tickets, failure modes, expected JSON fields `answered` / `comment_idx` / `confidence` / `reasoning` and how they map to `answers.jsonl`).
 
-2. **Use** that file to ground changes: cite or align with documented scenarios and **literal example outputs** (including `ANSWERED: false` with a numeric `BEST:`) when proposing prompt edits.
+2. **Use** that file to ground changes: cite or align with documented scenarios and **literal example JSON objects** (including `"answered": false` with a numeric `comment_idx`) when proposing prompt edits.
 
 3. If you introduce a **new** edge case not covered in `REFERENCE.md`, **extend** `REFERENCE.md` in the same change when practical (new `## Ticket <id>` section or template entry) so examples stay centralized.

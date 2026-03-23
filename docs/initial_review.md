@@ -26,9 +26,9 @@ Full detail, file layout, incremental sync, and sub-checklists: **[docs/features
 
 ### 3. Evaluation
 
-- [ ] Export or obtain GGUF models for models you want to compare (`training/generate_batch.py`).
+- [ ] Run batch generation against your eval JSONL (`training/generate_batch.py` with an API key / base URL).
 - [ ] Run generations on the held-out test set; inspect failure modes.
-- [ ] Run `training/judge.py` with a judge GGUF; optionally parse scores from raw judgments or standardize output format.
+- [ ] Run `training/judge.py` with a judge model id (OpenAI-compatible API); optionally parse scores from raw judgments or standardize output format.
 - [ ] Track results per experiment (e.g. under `experiments/generations/` and a single eval summary file).
 
 ---

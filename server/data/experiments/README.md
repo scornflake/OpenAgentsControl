@@ -6,7 +6,7 @@ Output root for **stage 4 (answer selection)**: which Zendesk agent comment to t
 
 Each **immediate child directory** is one **named experiment**. The folder name equals the `experiment` field in the answer-selection config (`data/experiments/{experiment}/`). Use a new name when you change model, prompt, or other settings you want to compare or keep isolated.
 
-Example: `baseline-llama3/` is one experiment’s artifacts.
+Example: `baseline-qwen35/` is one experiment’s artifacts.
 
 You can **resume** a run: the tool reuses the existing folder and appends to `answers.jsonl` (and updates the summary). Tickets listed in `parse_failures.jsonl` are skipped on later runs unless you edit that file.
 

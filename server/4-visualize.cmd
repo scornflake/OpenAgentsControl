@@ -5,8 +5,8 @@ REM Reads answers.jsonl and joins ticket text via the experiment's config.yaml.
 REM Run after 4-grade-experiment-answers*.cmd when you want report.html.
 REM
 REM Usage: %~nx0 ^<experiment-dir^> [optional args for visualize-experiment...]
-REM Example: %~nx0 data\experiments\baseline-llama3
-REM Example: %~nx0 data\experiments\baseline-llama3 --no-metadata
+REM Example: %~nx0 data\experiments\baseline-qwen35
+REM Example: %~nx0 data\experiments\baseline-qwen35 --no-metadata
 REM
 REM This script calls:  python -m training.data visualize-experiment --experiment-dir ...
 REM Run from repo: double-click or run from any cwd; script cd's to server\.
@@ -18,7 +18,7 @@ set "PY=%~dp0.venv\Scripts\python.exe"
 
 if "%~1"=="" (
   echo Usage: %~nx0 ^<experiment-dir^> [optional args...]
-  echo Example: %~nx0 data\experiments\baseline-llama3
+  echo Example: %~nx0 data\experiments\baseline-qwen35
   exit /b 1
 )
 

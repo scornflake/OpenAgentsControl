@@ -13,11 +13,8 @@ from training.data.select_answers import (
 
 
 class ParseLlmResponseTests(unittest.TestCase):
-    def test_answered_true_plain_best(self) -> None:
-        text = """ANSWERED: true
-BEST: 3
-CONFIDENCE: high
-REASON: Clear and complete."""
+    def test_answered_true_plain_json(self) -> None:
+        text = """{"answered":true,"comment_idx":3,"confidence":"high","reasoning":"Clear and complete."}"""
         got = parse_llm_response(text)
         assert got is not None
         self.assertTrue(got["answered"])
@@ -25,34 +22,9 @@ REASON: Clear and complete."""
         self.assertEqual(got["confidence"], "high")
         self.assertEqual(got["reasoning"], "Clear and complete.")
 
-    def test_answered_true_best_comment_prefix(self) -> None:
-        text = """ANSWERED: true
-BEST: Comment 1
-CONFIDENCE: medium
-REASON: Asks for the right details."""
-        got = parse_llm_response(text)
-        assert got is not None
-        self.assertTrue(got["answered"])
-        self.assertEqual(got["comment_idx"], 1)
-        self.assertEqual(got["confidence"], "medium")
-
-    def test_duplicate_block_uses_first_answered_and_best(self) -> None:
-        text = (
-            "ANSWERED: true\nBEST: Comment 3\nCONFIDENCE: high\nREASON: First.\n"
-            "ANSWERED: true\nBEST: Comment 5\nCONFIDENCE: high\nREASON: Second copy."
-        )
-        got = parse_llm_response(text)
-        assert got is not None
-        self.assertTrue(got["answered"])
-        self.assertEqual(got["comment_idx"], 3)
-        self.assertEqual(got["reasoning"], "First.")
-
-    def test_markdown_fences_stripped(self) -> None:
+    def test_answered_true_markdown_fence(self) -> None:
         text = """```json
-ANSWERED: true
-BEST: 2
-CONFIDENCE: low
-REASON: Weak thread.
+{"answered": true, "comment_idx": 2, "confidence": "low", "reasoning": "Weak thread."}
 ```"""
         got = parse_llm_response(text)
         assert got is not None
@@ -60,66 +32,25 @@ REASON: Weak thread.
         self.assertEqual(got["comment_idx"], 2)
         self.assertEqual(got["confidence"], "low")
 
-    def test_plaintext_fence_stripped(self) -> None:
-        text = """```plaintext
-ANSWERED: true
-BEST: Comment 0
-CONFIDENCE: high
-REASON: Only agent reply.
-```"""
-        got = parse_llm_response(text)
-        assert got is not None
-        self.assertTrue(got["answered"])
-        self.assertEqual(got["comment_idx"], 0)
+    def test_extra_field_rejected(self) -> None:
+        text = """{"answered":true,"comment_idx":0,"confidence":"high","reasoning":"x","extra":1}"""
+        self.assertIsNone(parse_llm_response(text))
 
-    def test_missing_answered_returns_none(self) -> None:
-        self.assertIsNone(parse_llm_response("BEST: 1\nCONFIDENCE: high\nREASON: x"))
+    def test_missing_key_returns_none(self) -> None:
+        self.assertIsNone(
+            parse_llm_response('{"answered":true,"comment_idx":1,"confidence":"high"}')
+        )
 
     def test_answered_false(self) -> None:
-        text = """ANSWERED: false
-BEST: 1
-CONFIDENCE: high
-REASON: Only clarifying questions."""
+        text = """{"answered":false,"comment_idx":1,"confidence":"high","reasoning":"Only clarifying questions."}"""
         got = parse_llm_response(text)
         assert got is not None
         self.assertFalse(got["answered"])
         self.assertEqual(got["comment_idx"], 1)
         self.assertEqual(got["confidence"], "high")
-        self.assertEqual(got["reasoning"], "Only clarifying questions.")
 
-    def test_answered_false_uppercase(self) -> None:
-        text = """ANSWERED: FALSE
-BEST: 2
-CONFIDENCE: medium
-REASON: x."""
-        got = parse_llm_response(text)
-        assert got is not None
-        self.assertFalse(got["answered"])
-        self.assertEqual(got["comment_idx"], 2)
-
-    def test_answered_false_numeric_best_parsed(self) -> None:
-        """BEST is always parsed; ANSWERED distinguishes gold vs best-effort."""
-        text = """ANSWERED: false
-BEST: 1
-CONFIDENCE: low
-REASON: No gold; index 1 is the most useful allowlisted reply."""
-        got = parse_llm_response(text)
-        assert got is not None
-        self.assertFalse(got["answered"])
-        self.assertEqual(got["comment_idx"], 1)
-
-    def test_answered_false_best_none_returns_none(self) -> None:
-        text = """ANSWERED: false
-BEST: none
-CONFIDENCE: high
-REASON: Legacy shape."""
-        self.assertIsNone(parse_llm_response(text))
-
-    def test_answered_true_without_integer_best_returns_none(self) -> None:
-        text = """ANSWERED: true
-BEST: none
-CONFIDENCE: high
-REASON: Inconsistent output."""
+    def test_invalid_confidence_returns_none(self) -> None:
+        text = """{"answered":true,"comment_idx":1,"confidence":"maybe","reasoning":"x"}"""
         self.assertIsNone(parse_llm_response(text))
 
 

@@ -8,13 +8,6 @@ experiment: baseline-llama3
 
 provider: openai_compat
 
-# llama_cpp:
-#   model_path: models/Qwen2.5-7B-Instruct-GGUF/qwen2.5-7b-instruct-q4_0-00001-of-00002.gguf
-#   n_gpu_layers: -1
-#   n_ctx: 32767
-
-# OpenAI-compatible API provider (e.g. LM Studio, vLLM, Ollama)
-# To use, change `provider: openai_compat` above and uncomment the block below.
 openai_compat:
   base_url: http://localhost:1234/v1   # LM Studio default
   api_key:  sk-lm-4wGb41MV:tESAllEvRS4tudkBtGSK                   # LM Studio on windows

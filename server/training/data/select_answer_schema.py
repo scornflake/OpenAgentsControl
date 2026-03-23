@@ -1,0 +1,76 @@
+"""JSON Schema for Stage 4 LLM answer selection (single source of truth)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+# OpenAI / strict json_schema: all keys required, no extras.
+SELECT_ANSWER_JSON_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "answered": {
+            "type": "boolean",
+            "description": (
+                "True if an allowlisted agent comment qualifies as gold training text; "
+                "false if none qualify."
+            ),
+        },
+        "comment_idx": {
+            "type": "integer",
+            "description": (
+                "Global comment index (0-based) from the ticket thread; must be one of "
+                "the allowlisted agent indices."
+            ),
+        },
+        "confidence": {
+            "type": "string",
+            "enum": ["high", "medium", "low"],
+            "description": "Confidence in the answered / comment_idx judgment.",
+        },
+        "reasoning": {
+            "type": "string",
+            "description": "One sentence explanation.",
+        },
+    },
+    "required": ["answered", "comment_idx", "confidence", "reasoning"],
+    "additionalProperties": False,
+}
+
+
+def strip_json_markdown_fences(text: str) -> str:
+    """Remove optional ```json ... ``` wrapper and outer whitespace."""
+    t = text.strip()
+    if t.startswith("```"):
+        lines = t.splitlines()
+        if lines and lines[0].strip().startswith("```"):
+            lines = lines[1:]
+        while lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        t = "\n".join(lines).strip()
+    return t
+
+
+def parse_select_answer_json(text: str) -> dict[str, Any] | None:
+    """Parse and validate LLM JSON output. Returns None on failure."""
+    try:
+        from jsonschema import Draft202012Validator
+        from jsonschema.exceptions import ValidationError
+    except ImportError:
+        raise SystemExit(
+            "select-answers: the 'jsonschema' package is required.\n"
+            "  Install it with:  pip install jsonschema"
+        )
+
+    raw = strip_json_markdown_fences(text)
+    try:
+        obj = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(obj, dict):
+        return None
+    try:
+        Draft202012Validator(SELECT_ANSWER_JSON_SCHEMA).validate(obj)
+    except ValidationError:
+        return None
+    return obj

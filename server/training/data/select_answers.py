@@ -2,17 +2,18 @@
 
 For each ticket in tickets.ndjson, identify which comment is the best agent
 reply for use as a training target, or record ``answered: false`` when no agent
-message qualifies.  Results are persisted per-experiment under
+message qualifies. The LLM returns **JSON** matching
+``training.data.select_answer_schema.SELECT_ANSWER_JSON_SCHEMA`` (enforced by
+the API provider). Results are persisted per-experiment under
 ``data/experiments/{experiment}/answers.jsonl`` with frozen config and prompt
 snapshots so runs are reproducible.
 
 Each answer row includes ``answered`` (boolean): ``True`` when the chosen
 comment qualifies as gold training text, ``False`` when it does not — but when
-``answered`` is ``False`` the model still names a numeric ``BEST`` comment index
-for the most useful allowlisted reply, and that index is stored in
-``comment_idx`` / ``comment_id``.  LLM-produced rows also store the full raw
-model text in ``llm_response``; auto-selected single-comment tickets use
-``llm_response: null``.
+``answered`` is ``False`` the model still names a numeric ``comment_idx`` for
+the most useful allowlisted reply, stored in ``comment_idx`` / ``comment_id``.
+LLM-produced rows also store the full raw model text in ``llm_response``;
+auto-selected single-comment tickets use ``llm_response: null``.
 
 Tickets whose LLM output fails validation are appended to
 ``parse_failures.jsonl`` (ticket_id, reason, prompt, llm_response) **and** to
@@ -24,7 +25,6 @@ the ticket from ``parse_failures.jsonl`` allows a retry.
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import sys
 from datetime import datetime, timezone
@@ -35,6 +35,7 @@ import yaml
 from tqdm import tqdm
 
 from training.data.providers import get_provider
+from training.data.select_answer_schema import parse_select_answer_json
 from training.zendesk.authors_config import load_author_map
 
 # ---------------------------------------------------------------------------
@@ -148,49 +149,9 @@ def build_prompt(
     )
 
 
-_RE_ANSWERED = re.compile(r"ANSWERED:\s*(true|false)\b", re.IGNORECASE)
-_RE_BEST_INT = re.compile(r"BEST:\s*(?:comment\s*)?(\d+)\b", re.IGNORECASE)
-_RE_CONFIDENCE = re.compile(r"CONFIDENCE:\s*(high|medium|low)", re.IGNORECASE)
-_RE_REASON = re.compile(r"REASON:\s*(.+)", re.IGNORECASE)
-
-
-def _strip_markdown_fence_lines(text: str) -> str:
-    """Drop lines that start with markdown triple-backtick fences (common LLM artifact)."""
-    out: list[str] = []
-    for line in text.splitlines():
-        if line.strip().startswith("```"):
-            continue
-        out.append(line)
-    return "\n".join(out)
-
-
 def parse_llm_response(text: str) -> dict[str, Any] | None:
-    """Extract ANSWERED / BEST / CONFIDENCE / REASON from LLM output.  Returns None on failure.
-
-    ``ANSWERED: true|false`` is authoritative for **gold** vs **not gold**.
-    ``BEST`` must always be a single integer (digit-only token): the allowlisted
-    comment that is most useful — either the gold pick (when ``true``) or the
-    best-effort pick when no comment qualifies as gold (when ``false``).
-    """
-    text = _strip_markdown_fence_lines(text)
-    m_ans = _RE_ANSWERED.search(text)
-    m_conf = _RE_CONFIDENCE.search(text)
-    m_reason = _RE_REASON.search(text)
-    if not m_ans:
-        return None
-    answered = m_ans.group(1).lower() == "true"
-    conf = m_conf.group(1).lower() if m_conf else "low"
-    reasoning = m_reason.group(1).strip() if m_reason else ""
-
-    m_best = _RE_BEST_INT.search(text)
-    if not m_best:
-        return None
-    return {
-        "answered": answered,
-        "comment_idx": int(m_best.group(1)),
-        "confidence": conf,
-        "reasoning": reasoning,
-    }
+    """Parse JSON from LLM output. Returns None if not valid per ``SELECT_ANSWER_JSON_SCHEMA``."""
+    return parse_select_answer_json(text)
 
 
 def _validation_failure_reason(
@@ -201,12 +162,12 @@ def _validation_failure_reason(
     """Human-readable reason why LLM output failed validation."""
     if parsed is None:
         return (
-            "Could not parse required fields from LLM output "
-            "(missing ANSWERED: line, or missing/invalid integer BEST: line)."
+            "Could not parse valid JSON from LLM output "
+            "(expected JSON object with answered, comment_idx, confidence, reasoning)."
         )
     idx = parsed.get("comment_idx")
     if not isinstance(idx, int):
-        return "BEST line did not yield a valid comment index."
+        return "comment_idx was not a valid integer."
     if idx not in range(num_comments):
         return (
             f"comment_idx {idx} is out of range for this ticket "
@@ -479,7 +440,6 @@ def run_select_answers(
     dry_run: bool = False,
     limit: int | None = None,
     skip_llm_probe: bool = False,
-    allow_cpu: bool = False,
     no_progress: bool = False,
 ) -> int:
     cfg = load_config(config_path)
@@ -552,7 +512,7 @@ def run_select_answers(
         print(f"  {limit_note}")
 
     if dry_run:
-        print("  --dry-run: stopping here (no LLM loaded, no tickets processed)")
+        print("  --dry-run: stopping here (no API client, no tickets processed)")
         return 0
 
     # Determine whether any ticket actually needs the LLM
@@ -570,7 +530,7 @@ def run_select_answers(
 
     if needs_llm:
         print("  Resolving LLM provider...")
-        provider = get_provider(cfg, allow_cpu=allow_cpu)
+        provider = get_provider(cfg)
         if not skip_llm_probe:
             try:
                 provider.probe(gen_cfg)

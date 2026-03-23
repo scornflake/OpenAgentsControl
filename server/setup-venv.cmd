@@ -82,7 +82,7 @@ if errorlevel 1 (
 )
 where cmake >nul 2>&1
 if errorlevel 1 (
-  echo ERROR: cmake not found on PATH. Native builds ^(e.g. llama-cpp-python^) need CMake.
+  echo ERROR: cmake not found on PATH. Some native Python wheels need CMake.
   echo Install CMake from https://cmake.org/download/ and add it to PATH, then run this script again.
   exit /b 1
 )

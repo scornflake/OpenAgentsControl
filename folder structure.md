@@ -20,7 +20,6 @@ support-trainer/
 │   ├── 4-grade-experiment-answers.cmd     ← stage 4: full answer selection
 │   ├── 4-grade-experiment-answers-few.cmd ← stage 4: sample run (--limit)
 │   ├── 4-visualize.cmd             ← optional HTML report (after experiments)
-│   ├── download-model.cmd          ← download GGUF from Hugging Face
 │   ├── config/
 │   │   ├── answer_selection.yaml
 │   │   ├── zendesk_author_ids.yaml
@@ -31,14 +30,13 @@ support-trainer/
 │   │   ├── raw_zendesk/            ← per-ticket JSON exports (gitignored)
 │   │   ├── processed/              ← tickets.ndjson, splits (gitignored)
 │   │   └── experiments/            ← stage 4 experiments (answers.jsonl etc.)
-│   ├── models/                     ← GGUF weights (gitignored except .gitkeep)
+│   ├── models/                     ← optional local weights (gitignored except .gitkeep)
 │   └── training/                   ← Python package (renamed from scripts/)
 │       ├── __init__.py
 │       ├── train.py                ← initial LoRA SFT
 │       ├── continue_train.py       ← continued training
 │       ├── generate_batch.py       ← batch inference on test set
 │       ├── judge.py                ← LLM-as-judge comparison
-│       ├── download_hf_gguf.py     ← download GGUF from HF
 │       ├── data/                   ← answer selection + dataset splits
 │       │   ├── providers/          ← LLM provider backends
 │       │   └── ...

@@ -96,7 +96,7 @@ python -m training.zendesk to-ndjson [--data-dir data/raw_zendesk] [--output dat
 ### Checklist
 
 - [ ] Define **split policy** (time-based holdout, ticket-id hash, stratification by category, etc.) — avoid leakage (same ticket or thread in both train and eval).
-- [ ] Reserve a **test** set used only for `training/generate_batch.py` / offline eval (e.g. `data/test_set_100.jsonl` or larger).
+- [ ] Reserve a **test** set used only for `training/generate_batch.py` / API eval (e.g. `data/test_set_100.jsonl` or larger).
 - [ ] Reserve a **validation** set for tuning, early stopping, or human spot-checks (if not using test for that).
 - [ ] Build the **training** pool; **exclude** test/validation ticket ids strictly.
 - [ ] Convert each split to the JSONL shape in [DATA_FORMAT.md](../DATA_FORMAT.md) (`messages` with system / user / assistant).

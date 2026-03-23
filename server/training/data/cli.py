@@ -148,7 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=None,
         metavar="LABEL",
-        help="Omit answer rows with this source label (repeatable; case-insensitive), e.g. --hide-source auto",
+        help="Omit answer rows with this source label (repeatable; case-insensitive), e.g. --hide-source llm",
     )
     ve.add_argument(
         "--zendesk-subdomain",

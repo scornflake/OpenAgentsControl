@@ -4,7 +4,9 @@ agent messages qualifies as a gold-standard answer.
 
 Your response must be **only** a JSON object (no surrounding prose, no markdown
 fences) with exactly these keys: `answered` (boolean), `comment_idx` (integer),
-`confidence` (one of `high`, `medium`, `low`), `reasoning` (string, one sentence).
+`confidence` (one of `high`, `medium`, `low`), `reasoning` (string, one sentence),
+`ticket_summary` (string: the ticket description and what the user is asking—problem framing, distinct from the thread),
+`comments_summary` (string: summary of the comment thread only—back-and-forth, who said what, key facts).
 
 === TICKET ===
 Subject: {subject}
@@ -17,6 +19,8 @@ Tags: {tags}
 === INSTRUCTIONS ===
 First decide whether **any** allowlisted agent comment qualifies as gold
 training text. Then emit the JSON object described above.
+
+**Summaries** — `ticket_summary` must reflect the ticket’s own description and the user’s request (subject + problem statement), not a replay of every comment. `comments_summary` must cover only the conversation in the thread (customer vs agent, substantive exchanges, outcomes).
 
 **Gold reply (when one qualifies)** — A qualifying reply must **answer or
 materially resolve** the customer's problem: concrete steps, a clear
@@ -64,9 +68,9 @@ be exactly one integer from the allowlist, whether `answered` is true or false.
 
 Examples (JSON only):
 
-{"answered":true,"comment_idx":2,"confidence":"medium","reasoning":"Gives concrete steps while other agent replies are brief or procedural."}
+{{"answered":true,"comment_idx":2,"confidence":"medium","reasoning":"Gives concrete steps while other agent replies are brief or procedural.","ticket_summary":"Customer reports export crash when using ProRes.","comments_summary":"User describes steps; staff suggests codec settings; user confirms workaround."}}
 
-{"answered":false,"comment_idx":1,"confidence":"high","reasoning":"No allowlisted reply resolves the issue; comment 1 is the most relevant staff message but is only an information request, not gold."}
+{{"answered":false,"comment_idx":1,"confidence":"high","reasoning":"No allowlisted reply resolves the issue; comment 1 is the most relevant staff message but is only an information request, not gold.","ticket_summary":"User cannot log in after the last update.","comments_summary":"Agent asks for screenshots only; no resolution in thread."}}
 
 Confidence guide:
 - high: clear whether one comment is an excellent gold answer, or clearly none qualify

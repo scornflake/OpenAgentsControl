@@ -32,8 +32,29 @@ SELECT_ANSWER_JSON_SCHEMA: dict[str, Any] = {
             "type": "string",
             "description": "One sentence explanation.",
         },
+        "ticket_summary": {
+            "type": "string",
+            "description": (
+                "Summary of the ticket description and the customer's request (problem framing), "
+                "distinct from the comment thread."
+            ),
+        },
+        "comments_summary": {
+            "type": "string",
+            "description": (
+                "Summary of the comment thread only: back-and-forth, agent vs customer, "
+                "key facts and outcomes."
+            ),
+        },
     },
-    "required": ["answered", "comment_idx", "confidence", "reasoning"],
+    "required": [
+        "answered",
+        "comment_idx",
+        "confidence",
+        "reasoning",
+        "ticket_summary",
+        "comments_summary",
+    ],
     "additionalProperties": False,
 }
 

@@ -46,7 +46,7 @@ class AnthropicProvider:
                 "name": _TOOL_NAME,
                 "description": (
                     "Submit the ticket evaluation: gold vs not gold, best allowlisted "
-                    "comment index, confidence, and reasoning."
+                    "comment index, confidence, reasoning, ticket_summary, comments_summary."
                 ),
                 "input_schema": SELECT_ANSWER_JSON_SCHEMA,
             }
@@ -75,7 +75,7 @@ class AnthropicProvider:
     def probe(self, gen_cfg: dict[str, Any]) -> None:
         prompt = (
             "Connectivity probe. Call select_answer with answered=false, comment_idx=0, "
-            "confidence=low, reasoning=probe."
+            "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe."
         )
         try:
             self._run(

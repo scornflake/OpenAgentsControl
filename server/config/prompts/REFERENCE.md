@@ -2,7 +2,7 @@
 
 Internal notes tied to specific Zendesk ticket IDs. Use when tuning [`select_answer.txt`](select_answer.txt), interpreting model behavior, or deciding whether a row should be gold-reply training data.
 
-The model output is a **JSON object** with keys `answered`, `comment_idx`, `confidence`, `reasoning` (see [`select_answer_schema.py`](../../training/data/select_answer_schema.py) for the canonical schema).
+The model output is a **JSON object** with keys `answered`, `comment_idx`, `confidence`, `reasoning`, `ticket_summary`, `comments_summary` (see [`select_answer_schema.py`](../../training/data/select_answer_schema.py) for the canonical schema).
 
 ---
 
@@ -40,13 +40,11 @@ Literal JSON shape the selector should emit for this ticket (for regression and 
   "answered": false,
   "comment_idx": 1,
   "confidence": "high",
-  "reasoning": "Allowlisted agent comments only request screenshots and prefs or acknowledge waiting; none explain audio routing, iShowU settings, or a fix the customer can apply without supplying more data; comment 1 is the most useful staff message but is not gold."
+  "reasoning": "Allowlisted agent comments only request screenshots and prefs or acknowledge waiting; none explain audio routing, iShowU settings, or a fix the customer can apply without supplying more data; comment 1 is the most useful staff message but is not gold.",
+  "ticket_summary": "Customer reports iShowU audio capture issues with Digi002 / aggregate routing and asks for direction.",
+  "comments_summary": "Thread mixes customer system detail, agent screenshot requests, away message, brief agent wait reply, and a short customer acknowledgment."
 }
 ```
-
-### Known gap (single-agent auto-select)
-
-Tickets with **only one** agent comment still use the automatic numeric pick in `select_answers.py` without an LLM pass. A sole agent message that is “questions only” would still be auto-selected until that path is extended (e.g. heuristic or LLM check).
 
 ---
 
@@ -58,5 +56,5 @@ Add a new `## Ticket <id>` section with:
 2. **Comment index table** (index, comment id, Agent/Customer, short summary).  
 3. **Failure mode** — what the model or pipeline did wrong (e.g. picked a question, picked thanks-only).  
 4. **Expected prompt outcome** — `answered: true` vs `answered: false` (both always with a numeric `comment_idx` from the allowlist), and suggested confidence.  
-5. **Example JSON** — one object matching the schema.  
+5. **Example JSON** — one object matching the schema (including `ticket_summary` and `comments_summary`).  
 6. **Date added** (optional) for changelog-style tracking.

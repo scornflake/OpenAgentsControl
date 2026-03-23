@@ -12,8 +12,8 @@ Each answer row includes ``answered`` (boolean): ``True`` when the chosen
 comment qualifies as gold training text, ``False`` when it does not — but when
 ``answered`` is ``False`` the model still names a numeric ``comment_idx`` for
 the most useful allowlisted reply, stored in ``comment_idx`` / ``comment_id``.
-LLM-produced rows also store the full raw model text in ``llm_response``;
-auto-selected single-comment tickets use ``llm_response: null``.
+LLM-produced rows store the full raw model text in ``llm_response`` plus
+``ticket_summary`` and ``comments_summary`` from the parsed JSON.
 
 Tickets whose LLM output fails validation are appended to
 ``parse_failures.jsonl`` (ticket_id, reason, prompt, llm_response) **and** to
@@ -163,7 +163,8 @@ def _validation_failure_reason(
     if parsed is None:
         return (
             "Could not parse valid JSON from LLM output "
-            "(expected JSON object with answered, comment_idx, confidence, reasoning)."
+            "(expected JSON object with answered, comment_idx, confidence, reasoning, "
+            "ticket_summary, comments_summary)."
         )
     idx = parsed.get("comment_idx")
     if not isinstance(idx, int):
@@ -177,7 +178,7 @@ def _validation_failure_reason(
 
 
 def answer_row_is_valid_mapping(rec: dict[str, Any]) -> bool:
-    """True when this row represents a completed auto or LLM selection (not a parse-fail stub)."""
+    """True when this row represents a completed LLM selection (not a parse-fail stub)."""
     if rec.get("parse_failed") is True:
         return False
     if rec.get("source") == "llm_parse_fail":
@@ -201,7 +202,7 @@ def process_single_ticket(
     """Classify ticket and optionally call the LLM.
 
     Returns ``(record_or_none, outcome, stderr_messages, parse_failure_record)``.
-    ``outcome`` is one of: ``skip``, ``auto``, ``llm``, ``parse_fail``.
+    ``outcome`` is one of: ``skip``, ``llm``, ``parse_fail``.
     ``record_or_none`` is set unless outcome is ``skip``.
     For ``parse_fail``, ``record`` is a stub row (``parse_failed: true``) for ``answers.jsonl``.
     ``parse_failure_record`` is set only for ``parse_fail`` — append to ``parse_failures.jsonl``.
@@ -218,24 +219,8 @@ def process_single_ticket(
         stderr_msgs.append(f"  SKIP ticket {tid}: no agent comments")
         return None, "skip", stderr_msgs, None
 
-    if len(agent_indices) == 1:
-        idx = agent_indices[0]
-        record = {
-            "ticket_id": tid,
-            "comment_id": comments[idx].get("id"),
-            "comment_idx": idx,
-            "answered": True,
-            "llm_response": None,
-            "confidence": "high",
-            "source": "auto",
-            "model": None,
-            "reasoning": "Single agent comment — auto-selected",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        return record, "auto", stderr_msgs, None
-
     if provider is None:
-        raise RuntimeError(f"ticket {tid}: multi-agent path but provider is None")
+        raise RuntimeError(f"ticket {tid}: LLM required but provider is None")
 
     formatted = format_comments_for_prompt(comments, roles)
     allow = ", ".join(str(i) for i in agent_indices)
@@ -274,6 +259,8 @@ def process_single_ticket(
             "source": "llm_parse_fail",
             "model": model_name,
             "reasoning": None,
+            "ticket_summary": None,
+            "comments_summary": None,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
         return stub, "parse_fail", stderr_msgs, fail_record
@@ -301,6 +288,8 @@ def process_single_ticket(
         "source": "llm",
         "model": model_name,
         "reasoning": parsed["reasoning"],
+        "ticket_summary": parsed["ticket_summary"],
+        "comments_summary": parsed["comments_summary"],
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     return record, "llm", stderr_msgs, None
@@ -366,7 +355,6 @@ def write_summary(
     total_tickets: int,
     mapped_previous: int,
     mapped_this_run: int,
-    auto_selected: int,
     llm_selected: int,
     skipped_no_agent: int,
     parse_failures: int,
@@ -400,8 +388,7 @@ def write_summary(
         f"- Total tickets: {total_tickets}",
         f"- Mapped (this run): {mapped_this_run}",
         f"- Mapped (previous runs): {mapped_previous}",
-        f"- Auto-selected (single agent comment): {auto_selected}",
-        f"- LLM-selected: {llm_selected}",
+        f"- LLM-selected (all tickets with agent comments): {llm_selected}",
         f"- Not answered (no gold comment, LLM): {not_answered_count}",
         f"- Skipped (no agent comments): {skipped_no_agent}",
         f"- Parse failures (this run): {parse_failures}",
@@ -515,14 +502,14 @@ def run_select_answers(
         print("  --dry-run: stopping here (no API client, no tickets processed)")
         return 0
 
-    # Determine whether any ticket actually needs the LLM
+    # Load LLM whenever any unmapped ticket has at least one agent comment
     provider = None
     needs_llm = False
     for t in unmapped:
         comments = t.get("comments", [])
         requester_id = t["ticket"].get("requester_id")
         roles = classify_comments(comments, agent_ids, requester_id)
-        if roles.count("Agent") > 1:
+        if roles.count("Agent") >= 1:
             needs_llm = True
             break
 
@@ -541,11 +528,10 @@ def run_select_answers(
         else:
             print("  Skipping LLM probe (--skip-llm-probe).")
     else:
-        print("  No multi-agent-comment tickets to process; skipping LLM load")
+        print("  No tickets with agent comments to process; skipping LLM load")
 
     model_name = provider.model_display_name if provider else None
 
-    stats_auto = 0
     stats_llm = 0
     stats_skipped = 0
     stats_parse_fail = 0
@@ -575,15 +561,12 @@ def run_select_answers(
             append_parse_failure(parse_failures_path, fail_detail)
         if outcome == "skip":
             stats_skipped += 1
-        elif outcome == "auto":
-            stats_auto += 1
-            mapped_this_run += 1
         elif outcome == "llm":
             stats_llm += 1
             mapped_this_run += 1
         elif outcome == "parse_fail":
             stats_parse_fail += 1
-        pbar.set_postfix(auto=stats_auto, llm=stats_llm, skip=stats_skipped, fail=stats_parse_fail)
+        pbar.set_postfix(llm=stats_llm, skip=stats_skipped, fail=stats_parse_fail)
 
     # Confidence breakdown from the full answers file (including previous runs)
     all_answers = load_existing_answers(answers_path)
@@ -607,7 +590,6 @@ def run_select_answers(
         total_tickets=len(tickets),
         mapped_previous=len(successful_at_start),
         mapped_this_run=mapped_this_run,
-        auto_selected=stats_auto,
         llm_selected=stats_llm,
         skipped_no_agent=stats_skipped,
         parse_failures=stats_parse_fail,
@@ -620,7 +602,7 @@ def run_select_answers(
 
     print(
         f"\nselect-answers: done. "
-        f"mapped={mapped_this_run} (auto={stats_auto}, llm={stats_llm}), "
+        f"mapped={mapped_this_run} (llm={stats_llm}), "
         f"skipped={stats_skipped}, parse_failures={stats_parse_fail}"
     )
     print(f"  Answers:  {answers_path}")

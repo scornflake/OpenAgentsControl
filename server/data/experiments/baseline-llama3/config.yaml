@@ -19,7 +19,7 @@ generation:
   temperature: 0.1
   max_tokens: 512
 
-prompt_file: config/prompts/select_answer.txt
+prompt_file: config/prompts/select_answer_json.txt
 
 input: data/processed/tickets.ndjson
 output_dir: data/experiments

@@ -52,8 +52,8 @@ class OpenAICompatProvider:
 
     def probe(self, gen_cfg: dict[str, Any]) -> None:
         prompt = (
-            "Connectivity probe. Respond with JSON only: set answered=false, "
-            "comment_idx=0, confidence=low, reasoning=probe."
+            "Connectivity probe. Respond with JSON only: answered=false, comment_idx=0, "
+            "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe."
         )
         try:
             resp = self._client.chat.completions.create(

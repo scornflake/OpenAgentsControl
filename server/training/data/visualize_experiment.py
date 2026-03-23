@@ -12,7 +12,8 @@ from urllib.parse import urlparse
 
 import yaml
 
-from training.data.select_answers import answer_row_is_valid_mapping
+from training.data.select_answers import answer_row_is_valid_mapping, classify_comments
+from training.zendesk.authors_config import load_author_map
 
 _CONFIDENCE_ORDER: dict[str, int] = {"high": 0, "medium": 1, "low": 2}
 
@@ -171,6 +172,19 @@ def _index_tickets_by_id(ndjson_path: Path) -> dict[int, dict[str, Any]]:
                 continue
             by_id[tid] = obj
     return by_id
+
+
+def _single_agent_only_ticket(rec: dict[str, Any], agent_ids: set[int]) -> bool:
+    """True when this ticket record has exactly one allowlisted agent comment."""
+    t = rec.get("ticket") or {}
+    if not isinstance(t, dict):
+        return False
+    comments = rec.get("comments") or []
+    if not isinstance(comments, list):
+        comments = []
+    requester_id = t.get("requester_id")
+    roles = classify_comments(comments, agent_ids, requester_id)
+    return roles.count("Agent") == 1
 
 
 def _comment_body_by_id(comments: list[dict[str, Any]], comment_id: int) -> str | None:
@@ -364,8 +378,8 @@ def _report_script() -> str:
     boxes.forEach((cb) => {{
       if (!cb.checked) hidden.add(cb.value);
     }});
-    const showSourceAutoEl = document.getElementById('report-viz-show-source-auto');
-    const showSourceAuto = !showSourceAutoEl || showSourceAutoEl.checked;
+    const showSingleAgentEl = document.getElementById('report-viz-show-single-agent-only');
+    const showSingleAgent = !showSingleAgentEl || showSingleAgentEl.checked;
     articles().forEach((a) => {{
       if (a.dataset.rowType === 'error') {{
         a.classList.remove('hidden');
@@ -373,7 +387,7 @@ def _report_script() -> str:
       }}
       const c = a.dataset.confidence || '';
       let hide = hidden.has(c);
-      if (!hide && !showSourceAuto && (a.dataset.answerSource || '') === 'auto') {{
+      if (!hide && !showSingleAgent && (a.dataset.singleAgentOnly || '') === '1') {{
         hide = true;
       }}
       if (hide) a.classList.add('hidden');
@@ -388,9 +402,9 @@ def _report_script() -> str:
   document.querySelectorAll('[data-viz-filter-confidence]').forEach((cb) => {{
     cb.addEventListener('change', applyFilters);
   }});
-  const showSourceAutoCb = document.getElementById('report-viz-show-source-auto');
-  if (showSourceAutoCb) {{
-    showSourceAutoCb.addEventListener('change', applyFilters);
+  const showSingleAgentCb = document.getElementById('report-viz-show-single-agent-only');
+  if (showSingleAgentCb) {{
+    showSingleAgentCb.addEventListener('change', applyFilters);
   }}
   scrollSelectedIntoView();
 }})();
@@ -429,6 +443,16 @@ def run_visualize_experiment(
 
     answers = _load_answers(answers_path)
     ticket_index = _index_tickets_by_id(ndjson_path)
+
+    agent_ids_raw = cfg.get("agent_ids_config")
+    if not isinstance(agent_ids_raw, str) or not agent_ids_raw.strip():
+        print("visualize-experiment: config.yaml missing agent_ids_config", file=sys.stderr)
+        return 1
+    agent_ids_path_cfg = Path(agent_ids_raw)
+    if not agent_ids_path_cfg.is_file():
+        print(f"visualize-experiment: agent_ids_config not found: {agent_ids_path_cfg}", file=sys.stderr)
+        return 1
+    agent_ids = set(load_author_map(agent_ids_path_cfg).keys())
 
     hide_set = {h.strip().lower() for h in (hide_confidence or []) if h and str(h).strip()}
     hide_source_set = {h.strip().lower() for h in (hide_source or []) if h and str(h).strip()}
@@ -503,6 +527,7 @@ def run_visualize_experiment(
             continue
 
         rec = ticket_index.get(ticket_id)
+        single_agent_attr = "1" if (rec is not None and _single_agent_only_ticket(rec, agent_ids)) else "0"
         if rec is None:
             miss_url = _resolve_zendesk_agent_ticket_url(ticket_id, None, fallback_subdomain=zendesk_fb)
             rows_out.append(
@@ -594,7 +619,7 @@ def run_visualize_experiment(
             rows_out.append(
                 {
                     "html": f"""
-  <article data-row-type="answer" data-confidence="{conf_attr}" data-answer-source="{src_attr}" data-ticket-id="{ticket_id}" data-original-index="{orig_idx}" class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+  <article data-row-type="answer" data-confidence="{conf_attr}" data-answer-source="{src_attr}" data-single-agent-only="{single_agent_attr}" data-ticket-id="{ticket_id}" data-original-index="{orig_idx}" class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
     <header class="border-b border-gray-100 bg-gradient-to-r from-slate-50 to-white px-5 py-4">
       {ticket_header}
       <h2 class="mt-1 line-clamp-3 text-lg font-semibold text-slate-900">{subj_esc}</h2>
@@ -699,7 +724,7 @@ def run_visualize_experiment(
         rows_out.append(
             {
                 "html": f"""
-  <article data-row-type="answer" data-confidence="{conf_attr}" data-answer-source="{src_attr}" data-ticket-id="{ticket_id}" data-original-index="{orig_idx}" class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+  <article data-row-type="answer" data-confidence="{conf_attr}" data-answer-source="{src_attr}" data-single-agent-only="{single_agent_attr}" data-ticket-id="{ticket_id}" data-original-index="{orig_idx}" class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
     <header class="border-b border-gray-100 bg-gradient-to-r from-slate-50 to-white px-5 py-4">
       {ticket_header}
       <h2 class="mt-1 line-clamp-3 text-lg font-semibold text-slate-900">{subj_esc}</h2>
@@ -766,10 +791,10 @@ def run_visualize_experiment(
           <div class="flex flex-wrap gap-2">{filters_html}</div>
         </div>
         <div class="flex flex-col gap-2">
-          <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Source</span>
+          <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Thread</span>
           <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 shadow-sm">
-            <input type="checkbox" id="report-viz-show-source-auto" checked class="rounded border-slate-300" />
-            <span>Show source: auto</span>
+            <input type="checkbox" id="report-viz-show-single-agent-only" checked class="rounded border-slate-300" />
+            <span>Show tickets with only one agent comment</span>
           </label>
         </div>
       </div>

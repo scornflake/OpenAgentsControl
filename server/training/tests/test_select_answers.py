@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 
 from training.data.select_answers import (
@@ -12,19 +13,41 @@ from training.data.select_answers import (
 )
 
 
+def _full_json(**kwargs: object) -> str:
+    base: dict[str, object] = {
+        "answered": True,
+        "comment_idx": 0,
+        "confidence": "high",
+        "reasoning": "r",
+        "ticket_summary": "ts",
+        "comments_summary": "cs",
+    }
+    base.update(kwargs)
+    return json.dumps(base, separators=(",", ":"))
+
+
 class ParseLlmResponseTests(unittest.TestCase):
     def test_answered_true_plain_json(self) -> None:
-        text = """{"answered":true,"comment_idx":3,"confidence":"high","reasoning":"Clear and complete."}"""
+        text = _full_json(
+            answered=True,
+            comment_idx=3,
+            confidence="high",
+            reasoning="Clear and complete.",
+            ticket_summary="User issue.",
+            comments_summary="Thread.",
+        )
         got = parse_llm_response(text)
         assert got is not None
         self.assertTrue(got["answered"])
         self.assertEqual(got["comment_idx"], 3)
         self.assertEqual(got["confidence"], "high")
         self.assertEqual(got["reasoning"], "Clear and complete.")
+        self.assertEqual(got["ticket_summary"], "User issue.")
+        self.assertEqual(got["comments_summary"], "Thread.")
 
     def test_answered_true_markdown_fence(self) -> None:
         text = """```json
-{"answered": true, "comment_idx": 2, "confidence": "low", "reasoning": "Weak thread."}
+{"answered": true, "comment_idx": 2, "confidence": "low", "reasoning": "Weak thread.", "ticket_summary": "T", "comments_summary": "C"}
 ```"""
         got = parse_llm_response(text)
         assert got is not None
@@ -33,16 +56,29 @@ class ParseLlmResponseTests(unittest.TestCase):
         self.assertEqual(got["confidence"], "low")
 
     def test_extra_field_rejected(self) -> None:
-        text = """{"answered":true,"comment_idx":0,"confidence":"high","reasoning":"x","extra":1}"""
+        text = (
+            '{"answered":true,"comment_idx":0,"confidence":"high","reasoning":"x",'
+            '"ticket_summary":"a","comments_summary":"b","extra":1}'
+        )
         self.assertIsNone(parse_llm_response(text))
 
     def test_missing_key_returns_none(self) -> None:
         self.assertIsNone(
-            parse_llm_response('{"answered":true,"comment_idx":1,"confidence":"high"}')
+            parse_llm_response(
+                '{"answered":true,"comment_idx":1,"confidence":"high","reasoning":"x",'
+                '"ticket_summary":"a"}'
+            )
         )
 
     def test_answered_false(self) -> None:
-        text = """{"answered":false,"comment_idx":1,"confidence":"high","reasoning":"Only clarifying questions."}"""
+        text = _full_json(
+            answered=False,
+            comment_idx=1,
+            confidence="high",
+            reasoning="Only clarifying questions.",
+            ticket_summary="T",
+            comments_summary="C",
+        )
         got = parse_llm_response(text)
         assert got is not None
         self.assertFalse(got["answered"])
@@ -50,7 +86,7 @@ class ParseLlmResponseTests(unittest.TestCase):
         self.assertEqual(got["confidence"], "high")
 
     def test_invalid_confidence_returns_none(self) -> None:
-        text = """{"answered":true,"comment_idx":1,"confidence":"maybe","reasoning":"x"}"""
+        text = _full_json(confidence="maybe", reasoning="x")
         self.assertIsNone(parse_llm_response(text))
 
 
@@ -65,9 +101,8 @@ class AnswerRowValidMappingTests(unittest.TestCase):
     def test_source_llm_parse_fail_without_flag(self) -> None:
         self.assertFalse(answer_row_is_valid_mapping({"ticket_id": 1, "source": "llm_parse_fail"}))
 
-    def test_llm_and_auto_valid(self) -> None:
+    def test_llm_valid(self) -> None:
         self.assertTrue(answer_row_is_valid_mapping({"ticket_id": 1, "source": "llm"}))
-        self.assertTrue(answer_row_is_valid_mapping({"ticket_id": 1, "source": "auto"}))
 
     def test_ticket_ids_with_valid_mapping_filters_stubs(self) -> None:
         by_t = {

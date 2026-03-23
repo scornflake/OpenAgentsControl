@@ -4,10 +4,10 @@
 !.env.example
 
 # Zendesk raw exports and sync state
-data/raw_zendesk/
+server/data/raw_zendesk/
 
 # Processed pipeline outputs
-data/processed/
+server/data/processed/
 
 # Python
 .venv/
@@ -19,6 +19,6 @@ __pycache__/
 dist/
 build/
 
-# Downloaded GGUF weights (see scripts/download_hf_gguf.py)
-models/*
-!models/.gitkeep
+# Downloaded GGUF weights (see server/training/download_hf_gguf.py)
+server/models/*
+!server/models/.gitkeep

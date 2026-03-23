@@ -38,11 +38,11 @@ def get_provider(
     """Resolve the ``provider`` field in *cfg* to a concrete ``LlmProvider``."""
     name = cfg.get("provider", "")
     if name == "llama_cpp":
-        from scripts.data.providers.llama_cpp_provider import LlamaCppProvider
+        from training.data.providers.llama_cpp_provider import LlamaCppProvider
 
         return LlamaCppProvider(cfg, allow_cpu=allow_cpu)
     if name == "openai_compat":
-        from scripts.data.providers.openai_compat_provider import OpenAICompatProvider
+        from training.data.providers.openai_compat_provider import OpenAICompatProvider
 
         return OpenAICompatProvider(cfg)
     raise SystemExit(

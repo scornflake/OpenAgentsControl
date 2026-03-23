@@ -7,7 +7,7 @@ REM
 REM Prerequisite: run stage 2 first so this file exists:
 REM   data\processed\tickets.ndjson   (e.g. 2-zendesk-to-ndjson.cmd)
 REM
-REM This script calls:  python -m scripts.data split
+REM This script calls:  python -m training.data split
 REM Docs: docs\features\zendesk.md  (Separating into datasets)
 REM =============================================================================
 
@@ -36,7 +36,7 @@ set "PY=%~dp0.venv\Scripts\python.exe"
 
 REM Extra arguments are forwarded (e.g. --help or overriding one flag at the end).
 if exist "%PY%" (
-  "%PY%" -m scripts.data split ^
+  "%PY%" -m training.data split ^
     --input "%SPLIT_INPUT%" ^
     --out-train "%OUT_TRAIN%" ^
     --out-val "%OUT_VAL%" ^
@@ -47,7 +47,7 @@ if exist "%PY%" (
     --test-ratio %TEST_RATIO% ^
     %*
 ) else (
-  python -m scripts.data split ^
+  python -m training.data split ^
     --input "%SPLIT_INPUT%" ^
     --out-train "%OUT_TRAIN%" ^
     --out-val "%OUT_VAL%" ^

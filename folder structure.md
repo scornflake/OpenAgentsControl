@@ -1,25 +1,46 @@
-support-bot-training/
+support-trainer/
 ├── README.md
-├── DATA_FORMAT.md                  ← EXACT import spec you asked for (below)
-├── requirements.txt
-├── data/
-│   ├── train.jsonl                 ← your 10k tickets in the exact format
-│   ├── replay_buffer.jsonl         ← auto-generated 20% sample
-│   ├── test_set_100.jsonl          ← held-out tickets (never train on these)
-│   └── raw_zendesk_export/         ← (optional – where you'll drop JSON exports later)
-├── experiments/
-│   ├── llama3.1-8b-run1/
-│   ├── llama3.1-8b-run2/
-│   ├── mistral-nemo-12b-run1/
-│   ├── qwen2.5-14b-run1/
-│   └── gemma2-9b-run1/             ← your 5 experiments go here
-├── models/                         ← final GGUF files live here
-├── scripts/
-│   ├── train.py                    ← unified initial + continued training
-│   ├── continue_train.py           ← monthly incremental retrain
-│   ├── generate_batch.py           ← run test_set on all 5 models
-│   └── judge.py                    ← LLM-as-judge comparison + CSV scores
-├── backend/                        ← your FastAPI (from earlier)
-│   └── app.py
-└── config/
-    └── base_config.yaml            ← hyperparameters for all runs
+├── DATA_FORMAT.md                  ← EXACT import spec for JSONL shape
+├── .gitignore
+├── docs/
+│   ├── initial_review.md
+│   └── features/
+│       └── zendesk.md
+├── server/                         ← all Python / backend work
+│   ├── .env, .env.example          ← secrets (gitignored), template
+│   ├── .envrc.example              ← optional direnv
+│   ├── .venv/                      ← Python virtual environment
+│   ├── requirements.txt
+│   ├── setup-venv.cmd / .zsh       ← create venv + install deps
+│   ├── activate-venv.cmd / .ps1 / .zsh
+│   ├── 1-extract-next.cmd          ← stage 1: one sample ticket
+│   ├── 1-extract-n.cmd             ← stage 1: pull N tickets
+│   ├── 2-zendesk-to-ndjson.cmd     ← stage 2: raw → NDJSON
+│   ├── 3-select-answers.cmd        ← stage 3: full answer selection
+│   ├── 3-select-answers-few.cmd    ← stage 3: sample run (--limit)
+│   ├── 4-split-datasets.cmd        ← stage 4: train/val/test splits
+│   ├── download-model.cmd          ← download GGUF from Hugging Face
+│   ├── config/
+│   │   ├── answer_selection.yaml
+│   │   ├── zendesk_author_ids.yaml
+│   │   ├── zendesk_export_fields.yaml
+│   │   └── prompts/
+│   │       └── select_answer.txt
+│   ├── data/
+│   │   ├── raw_zendesk/            ← per-ticket JSON exports (gitignored)
+│   │   ├── processed/              ← tickets.ndjson, splits (gitignored)
+│   │   └── training/               ← stage 3 experiments (answers.jsonl etc.)
+│   ├── models/                     ← GGUF weights (gitignored except .gitkeep)
+│   └── training/                   ← Python package (renamed from scripts/)
+│       ├── __init__.py
+│       ├── train.py                ← initial LoRA SFT
+│       ├── continue_train.py       ← continued training
+│       ├── generate_batch.py       ← batch inference on test set
+│       ├── judge.py                ← LLM-as-judge comparison
+│       ├── download_hf_gguf.py     ← download GGUF from HF
+│       ├── data/                   ← answer selection + dataset splits
+│       │   ├── providers/          ← LLM provider backends
+│       │   └── ...
+│       └── zendesk/                ← Zendesk API pull + to-ndjson
+│           └── ...
+└── web/                            ← (future) Next.js frontend

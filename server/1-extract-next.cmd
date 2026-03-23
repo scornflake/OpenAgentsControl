@@ -3,7 +3,7 @@ REM Stage 1 — pull one sample ticket (order: 1-extract-next / 1-extract-n, the
 cd /d "%~dp0"
 set "PY=%~dp0.venv\Scripts\python.exe"
 if exist "%PY%" (
-  "%PY%" -m scripts.zendesk pull --next-one %*
+  "%PY%" -m training.zendesk pull --next-one %*
 ) else (
-  python -m scripts.zendesk pull --next-one %*
+  python -m training.zendesk pull --next-one %*
 )

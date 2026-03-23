@@ -1,4 +1,4 @@
-# scripts/train.py
+# training/train.py
 import argparse
 from pathlib import Path
 

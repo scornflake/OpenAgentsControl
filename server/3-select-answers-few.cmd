@@ -21,7 +21,7 @@ if not defined FEW_LIMIT set "FEW_LIMIT=5"
 set "PY=%~dp0.venv\Scripts\python.exe"
 
 if exist "%PY%" (
-  "%PY%" -m scripts.data select-answers --limit %FEW_LIMIT% %*
+  "%PY%" -m training.data select-answers --limit %FEW_LIMIT% %*
 ) else (
-  python -m scripts.data select-answers --limit %FEW_LIMIT% %*
+  python -m training.data select-answers --limit %FEW_LIMIT% %*
 )

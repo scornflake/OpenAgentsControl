@@ -23,8 +23,8 @@ from typing import Any
 import yaml
 from tqdm import tqdm
 
-from scripts.data.providers import get_provider
-from scripts.zendesk.authors_config import load_author_map
+from training.data.providers import get_provider
+from training.zendesk.authors_config import load_author_map
 
 # ---------------------------------------------------------------------------
 # Config loading

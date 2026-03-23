@@ -3,14 +3,14 @@ from __future__ import annotations
 import argparse
 import sys
 
-from scripts.zendesk import __version__
-from scripts.zendesk.pull import run_pull
-from scripts.zendesk.to_ndjson import run_to_ndjson
+from training.zendesk import __version__
+from training.zendesk.pull import run_pull
+from training.zendesk.to_ndjson import run_to_ndjson
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="python -m scripts.zendesk",
+        prog="python -m training.zendesk",
         description="Zendesk ingest: pull raw tickets + comments, or convert to NDJSON (stage 2).",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")

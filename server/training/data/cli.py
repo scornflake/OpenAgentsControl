@@ -4,14 +4,14 @@ import argparse
 import sys
 from pathlib import Path
 
-from scripts.data import __version__
-from scripts.data.select_answers import run_select_answers
-from scripts.data.split_ndjson import run_split_ndjson
+from training.data import __version__
+from training.data.select_answers import run_select_answers
+from training.data.split_ndjson import run_split_ndjson
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="python -m scripts.data",
+        prog="python -m training.data",
         description="Dataset utilities: answer selection (stage 3) and train/val/test splitting (stage 4).",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")

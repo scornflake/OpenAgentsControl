@@ -1,4 +1,4 @@
-# scripts/continue_train.py
+# training/continue_train.py
 # Almost identical to train.py — just different defaults + resume logic
 
 import argparse

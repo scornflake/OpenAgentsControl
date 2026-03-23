@@ -12,11 +12,11 @@ from typing import Any
 
 from tqdm import tqdm
 
-from scripts.zendesk.client import ZendeskAsyncClient
-from scripts.zendesk.config import ZendeskConfig, print_zendesk_connection_banner
-from scripts.zendesk.spam import should_skip_ticket
-from scripts.zendesk.state import SyncState
-from scripts.zendesk.timefmt import format_start_time_line, zendesk_iso_to_unix_seconds
+from training.zendesk.client import ZendeskAsyncClient
+from training.zendesk.config import ZendeskConfig, print_zendesk_connection_banner
+from training.zendesk.spam import should_skip_ticket
+from training.zendesk.state import SyncState
+from training.zendesk.timefmt import format_start_time_line, zendesk_iso_to_unix_seconds
 
 # Zendesk incremental export: ~10 requests/minute for these endpoints.
 _INCREMENTAL_MIN_INTERVAL_SEC = 6.5

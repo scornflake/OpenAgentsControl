@@ -3,7 +3,7 @@ REM Stage 2 — raw per-ticket JSON under data/raw_zendesk -> NDJSON (see docs/f
 cd /d "%~dp0"
 set "PY=%~dp0.venv\Scripts\python.exe"
 if exist "%PY%" (
-  "%PY%" -m scripts.zendesk to-ndjson %*
+  "%PY%" -m training.zendesk to-ndjson %*
 ) else (
-  python -m scripts.zendesk to-ndjson %*
+  python -m training.zendesk to-ndjson %*
 )

@@ -5,7 +5,7 @@ from typing import Any
 
 import yaml
 
-from scripts.zendesk.fields_config import ProjectionError
+from training.zendesk.fields_config import ProjectionError
 
 
 def load_author_map(path: Path) -> dict[int, str]:

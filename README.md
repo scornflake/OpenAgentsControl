@@ -9,46 +9,48 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `DATA_FORMAT.md` | Required JSONL shape for `train.jsonl`, test files, etc. |
 | `docs/initial_review.md` | Checklist for data, training, eval, and follow-ups |
 | `docs/features/zendesk.md` | Zendesk extraction, incremental sync, dataset splits |
-| `scripts/train.py` | Initial LoRA SFT |
-| `scripts/continue_train.py` | Continued training from a previous adapter + new (and optional replay) data |
-| `scripts/generate_batch.py` | Batch replies from GGUF models on a test JSONL |
-| `scripts/judge.py` | Compare model output vs gold with a judge GGUF |
-| `scripts/download_hf_gguf.py` | Download `.gguf` from a Hugging Face model URL into `models/<name>/` |
-| `download-model.cmd` | Windows: run `download_hf_gguf.py` with `.venv` if present; forwards args |
-| `scripts/zendesk/` | Zendesk ingest: `pull` (API), `to-ndjson` (stage 2, local only) — [docs/features/zendesk.md](docs/features/zendesk.md) |
-| `scripts/data/` | Answer selection (`select-answers`, stage 3) and dataset splits (`split`, stage 4) — [docs/features/zendesk.md](docs/features/zendesk.md) |
-| `config/answer_selection.yaml` | Stage 3 config: LLM provider, experiment name, paths |
-| `config/prompts/select_answer.txt` | Default prompt template for answer selection (editable) |
-| `setup-venv.cmd` / `setup-venv.zsh` | Create `.venv` and install [requirements.txt](requirements.txt) (not numbered — not part of the extract pipeline) |
-| `activate-venv.cmd` / `activate-venv.ps1` / `activate-venv.zsh` | Activate the project venv in the **current** shell (see Setup) |
-| `1-extract-next.cmd` | Windows: one sample ticket (`pull --next-one`); uses `.venv` Python if present |
-| `1-extract-n.cmd` | Windows: `1-extract-n.cmd N` runs `pull --limit N` with a progress bar |
-| `2-zendesk-to-ndjson.cmd` | Windows: stage 2 — `raw_zendesk` → `data/processed/tickets.ndjson`; uses `.venv` if present |
-| `3-select-answers.cmd` | Windows: stage 3 — full answer-selection run (`python -m scripts.data select-answers`); forwards args |
-| `3-select-answers-few.cmd` | Windows: stage 3 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
-| `4-split-datasets.cmd` | Windows: stage 4 — `tickets.ndjson` → train/val/test NDJSON (editable defaults in script); uses `.venv` if present |
-| `requirements.txt` | Dependencies (`unsloth` on Linux/NVIDIA, `unsloth-mlx` on macOS, `httpx` for Zendesk) |
+| `server/training/train.py` | Initial LoRA SFT |
+| `server/training/continue_train.py` | Continued training from a previous adapter + new (and optional replay) data |
+| `server/training/generate_batch.py` | Batch replies from GGUF models on a test JSONL |
+| `server/training/judge.py` | Compare model output vs gold with a judge GGUF |
+| `server/training/download_hf_gguf.py` | Download `.gguf` from a Hugging Face model URL into `server/models/<name>/` |
+| `server/download-model.cmd` | Windows: run `download_hf_gguf.py` with `.venv` if present; forwards args |
+| `server/training/zendesk/` | Zendesk ingest: `pull` (API), `to-ndjson` (stage 2, local only) — [docs/features/zendesk.md](docs/features/zendesk.md) |
+| `server/training/data/` | Answer selection (`select-answers`, stage 3) and dataset splits (`split`, stage 4) — [docs/features/zendesk.md](docs/features/zendesk.md) |
+| `server/config/answer_selection.yaml` | Stage 3 config: LLM provider, experiment name, paths |
+| `server/config/prompts/select_answer.txt` | Default prompt template for answer selection (editable) |
+| `server/setup-venv.cmd` / `server/setup-venv.zsh` | Create `.venv` and install [server/requirements.txt](server/requirements.txt) (not numbered — not part of the extract pipeline) |
+| `server/activate-venv.cmd` / `server/activate-venv.ps1` / `server/activate-venv.zsh` | Activate the project venv in the **current** shell (see Setup) |
+| `server/1-extract-next.cmd` | Windows: one sample ticket (`pull --next-one`); uses `.venv` Python if present |
+| `server/1-extract-n.cmd` | Windows: `1-extract-n.cmd N` runs `pull --limit N` with a progress bar |
+| `server/2-zendesk-to-ndjson.cmd` | Windows: stage 2 — `raw_zendesk` → `data/processed/tickets.ndjson`; uses `.venv` if present |
+| `server/3-select-answers.cmd` | Windows: stage 3 — full answer-selection run (`python -m training.data select-answers`); forwards args |
+| `server/3-select-answers-few.cmd` | Windows: stage 3 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
+| `server/4-split-datasets.cmd` | Windows: stage 4 — `tickets.ndjson` → train/val/test NDJSON (editable defaults in script); uses `.venv` if present |
+| `server/requirements.txt` | Dependencies (`unsloth` on Linux/NVIDIA, `unsloth-mlx` on macOS, `httpx` for Zendesk) |
 
-Expected data locations (create as needed):
+Expected data locations (create as needed, all under `server/`):
 
-- `data/raw_zendesk/` — raw per-ticket JSON + `sync_state.json` (Zendesk pull; see feature doc)
-- `data/processed/tickets.ndjson` — stage 2 output (all tickets, projected NDJSON)
-- `data/processed/{train,val,test}.ndjson` — stage 4 splits
-- `data/training/{experiment}/` — stage 3 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
-- `data/train.jsonl` — training examples (future: stage 1d output)
-- `data/test_set_100.jsonl` — held-out eval set
-- `data/replay_buffer.jsonl` — optional, for `continue_train.py`
-- `models/<repo-name>/` — GGUF files for llama.cpp (gitignored except `models/.gitkeep`; use the download script below)
+- `server/data/raw_zendesk/` — raw per-ticket JSON + `sync_state.json` (Zendesk pull; see feature doc)
+- `server/data/processed/tickets.ndjson` — stage 2 output (all tickets, projected NDJSON)
+- `server/data/processed/{train,val,test}.ndjson` — stage 4 splits
+- `server/data/training/{experiment}/` — stage 3 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
+- `server/data/train.jsonl` — training examples (future: stage 1d output)
+- `server/data/test_set_100.jsonl` — held-out eval set
+- `server/data/replay_buffer.jsonl` — optional, for `continue_train.py`
+- `server/models/<repo-name>/` — GGUF files for llama.cpp (gitignored except `server/models/.gitkeep`; use the download script below)
 
 ## Setup
+
+All Python commands below run from the **`server/`** directory (where `.venv`, `requirements.txt`, and `config/` live).
 
 Use a Python version compatible with your PyTorch / CUDA stack (NVIDIA) or follow Unsloth MLX docs on Apple Silicon.
 
 ### One-time: create the virtual environment
 
-Setup installs **[requirements.txt](requirements.txt)** (Unsloth, llama-cpp-python, Zendesk libraries, etc.).
+Setup installs **[server/requirements.txt](server/requirements.txt)** (Unsloth, llama-cpp-python, Zendesk libraries, etc.).
 
-**Windows (CMD or PowerShell):** from the repository root
+**Windows (CMD or PowerShell):** from the `server/` directory
 
 ```bat
 setup-venv.cmd
@@ -56,7 +58,7 @@ setup-venv.cmd
 
 Before `pip install`, the script **fails fast** if the usual native build chain is missing: **`vswhere`**, a Visual Studio install with **VC++ build tools**, **`VsDevCmd.bat`**, and **`cmake`** on `PATH`. It then runs **`VsDevCmd.bat`** so MSVC and **nmake** are available (same problem as opening a normal terminal without the VS environment). Install [CMake](https://cmake.org/download/) and the **Desktop development with C++** workload (or equivalent) if anything is reported missing.
 
-**macOS / Linux (zsh):** `chmod +x setup-venv.zsh` once, then
+**macOS / Linux (zsh):** `chmod +x server/setup-venv.zsh` once, then from `server/`:
 
 ```bash
 ./setup-venv.zsh
@@ -65,6 +67,8 @@ Before `pip install`, the script **fails fast** if the usual native build chain 
 This creates `.venv/` and installs dependencies using that interpreter (no activation required for this step).
 
 ### Every new terminal: activate
+
+From the `server/` directory:
 
 Activation updates `PATH` for **this shell only** so `python` and `pip` point at the project venv—you do not need to type `.venv\Scripts\python` each time.
 
@@ -78,55 +82,55 @@ Activation updates `PATH` for **this shell only** so `python` and `pip` point at
 
 ### Environment and secrets
 
-Copy [`.env.example`](.env.example) to `.env` and edit (Zendesk and other settings). `.env` is gitignored.
+Copy [`server/.env.example`](server/.env.example) to `server/.env` and edit (Zendesk and other settings). `.env` is gitignored.
 
 ### Optional: direnv
 
-Copy [`.envrc.example`](.envrc.example) to `.envrc`, then run `direnv allow` in this directory so the venv activates when you `cd` here ([direnv](https://direnv.net/) must be installed and hooked into your shell).
+Copy [`server/.envrc.example`](server/.envrc.example) to `server/.envrc`, then run `direnv allow` in the `server/` directory so the venv activates when you `cd` there ([direnv](https://direnv.net/) must be installed and hooked into your shell).
 
 ### Download a GGUF model (llama.cpp)
 
-From the **repository root**, with `huggingface_hub` installed (included in [requirements.txt](requirements.txt)). Paste a model page URL or pass `org/repo`:
+From the **`server/`** directory, with `huggingface_hub` installed (included in [server/requirements.txt](server/requirements.txt)). Paste a model page URL or pass `org/repo`:
 
 ```bash
-python scripts/download_hf_gguf.py "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF"
+python training/download_hf_gguf.py "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF"
 ```
 
 Fetch one quant only:
 
 ```bash
-python scripts/download_hf_gguf.py "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF" --include "*q5_k_m*.gguf"
+python training/download_hf_gguf.py "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF" --include "*q5_k_m*.gguf"
 ```
 
 The script checks that the repo lists at least one `.gguf` file, downloads into `models/<repo-name>/`, and prints a suggested path for `llama_cpp.model_path` in `config/answer_selection.yaml`. For gated models, set **`HF_TOKEN`** in `.env` (loaded automatically), export it in the shell, or run **`huggingface-cli login`**.
 
 Optional **`--merge`**: if the repo uses split shards (`*-00001-of-*.gguf`) and `gguf-split` from [llama.cpp](https://github.com/ggml-org/llama.cpp) is on your `PATH`, merges to a single `-merged.gguf`. Otherwise you can point `model_path` at the **first shard**; llama-cpp-python loads sibling shards automatically.
 
-**Windows:** `download-model.cmd` (same as the `python scripts/download_hf_gguf.py ...` lines above; forwards all arguments).
+**Windows:** `download-model.cmd` from the `server/` directory (same as the `python training/download_hf_gguf.py ...` lines above; forwards all arguments).
 
 ## Zendesk pull (stage 1)
 
-From the **repository root**, set `ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, and `ZENDESK_API_TOKEN` (e.g. in `.env`), then:
+From the **`server/`** directory, set `ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, and `ZENDESK_API_TOKEN` (e.g. in `.env`), then:
 
 ```bash
-python -m scripts.zendesk pull
+python -m training.zendesk pull
 ```
 
-**Windows:** double-click or run from the repo root: `1-extract-next.cmd` (one ticket), or `1-extract-n.cmd 25` to pull 25 tickets with a progress bar. These use `.venv\Scripts\python.exe` automatically when `.venv` exists. Extra args work: `1-extract-n.cmd 10 --no-progress`.
+**Windows:** from the `server/` directory: `1-extract-next.cmd` (one ticket), or `1-extract-n.cmd 25` to pull 25 tickets with a progress bar. These use `.venv\Scripts\python.exe` automatically when `.venv` exists. Extra args work: `1-extract-n.cmd 10 --no-progress`.
 
 Options and timestamps are documented in [docs/features/zendesk.md](docs/features/zendesk.md). Use `pull --dry-run` to verify incremental pages without writing files. Use `pull --next-one` for a single sample ticket file, or `pull --clear-all --yes` to wipe local state and ticket JSON (no API call).
 
 ## Zendesk raw → NDJSON (stage 2)
 
-No Zendesk credentials required — reads whatever is already under `data/raw_zendesk/`. From the **repository root**:
+No Zendesk credentials required — reads whatever is already under `data/raw_zendesk/`. From the **`server/`** directory:
 
 ```bash
-python -m scripts.zendesk to-ndjson
+python -m training.zendesk to-ndjson
 ```
 
-Default output: `data/processed/tickets.ndjson`. Override paths: `python -m scripts.zendesk to-ndjson --data-dir data/raw_zendesk --output data/processed/tickets.ndjson`. Projection rules live in `config/zendesk_export_fields.yaml` (override with `--fields-config`; use `--full` for an unpruned dump). Optional known agents: `config/zendesk_author_ids.yaml` and `--validate-agent-authors` (see [docs/features/zendesk.md](docs/features/zendesk.md)).
+Default output: `data/processed/tickets.ndjson`. Override paths: `python -m training.zendesk to-ndjson --data-dir data/raw_zendesk --output data/processed/tickets.ndjson`. Projection rules live in `config/zendesk_export_fields.yaml` (override with `--fields-config`; use `--full` for an unpruned dump). Optional known agents: `config/zendesk_author_ids.yaml` and `--validate-agent-authors` (see [docs/features/zendesk.md](docs/features/zendesk.md)).
 
-**Windows:** `2-zendesk-to-ndjson.cmd` (uses `.venv` when present). Extra args are forwarded, e.g. `2-zendesk-to-ndjson.cmd --output data/processed/my.ndjson`.
+**Windows:** `2-zendesk-to-ndjson.cmd` from the `server/` directory (uses `.venv` when present). Extra args are forwarded, e.g. `2-zendesk-to-ndjson.cmd --output data/processed/my.ndjson`.
 
 ## Answer selection (stage 3)
 
@@ -137,10 +141,10 @@ After `tickets.ndjson` exists, run stage 3 to identify the best agent reply per 
 | `llama_cpp` (default) | Local GGUF inference with `llama-cpp-python`. Set `llama_cpp.model_path` to the `.gguf` file. Supports `n_gpu_layers`, `n_ctx`, and `verbose` settings. |
 | `openai_compat` | Any server exposing an OpenAI-compatible `/v1/completions` endpoint (LM Studio, vLLM, Ollama, etc.). Set `openai_compat.base_url`, `api_key`, and `model`. No GPU check needed — the server manages hardware. |
 
-Edit the config, then:
+Edit the config, then from the `server/` directory:
 
 ```bash
-python -m scripts.data select-answers
+python -m training.data select-answers
 ```
 
 Use `--dry-run` to see ticket counts without loading the LLM. Use `--config path/to/config.yaml` to override the default config. Use `--limit N` to process at most **N** unmapped tickets in this run (handy for manual testing). While processing, a **tqdm** progress bar shows position and running counts (`auto` / `llm` / `skip` / `fail`); use **`--no-progress`** to disable it (e.g. logs only).
@@ -161,7 +165,7 @@ openai_compat:
   model: qwen2.5-7b-instruct
 ```
 
-**Windows:** from the repo root, `3-select-answers.cmd` runs a full pass (extra args forwarded). For a short test run, `3-select-answers-few.cmd` adds `--limit 5` by default; set `FEW_LIMIT=10` before calling to change the cap, or use `3-select-answers.cmd --limit 10`.
+**Windows:** from the `server/` directory, `3-select-answers.cmd` runs a full pass (extra args forwarded). For a short test run, `3-select-answers-few.cmd` adds `--limit 5` by default; set `FEW_LIMIT=10` before calling to change the cap, or use `3-select-answers.cmd --limit 10`.
 
 Each experiment creates a folder under `data/training/{experiment}/` containing:
 - `config.yaml` / `prompt.txt` — frozen snapshots for reproducibility
@@ -175,35 +179,39 @@ The default prompt template lives at `config/prompts/select_answer.txt`. Overrid
 
 ## Dataset splits (stage 4)
 
-After `tickets.ndjson` exists, split into train / val / test NDJSON (defaults **0.85 / 0.10 / 0.05**, seed `support-trainer`; edit variables at the top of the script):
+After `tickets.ndjson` exists, split into train / val / test NDJSON (defaults **0.85 / 0.10 / 0.05**, seed `support-trainer`; edit variables at the top of the script). From the `server/` directory:
 
 ```bash
-python -m scripts.data split --input data/processed/tickets.ndjson --seed support-trainer --train-ratio 0.85 --val-ratio 0.10 --test-ratio 0.05
+python -m training.data split --input data/processed/tickets.ndjson --seed support-trainer --train-ratio 0.85 --val-ratio 0.10 --test-ratio 0.05
 ```
 
-**Windows:** `4-split-datasets.cmd` (uses `.venv` when present). Append extra CLI args if needed, e.g. `4-split-datasets.cmd --help`.
+**Windows:** `4-split-datasets.cmd` from the `server/` directory (uses `.venv` when present). Append extra CLI args if needed, e.g. `4-split-datasets.cmd --help`.
 
 ## Training (example)
 
+From the `server/` directory:
+
 ```bash
-python scripts/train.py --data data/train.jsonl --output experiments/my-run
+python training/train.py --data data/train.jsonl --output experiments/my-run
 ```
 
 Adapter weights are written to `experiments/my-run/adapter/`.
 
 ## Continued training (example)
 
+From the `server/` directory:
+
 ```bash
-python scripts/continue_train.py --prev-adapter experiments/run1/adapter --output experiments/run2 --new-data data/train.jsonl
+python training/continue_train.py --prev-adapter experiments/run1/adapter --output experiments/run2 --new-data data/train.jsonl
 ```
 
 ## Evaluation (example)
 
-Build or download GGUF checkpoints, then:
+Build or download GGUF checkpoints, then from the `server/` directory:
 
 ```bash
-python scripts/generate_batch.py --models models/model-a.gguf models/model-b.gguf --test data/test_set_100.jsonl
-python scripts/judge.py --judge-gguf models/judge.gguf --generations-dir experiments/generations
+python training/generate_batch.py --models models/model-a.gguf models/model-b.gguf --test data/test_set_100.jsonl
+python training/judge.py --judge-gguf models/judge.gguf --generations-dir experiments/generations
 ```
 
 ## Docs

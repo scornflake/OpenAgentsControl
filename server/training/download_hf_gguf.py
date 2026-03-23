@@ -20,7 +20,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Sequence
 
-# Repo root: scripts/download_hf_gguf.py -> parents[1]
+# Server root: server/training/download_hf_gguf.py -> parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 

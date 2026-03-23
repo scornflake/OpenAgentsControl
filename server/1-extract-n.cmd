@@ -8,7 +8,7 @@ if "%~1"=="" (
 )
 set "PY=%~dp0.venv\Scripts\python.exe"
 if exist "%PY%" (
-  "%PY%" -m scripts.zendesk pull --limit %~1 %2 %3 %4 %5 %6 %7 %8 %9
+  "%PY%" -m training.zendesk pull --limit %~1 %2 %3 %4 %5 %6 %7 %8 %9
 ) else (
-  python -m scripts.zendesk pull --limit %~1 %2 %3 %4 %5 %6 %7 %8 %9
+  python -m training.zendesk pull --limit %~1 %2 %3 %4 %5 %6 %7 %8 %9
 )

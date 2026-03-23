@@ -1,4 +1,4 @@
-# scripts/judge.py
+# training/judge.py
 import argparse
 import json
 from pathlib import Path

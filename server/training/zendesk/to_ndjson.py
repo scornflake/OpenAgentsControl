@@ -8,15 +8,15 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from scripts.zendesk.authors_config import load_author_map, validate_agent_comment_authors
-from scripts.zendesk.fields_config import (
+from training.zendesk.authors_config import load_author_map, validate_agent_comment_authors
+from training.zendesk.fields_config import (
     FieldsConfig,
     ProjectionError,
     load_fields_config,
     project_record,
     validate_line_roundtrip,
 )
-from scripts.zendesk.spam import skip_reason_for_stored_export
+from training.zendesk.spam import skip_reason_for_stored_export
 
 
 def _iter_ticket_paths(data_dir: Path) -> list[Path]:

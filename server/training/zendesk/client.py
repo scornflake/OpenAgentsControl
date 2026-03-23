@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from scripts.zendesk.config import ZendeskConfig
+from training.zendesk.config import ZendeskConfig
 
 
 def _rate_limit_watermark() -> int:

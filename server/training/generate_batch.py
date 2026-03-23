@@ -1,4 +1,4 @@
-# scripts/generate_batch.py
+# training/generate_batch.py
 import argparse
 import json
 from pathlib import Path

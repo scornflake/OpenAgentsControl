@@ -8,7 +8,7 @@ Work through these in order where dependencies apply. Check items off as you com
 
 Full detail, file layout, incremental sync, and sub-checklists: **[docs/features/zendesk.md](features/zendesk.md)**.
 
-- [ ] **1a — Extraction to local** — complete the [Extraction to local (1a)](features/zendesk.md#extraction-to-local-1a) checklist in the Zendesk doc.
+- [x] **1a — Extraction to local** — complete the [Extraction to local (1a)](features/zendesk.md#extraction-to-local-1a) checklist in the Zendesk doc.
 - [ ] **1b — Separating into datasets** — complete the [Separating into datasets (1b)](features/zendesk.md#separating-into-datasets-1b) checklist in the Zendesk doc.
 
 ---

@@ -1,0 +1,11 @@
+# Maps Zendesk user id -> display name for staff/agents who reply (and any id you want to resolve).
+# Used by stage 2 with --validate-agent-authors: every comment whose author_id is not the ticket
+# requester_id must appear here (so customer/requester comments are not required to be listed).
+#
+# Edit this list as you onboard agents; ids are numeric Zendesk user ids.
+
+schema_version: 1
+
+authors:
+  213099299: "Robert Bullen"
+  4175: "Support (assignee example)"

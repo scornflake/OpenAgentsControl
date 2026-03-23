@@ -1,0 +1,52 @@
+# Stage 2 projection: whitelist keys copied from raw per-ticket JSON into NDJSON.
+# Same top-level shape as stage 1 (ticket, comments, + root metadata). Omit keys not listed.
+# If `required` is omitted under ticket or comments.each, every key in `include` is required in the source.
+#
+# When `via` is listed under ticket.include, use `via_pick` (dot paths relative to ticket.via) to keep only
+# channel plus source.from.address / source.from.name. Omit `via_pick` to copy the full `via` object.
+
+schema_version: 1
+
+root:
+  include:
+    - fetched_at
+    - source
+
+ticket:
+  include:
+    - id
+    - url
+    - created_at
+    - updated_at
+    - type
+    - subject
+    - description
+    - priority
+    - status
+    - tags
+    - requester_id
+    - submitter_id
+    - assignee_id
+    - is_public
+    - via
+  via_pick:
+    - channel
+    - source.from.address
+    - source.from.name
+  required:
+    - id
+    - subject
+
+comments:
+  each:
+    include:
+      - id
+      - type
+      - author_id
+      - body
+      - public
+      - created_at
+      - attachments
+    required:
+      - id
+      - created_at

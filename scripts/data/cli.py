@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from scripts.data import __version__
+from scripts.data.split_ndjson import run_split_ndjson
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="python -m scripts.data",
+        description="Dataset utilities: split processed NDJSON into train / val / test shards.",
+    )
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    sp = sub.add_parser(
+        "split",
+        help="Split stage-2 NDJSON into train, validation, and test NDJSON files (deterministic hash by ticket id)",
+    )
+    sp.add_argument(
+        "--input",
+        required=True,
+        type=Path,
+        help="Input NDJSON (one ticket object per line), e.g. data/processed/tickets.ndjson",
+    )
+    sp.add_argument(
+        "--out-train",
+        type=Path,
+        default=Path("data/processed/train.ndjson"),
+        help="Output path for training shard (default: data/processed/train.ndjson)",
+    )
+    sp.add_argument(
+        "--out-val",
+        type=Path,
+        default=Path("data/processed/val.ndjson"),
+        help="Output path for validation shard (default: data/processed/val.ndjson)",
+    )
+    sp.add_argument(
+        "--out-test",
+        type=Path,
+        default=Path("data/processed/test.ndjson"),
+        help="Output path for test shard (default: data/processed/test.ndjson)",
+    )
+    sp.add_argument(
+        "--seed",
+        default="support-trainer",
+        help="String mixed into the hash for reproducible splits (default: support-trainer)",
+    )
+    sp.add_argument(
+        "--train-ratio",
+        type=float,
+        default=0.8,
+        metavar="F",
+        help="Fraction of tickets for training (default: 0.8)",
+    )
+    sp.add_argument(
+        "--val-ratio",
+        type=float,
+        default=0.1,
+        metavar="F",
+        help="Fraction for validation (default: 0.1)",
+    )
+    sp.add_argument(
+        "--test-ratio",
+        type=float,
+        default=0.1,
+        metavar="F",
+        help="Fraction for test (default: 0.1)",
+    )
+    sp.set_defaults(_run=_run_split)
+
+    return p
+
+
+def _run_split(args: argparse.Namespace) -> int:
+    return run_split_ndjson(
+        input_path=args.input,
+        out_train=args.out_train,
+        out_val=args.out_val,
+        out_test=args.out_test,
+        seed=args.seed,
+        train_ratio=args.train_ratio,
+        val_ratio=args.val_ratio,
+        test_ratio=args.test_ratio,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = argv if argv is not None else sys.argv[1:]
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    fn = getattr(args, "_run", None)
+    if fn is None:
+        parser.print_help()
+        return 2
+    return int(fn(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

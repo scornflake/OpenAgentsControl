@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ndj = sub.add_parser(
         "to-ndjson",
-        help="Stage 2: raw JSON files to NDJSON (not implemented yet)",
+        help="Stage 2: per-ticket raw JSON under --data-dir to one NDJSON file",
     )
     ndj.add_argument(
         "--data-dir",
@@ -99,6 +99,34 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         default="data/processed/tickets.ndjson",
         help="Output NDJSON path (default: data/processed/tickets.ndjson)",
+    )
+    ndj.add_argument(
+        "--full",
+        action="store_true",
+        help="Write full per-ticket JSON (no YAML projection); ignores --fields-config",
+    )
+    ndj.add_argument(
+        "--fields-config",
+        default="config/zendesk_export_fields.yaml",
+        help="YAML field whitelist (default: config/zendesk_export_fields.yaml); ignored with --full",
+    )
+    ndj.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail if any ticket would be skipped as spam/scrubbed (default: skip with stderr log)",
+    )
+    ndj.add_argument(
+        "--authors-config",
+        default="config/zendesk_author_ids.yaml",
+        help="YAML mapping author_id -> display name (default: config/zendesk_author_ids.yaml)",
+    )
+    ndj.add_argument(
+        "--validate-agent-authors",
+        action="store_true",
+        help=(
+            "Require every non-requester comment author_id to appear in --authors-config "
+            "(needs ticket.requester_id as int)"
+        ),
     )
     ndj.set_defaults(_run=lambda a: run_to_ndjson(a))
 

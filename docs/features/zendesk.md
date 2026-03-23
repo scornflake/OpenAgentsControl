@@ -12,7 +12,7 @@ Related: [DATA_FORMAT.md](../DATA_FORMAT.md) (message JSONL shape), [initial_rev
 |-------|------|--------|
 | **Manager CLI** | `python -m scripts.zendesk` from **repository root** | Subcommands `pull`, `to-ndjson` |
 | **Stage 1 — pull** | Time-based incremental ticket export + comments | `data/raw_zendesk/{ticket_id}.json` + `data/raw_zendesk/sync_state.json` |
-| **Stage 2 — raw → NDJSON** | Not implemented yet | Stub: `python -m scripts.zendesk to-ndjson` (exits non-zero) |
+| **Stage 2 — raw → NDJSON** | YAML field projection + validation (optional `--full`) | `data/processed/tickets.ndjson` (default; override `--output`) |
 | **Splits (1b)** | Train / val / test + `messages` JSONL | Per [DATA_FORMAT.md](../DATA_FORMAT.md) |
 
 ### Environment variables (stage 1)
@@ -30,7 +30,7 @@ You can set these in the shell or in a **`.env`** file at the repository root. C
 
 Run from the repo root so `python -m scripts.zendesk` resolves (`scripts` is a package) and the loader finds `.env`.
 
-On **Windows**, you can run **`extract-next.cmd`** in the repo root (same as `pull --next-one`), or **`extract-n.cmd N`** for **`pull --limit N`** (progress bar on by default). Extra args are forwarded (e.g. `extract-n.cmd 20 --data-dir data/raw_zendesk`).
+On **Windows**, you can run **`extract-next.cmd`** in the repo root (same as `pull --next-one`), or **`extract-n.cmd N`** for **`pull --limit N`** (progress bar on by default). Extra args are forwarded (e.g. `extract-n.cmd 20 --data-dir data/raw_zendesk`). For **stage 2** anytime (no API), run **`zendesk-to-ndjson.cmd`** (same as `to-ndjson`; optional args forwarded, e.g. `--output data/processed/tickets.ndjson`).
 
 ### Commands
 
@@ -38,7 +38,9 @@ On **Windows**, you can run **`extract-next.cmd`** in the repo root (same as `pu
 python -m scripts.zendesk pull [--data-dir data/raw_zendesk] [--since-id TICKET_ID] [--dry-run] [--reset-state]
                                [--next-one | --limit N] [--concurrency N] [--progress] [--no-progress]
                                [--clear-all --yes]
-python -m scripts.zendesk to-ndjson   # not implemented yet
+python -m scripts.zendesk to-ndjson [--data-dir data/raw_zendesk] [--output data/processed/tickets.ndjson]
+                               [--full] [--fields-config config/zendesk_export_fields.yaml]
+                               [--authors-config config/zendesk_author_ids.yaml] [--validate-agent-authors]
 ```
 
 - **`--since-id`:** Loads that ticket, uses its `updated_at` as the incremental `start_time` (after API-safe clamping), then exports incrementally and **overwrites** any `{id}.json` returned.
@@ -77,13 +79,13 @@ python -m scripts.zendesk to-ndjson   # not implemented yet
 - [x] Pull tickets; pull **comments** (include public and internal — filter when building training JSONL in a later step); preserve order and timestamps from API payloads.
 - [x] Persist **sync state** and per-ticket JSON; same ticket id **overwrites** on re-fetch.
 - [x] Pagination via `next_page`, incremental throttling, 429 handling with retry.
-- [x] **`scripts/zendesk/`** package with **manager** CLI: `pull` (stage 1), `to-ndjson` stub (stage 2).
+- [x] **`scripts/zendesk/`** package with **manager** CLI: `pull` (stage 1), `to-ndjson` (stage 2).
 
 ---
 
 ## Raw → NDJSON (ingest stage 2)
 
-- [ ] Manager subcommand to walk `data/raw_zendesk/*.json` and emit NDJSON (single or sharded file); output path and schema TBD.
+- [x] **`to-ndjson`** walks `data/raw_zendesk/{ticket_id}.json` (numeric stems only; skips `sync_state.json`), applies the same **spam / SCRUBBED** filter as downstream ingest ([`spam.should_skip_stored_export`](../../scripts/zendesk/spam.py)), and writes **one JSON object per line** (compact UTF-8) to **`--output`** (default **`data/processed/tickets.ndjson`**). By default it **projects** fields using [`config/zendesk_export_fields.yaml`](../../config/zendesk_export_fields.yaml) (same top-level shape as raw exports: `ticket`, `comments`, root metadata — subset of keys). Use **`--full`** to write the full per-ticket object without projection. **`ticket.via`** can be narrowed with **`via_pick`** (dot paths under `ticket.via`, e.g. `channel`, `source.from.address`, `source.from.name`). If a path is missing (e.g. web tickets with empty `source.from`), that path is omitted — no error. Optional **[`config/zendesk_author_ids.yaml`](../../config/zendesk_author_ids.yaml)** maps Zendesk user ids to display names; with **`--validate-agent-authors`**, every comment whose **`author_id`** is not the ticket **`requester_id`** must appear in that map (so agent replies are known). Atomic temp write, per-record validation, fail-fast on errors (see implementation).
 
 ---
 

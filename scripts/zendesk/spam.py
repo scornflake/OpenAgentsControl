@@ -41,12 +41,23 @@ def should_skip_ticket(ticket: dict[str, Any]) -> bool:
     return is_spam_ticket(ticket)
 
 
+def skip_reason_for_stored_export(record: dict[str, Any]) -> str | None:
+    """
+    If this record should be skipped, return a short reason (for logging); else None.
+    """
+    raw = record.get("ticket")
+    if not isinstance(raw, dict):
+        return None
+    if str(raw.get("subject") or "") == "SCRUBBED":
+        return "SCRUBBED"
+    if is_spam_ticket(raw):
+        return "spam"
+    return None
+
+
 def should_skip_stored_export(record: dict[str, Any]) -> bool:
     """
     Second-pass filter for raw per-ticket JSON ({ "ticket", "comments", ... }).
     Use when walking data/raw_zendesk/*.json (e.g. to-ndjson).
     """
-    raw = record.get("ticket")
-    if not isinstance(raw, dict):
-        return False
-    return should_skip_ticket(raw)
+    return skip_reason_for_stored_export(record) is not None

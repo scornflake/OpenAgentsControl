@@ -1,28 +1,28 @@
 # Experiment: baseline-llama3
 
-**Run date**: 2026-03-23 02:11:49 UTC
-**Model**: qwen2.5-7b-instruct
-**Input**: data/processed/tickets.ndjson (3196 tickets)
+**Run date**: 2026-03-23 03:05:09 UTC
+**Model**: (unknown)
+**Input**: data/processed/tickets.ndjson (3206 tickets)
 
-**Run mode**: Partial run: only the first 5 unmapped ticket(s) (of 3138 unmapped).
+**Run mode**: Partial run: only the first 5 unmapped ticket(s) (of 3196 unmapped).
 
 ## Stats
 
-- Total tickets: 3196
-- Mapped (this run): 3
-- Mapped (previous runs): 57
-- Auto-selected (single agent comment): 2
-- LLM-selected: 1
-- Skipped (no agent comments): 1
-- Parse failures (this run): 1
+- Total tickets: 3206
+- Mapped (this run): 5
+- Mapped (previous runs): 9
+- Auto-selected (single agent comment): 5
+- LLM-selected: 0
+- Skipped (no agent comments): 0
+- Parse failures (this run): 0
 
 - Excluded (already in parse_failures.jsonl): 1
 
 ## Confidence breakdown
 
-- High: 55
-- Medium: 2
-- Low: 3 (review recommended)
+- High: 14
+- Medium: 0
+- Low: 0 (review recommended)
 
 ## Prompt used
 

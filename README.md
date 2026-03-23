@@ -24,8 +24,8 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/1-extract-next.cmd` | Windows: one sample ticket (`pull --next-one`); uses `.venv` Python if present |
 | `server/1-extract-n.cmd` | Windows: `1-extract-n.cmd N` runs `pull --limit N` with a progress bar |
 | `server/2-zendesk-to-ndjson.cmd` | Windows: stage 2 — `raw_zendesk` → `data/processed/tickets.ndjson`; uses `.venv` if present |
-| `server/3-select-answers.cmd` | Windows: stage 3 — full answer-selection run (`python -m training.data select-answers`); forwards args |
-| `server/3-select-answers-few.cmd` | Windows: stage 3 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
+| `server/3-grade-experiment-answers.cmd` | Windows: stage 3 — full answer-selection run (`python -m training.data select-answers`); forwards args |
+| `server/3-grade-experiment-answers-few.cmd` | Windows: stage 3 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
 | `server/4-split-datasets.cmd` | Windows: stage 4 — `tickets.ndjson` → train/val/test NDJSON (editable defaults in script); uses `.venv` if present |
 | `server/requirements.txt` | Dependencies (`unsloth` on Linux/NVIDIA, `unsloth-mlx` on macOS, `httpx` for Zendesk) |
 
@@ -34,7 +34,7 @@ Expected data locations (create as needed, all under `server/`):
 - `server/data/raw_zendesk/` — raw per-ticket JSON + `sync_state.json` (Zendesk pull; see feature doc)
 - `server/data/processed/tickets.ndjson` — stage 2 output (all tickets, projected NDJSON)
 - `server/data/processed/{train,val,test}.ndjson` — stage 4 splits
-- `server/data/training/{experiment}/` — stage 3 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
+- `server/data/experiments/{experiment}/` — stage 3 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
 - `server/data/train.jsonl` — training examples (future: stage 1d output)
 - `server/data/test_set_100.jsonl` — held-out eval set
 - `server/data/replay_buffer.jsonl` — optional, for `continue_train.py`
@@ -165,9 +165,9 @@ openai_compat:
   model: qwen2.5-7b-instruct
 ```
 
-**Windows:** from the `server/` directory, `3-select-answers.cmd` runs a full pass (extra args forwarded). For a short test run, `3-select-answers-few.cmd` adds `--limit 5` by default; set `FEW_LIMIT=10` before calling to change the cap, or use `3-select-answers.cmd --limit 10`.
+**Windows:** from the `server/` directory, `3-grade-experiment-answers.cmd` runs a full pass (extra args forwarded). For a short test run, `3-grade-experiment-answers-few.cmd` adds `--limit 5` by default; set `FEW_LIMIT=10` before calling to change the cap, or use `3-grade-experiment-answers.cmd --limit 10`.
 
-Each experiment creates a folder under `data/training/{experiment}/` containing:
+Each experiment creates a folder under `data/experiments/{experiment}/` containing:
 - `config.yaml` / `prompt.txt` — frozen snapshots for reproducibility
 - `answers.jsonl` — one entry per ticket with `comment_idx`, `confidence`, and `reasoning`
 - `parse_failures.jsonl` — if the LLM output cannot be validated (no usable `BEST:` line, or index out of range), one JSON object per line: `ticket_id`, `reason`, `prompt`, `llm_response`, `created_at`. Those tickets are **not retried** on later runs; delete a line or the file to force a retry.

@@ -1,10 +1,10 @@
-# `data/training`
+# `data/experiments`
 
 Output root for **stage 3 (answer selection)**: which Zendesk agent comment to treat as the gold reply per ticket. The pipeline is `training/data select-answers` (see root `README.md` and `docs/features/zendesk.md`). The active YAML config is usually `config/answer_selection.yaml`; its `output_dir` points here.
 
 ## Subfolders (experiments)
 
-Each **immediate child directory** is one **named experiment**. The folder name equals the `experiment` field in the answer-selection config (`data/training/{experiment}/`). Use a new name when you change model, prompt, or other settings you want to compare or keep isolated.
+Each **immediate child directory** is one **named experiment**. The folder name equals the `experiment` field in the answer-selection config (`data/experiments/{experiment}/`). Use a new name when you change model, prompt, or other settings you want to compare or keep isolated.
 
 Example: `baseline-llama3/` is one experiment’s artifacts.
 

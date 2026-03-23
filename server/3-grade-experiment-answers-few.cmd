@@ -4,14 +4,14 @@ REM Stage 3 (sample) — processes only a small batch of unmapped tickets (defau
 REM for manual testing. Forwards all extra arguments to select-answers.
 REM
 REM Examples:
-REM   3-select-answers-few.cmd
-REM   3-select-answers-few.cmd --dry-run
-REM   3-select-answers-few.cmd --config config\answer_selection.yaml
+REM   3-grade-experiment-answers-few.cmd
+REM   3-grade-experiment-answers-few.cmd --dry-run
+REM   3-grade-experiment-answers-few.cmd --config config\answer_selection.yaml
 REM
 REM Override how many tickets (unmapped queue) to process this run:
 REM   set FEW_LIMIT=10
-REM   3-select-answers-few.cmd
-REM Or use the full runner: 3-select-answers.cmd --limit 10
+REM   3-grade-experiment-answers-few.cmd
+REM Or use the full runner: 3-grade-experiment-answers.cmd --limit 10
 REM =============================================================================
 
 cd /d "%~dp0"

@@ -2,7 +2,7 @@
 
 For each ticket in tickets.ndjson, identify which comment is the best agent
 reply for use as a training target.  Results are persisted per-experiment under
-``data/training/{experiment}/answers.jsonl`` with frozen config and prompt
+``data/experiments/{experiment}/answers.jsonl`` with frozen config and prompt
 snapshots so runs are reproducible.
 
 Tickets whose LLM output fails validation are logged to

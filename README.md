@@ -15,11 +15,12 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `scripts/judge.py` | Compare model output vs gold with a judge GGUF |
 | `scripts/zendesk/` | Zendesk ingest: `pull` (API), `to-ndjson` (stage 2, local only) — [docs/features/zendesk.md](docs/features/zendesk.md) |
 | `scripts/data/` | Dataset splits from processed NDJSON (`python -m scripts.data split`) — [docs/features/zendesk.md](docs/features/zendesk.md) |
-| `setup-venv.cmd` / `setup-venv.zsh` | Create `.venv` and install [requirements.txt](requirements.txt) |
+| `setup-venv.cmd` / `setup-venv.zsh` | Create `.venv` and install [requirements.txt](requirements.txt) (not numbered — not part of the extract pipeline) |
 | `activate-venv.cmd` / `activate-venv.ps1` / `activate-venv.zsh` | Activate the project venv in the **current** shell (see Setup) |
-| `extract-next.cmd` | Windows: one sample ticket (`pull --next-one`); uses `.venv` Python if present |
-| `extract-n.cmd` | Windows: `extract-n.cmd N` runs `pull --limit N` with a progress bar |
-| `zendesk-to-ndjson.cmd` | Windows: stage 2 — `raw_zendesk` → `data/processed/tickets.ndjson`; uses `.venv` if present |
+| `1-extract-next.cmd` | Windows: one sample ticket (`pull --next-one`); uses `.venv` Python if present |
+| `1-extract-n.cmd` | Windows: `1-extract-n.cmd N` runs `pull --limit N` with a progress bar |
+| `2-zendesk-to-ndjson.cmd` | Windows: stage 2 — `raw_zendesk` → `data/processed/tickets.ndjson`; uses `.venv` if present |
+| `3-split-datasets.cmd` | Windows: stage 1b — `tickets.ndjson` → train/val/test NDJSON (editable defaults in script); uses `.venv` if present |
 | `requirements.txt` | Dependencies (`unsloth` on Linux/NVIDIA, `unsloth-mlx` on macOS, `httpx` for Zendesk) |
 
 Expected data locations (create as needed):
@@ -81,7 +82,7 @@ From the **repository root**, set `ZENDESK_SUBDOMAIN`, `ZENDESK_EMAIL`, and `ZEN
 python -m scripts.zendesk pull
 ```
 
-**Windows:** double-click or run from the repo root: `extract-next.cmd` (one ticket), or `extract-n.cmd 25` to pull 25 tickets with a progress bar. These use `.venv\Scripts\python.exe` automatically when `.venv` exists. Extra args work: `extract-n.cmd 10 --no-progress`.
+**Windows:** double-click or run from the repo root: `1-extract-next.cmd` (one ticket), or `1-extract-n.cmd 25` to pull 25 tickets with a progress bar. These use `.venv\Scripts\python.exe` automatically when `.venv` exists. Extra args work: `1-extract-n.cmd 10 --no-progress`.
 
 Options and timestamps are documented in [docs/features/zendesk.md](docs/features/zendesk.md). Use `pull --dry-run` to verify incremental pages without writing files. Use `pull --next-one` for a single sample ticket file, or `pull --clear-all --yes` to wipe local state and ticket JSON (no API call).
 
@@ -95,7 +96,17 @@ python -m scripts.zendesk to-ndjson
 
 Default output: `data/processed/tickets.ndjson`. Override paths: `python -m scripts.zendesk to-ndjson --data-dir data/raw_zendesk --output data/processed/tickets.ndjson`. Projection rules live in `config/zendesk_export_fields.yaml` (override with `--fields-config`; use `--full` for an unpruned dump). Optional known agents: `config/zendesk_author_ids.yaml` and `--validate-agent-authors` (see [docs/features/zendesk.md](docs/features/zendesk.md)).
 
-**Windows:** `zendesk-to-ndjson.cmd` (uses `.venv` when present). Extra args are forwarded, e.g. `zendesk-to-ndjson.cmd --output data/processed/my.ndjson`.
+**Windows:** `2-zendesk-to-ndjson.cmd` (uses `.venv` when present). Extra args are forwarded, e.g. `2-zendesk-to-ndjson.cmd --output data/processed/my.ndjson`.
+
+## Zendesk splits (stage 1b)
+
+After `tickets.ndjson` exists, split into train / val / test NDJSON (defaults **0.85 / 0.10 / 0.05**, seed `support-trainer`; edit variables at the top of the script):
+
+```bash
+python -m scripts.data split --input data/processed/tickets.ndjson --seed support-trainer --train-ratio 0.85 --val-ratio 0.10 --test-ratio 0.05
+```
+
+**Windows:** `3-split-datasets.cmd` (uses `.venv` when present). Append extra CLI args if needed, e.g. `3-split-datasets.cmd --help`.
 
 ## Training (example)
 

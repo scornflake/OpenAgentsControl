@@ -1,5 +1,5 @@
 @echo off
-REM Pull N tickets from Zendesk with progress bar (stage 1). See docs/features/zendesk.md
+REM Stage 1 — pull N tickets from Zendesk (order: 1-extract-next / 1-extract-n, then 2-, then 3-). See docs/features/zendesk.md
 cd /d "%~dp0"
 if "%~1"=="" (
   echo Usage: %~nx0 N [extra pull args...]

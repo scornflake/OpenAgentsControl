@@ -1,5 +1,5 @@
 @echo off
-REM Single-ticket sample from Zendesk incremental stream (see docs/features/zendesk.md)
+REM Stage 1 — pull one sample ticket (order: 1-extract-next / 1-extract-n, then 2-, then 3-). See docs/features/zendesk.md
 cd /d "%~dp0"
 set "PY=%~dp0.venv\Scripts\python.exe"
 if exist "%PY%" (

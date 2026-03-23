@@ -30,7 +30,7 @@ You can set these in the shell or in a **`.env`** file at the repository root. C
 
 Run from the repo root so `python -m scripts.zendesk` resolves (`scripts` is a package) and the loader finds `.env`.
 
-On **Windows**, you can run **`extract-next.cmd`** in the repo root (same as `pull --next-one`), or **`extract-n.cmd N`** for **`pull --limit N`** (progress bar on by default). Extra args are forwarded (e.g. `extract-n.cmd 20 --data-dir data/raw_zendesk`). For **stage 2** anytime (no API), run **`zendesk-to-ndjson.cmd`** (same as `to-ndjson`; optional args forwarded, e.g. `--output data/processed/tickets.ndjson`).
+On **Windows**, you can run **`1-extract-next.cmd`** in the repo root (same as `pull --next-one`), or **`1-extract-n.cmd N`** for **`pull --limit N`** (progress bar on by default). Extra args are forwarded (e.g. `1-extract-n.cmd 20 --data-dir data/raw_zendesk`). For **stage 2** anytime (no API), run **`2-zendesk-to-ndjson.cmd`** (same as `to-ndjson`; optional args forwarded, e.g. `--output data/processed/tickets.ndjson`). For **stage 1b** splits on Windows, run **`3-split-datasets.cmd`** after `tickets.ndjson` exists (see comments in that script; optional args forwarded).
 
 ### Commands
 

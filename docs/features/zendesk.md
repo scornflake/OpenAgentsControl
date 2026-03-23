@@ -2,7 +2,7 @@
 
 This document covers **getting data out of Zendesk** and **preparing train / validation / test** material for fine-tuning. Stage 1 lives in [`training/zendesk/`](../../server/training/zendesk/).
 
-Related: [DATA_FORMAT.md](../DATA_FORMAT.md) (message JSONL shape), [initial_review.md](../initial_review.md) (high-level checklist).
+Related: [DATA_FORMAT.md](../training/DATA_FORMAT.md) (processed tickets, labels, SFT export), [initial_review.md](../initial_review.md) (high-level checklist).
 
 ---
 
@@ -13,7 +13,7 @@ Related: [DATA_FORMAT.md](../DATA_FORMAT.md) (message JSONL shape), [initial_rev
 | **Manager CLI** | `python -m training.zendesk` from **`server/`** directory | Subcommands `pull`, `to-ndjson` |
 | **Stage 1 — pull** | Time-based incremental ticket export + comments | `data/raw_zendesk/{ticket_id}.json` + `data/raw_zendesk/sync_state.json` |
 | **Stage 2 — raw → NDJSON** | YAML field projection + validation (optional `--full`) | `data/processed/tickets.ndjson` (default; override `--output`) |
-| **Splits (1b)** | Train / val / test + `messages` JSONL | Per [DATA_FORMAT.md](../DATA_FORMAT.md) |
+| **Splits (1b)** | Train / val / test NDJSON + derived `messages` JSONL | Per [DATA_FORMAT.md](../training/DATA_FORMAT.md) |
 
 ### Environment variables (stage 1)
 
@@ -99,7 +99,7 @@ python -m training.zendesk to-ndjson [--data-dir data/raw_zendesk] [--output dat
 - [ ] Reserve a **test** set used only for `training/generate_batch.py` / API eval (e.g. `data/test_set_100.jsonl` or larger).
 - [ ] Reserve a **validation** set for tuning, early stopping, or human spot-checks (if not using test for that).
 - [ ] Build the **training** pool; **exclude** test/validation ticket ids strictly.
-- [ ] Convert each split to the JSONL shape in [DATA_FORMAT.md](../DATA_FORMAT.md) (`messages` with system / user / assistant).
+- [ ] Convert each split to training/eval JSONL per [DATA_FORMAT.md](../training/DATA_FORMAT.md) (join `tickets.ndjson` + experiment `answers.jsonl`; export `messages` for Approach A or B).
 - [ ] Optionally create `data/replay_buffer.jsonl` (e.g. sample from train) for continued training per `training/continue_train.py`.
 
 ---

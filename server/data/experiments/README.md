@@ -1,6 +1,6 @@
 # `data/experiments`
 
-Output root for **stage 4 (answer selection)**: which Zendesk agent comment to treat as the gold reply per ticket. The pipeline is `training/data select-answers` (see root `README.md` and `docs/features/zendesk.md`). The active YAML config is usually `config/answer_selection.yaml`; its `output_dir` points here.
+Output root for **stage 4 (answer selection)**: which Zendesk agent comment to treat as the gold reply per ticket. The pipeline is `training/data select-answers` (see root `README.md` and `docs/features/zendesk.md`). Column semantics for `answers.jsonl`: [docs/training/DATA_FORMAT.md](../../../docs/training/DATA_FORMAT.md). The active YAML config is usually `config/answer_selection.yaml`; its `output_dir` points here.
 
 ## Subfolders (experiments)
 

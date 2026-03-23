@@ -4,7 +4,7 @@ This document describes **what the fine-tuning step optimizes** (the training fu
 
 Related files:
 
-- Example format for every training line: [DATA_FORMAT.md](../DATA_FORMAT.md)
+- Data formats (sources + derived `messages` JSONL): [DATA_FORMAT.md](DATA_FORMAT.md)
 - Training loop: [server/training/train.py](../server/training/train.py)
 - Offline generation on a held-out JSONL: [server/training/generate_batch.py](../server/training/generate_batch.py)
 - LLM-as-judge over gold vs generated: [server/training/judge.py](../server/training/judge.py)
@@ -14,7 +14,7 @@ Related files:
 
 ## 1. What we optimize
 
-We use **supervised fine-tuning (SFT)** on chat examples. Each line is JSON with a `messages` array: **system** (instructions), **user** (ticket history and task text), **assistant** (the **gold** reply we want the model to imitate). The exact layout is specified in [DATA_FORMAT.md](../DATA_FORMAT.md).
+We use **supervised fine-tuning (SFT)** on chat examples. Each line is JSON with a `messages` array: **system** (instructions), **user** (context built from ticket data + labels), **assistant** (the **gold** reply or abstention target). Examples are **derived** from `tickets.ndjson` and experiment `answers.jsonl` (see [DATA_FORMAT.md](DATA_FORMAT.md)); **approach** (full-thread vs summary-conditioned) sets the user prompt — see [training_function2.md](training_function2.md).
 
 **Training objective.** The optimizer minimizes the standard **causal language-model loss**: next-token **cross-entropy** on the supervised target (the model learns to predict the assistant reply given the prior turns). TRL’s `SFTTrainer` turns `messages` into tokenized training examples; consult TRL/Unsloth docs for how user vs assistant tokens are weighted or masked in your stack version.
 
@@ -57,7 +57,7 @@ These are **recommended extensions**; the repo may not include them yet.
 
 ## 3. Testing / offline evaluation: primary quality signal
 
-Treat **post-training evaluation** as the main proxy for “did we improve support behavior?” The pipeline should mirror **inference**: same system + user prompt shape as in [DATA_FORMAT.md](../DATA_FORMAT.md), **without** putting the gold reply in the prompt.
+Treat **post-training evaluation** as the main proxy for “did we improve support behavior?” The pipeline should mirror **inference**: same system + user prompt shape as in your chosen SFT template (see [DATA_FORMAT.md](DATA_FORMAT.md)), **without** putting the gold reply in the prompt.
 
 **Implemented flow**
 

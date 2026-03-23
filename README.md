@@ -6,7 +6,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 
 | Path | Purpose |
 |------|---------|
-| `DATA_FORMAT.md` | Required JSONL shape for `train.jsonl`, test files, etc. |
+| `docs/training/DATA_FORMAT.md` | Schemas for `tickets.ndjson`, experiment `answers.jsonl`, and derived SFT `messages` JSONL |
 | `docs/initial_review.md` | Checklist for data, training, eval, and follow-ups |
 | `docs/features/zendesk.md` | Zendesk extraction, incremental sync, dataset splits |
 | `server/training/train.py` | Initial LoRA SFT |
@@ -197,4 +197,4 @@ python training/judge.py --judge-model gpt-4o-mini --generations-dir experiments
 
 - **Checklist:** [docs/initial_review.md](docs/initial_review.md)
 - **Zendesk ingest & splits:** [docs/features/zendesk.md](docs/features/zendesk.md)
-- **Message format:** [DATA_FORMAT.md](DATA_FORMAT.md)
+- **Data formats:** [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md)

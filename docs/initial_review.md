@@ -36,13 +36,13 @@ Full detail, file layout, incremental sync, and sub-checklists: **[docs/features
 ### 4. Inference and product
 
 - [ ] Define merge/export pipeline from LoRA adapter to deployment format (GGUF, HF, etc.).
-- [ ] Add or wire `server/` API (e.g. FastAPI) so prompts match `DATA_FORMAT.md` at inference time.
+- [ ] Add or wire `server/` API (e.g. FastAPI) so prompts match the SFT template documented in [docs/training/DATA_FORMAT.md](training/DATA_FORMAT.md) at inference time.
 - [ ] If adding RAG later: ingestion, chunking, retrieval, and eval that includes retrieval — only after baseline full-context SFT is stable.
 
 ---
 
 ### 5. Repo hygiene
 
-- [ ] Keep `DATA_FORMAT.md` as the single source of truth for message structure; update if the live prompt changes.
+- [ ] Keep [docs/training/DATA_FORMAT.md](training/DATA_FORMAT.md) as the single source of truth for on-disk schemas and the derived `messages` contract; update if the live prompt changes.
 - [ ] Add `README.md` usage examples and data layout (see root `README.md`).
 - [ ] Ignore secrets, large exports, and checkpoints in `.gitignore` as appropriate.

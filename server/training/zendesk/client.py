@@ -4,6 +4,7 @@ import asyncio
 import os
 import time
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 
@@ -159,6 +160,23 @@ class ZendeskClient:
             r = self._get(url)
             body = r.json()
             out.extend(body.get("comments", []))
+            nxt = body.get("next_page")
+            url = nxt if isinstance(nxt, str) else None
+        return out
+
+    def list_users_by_roles(self, roles: tuple[str, ...] = ("agent", "admin")) -> list[dict[str, Any]]:
+        """
+        Paginated GET /api/v2/users with role[]=... filters (default: agent + admin).
+        """
+        qs = urlencode([("role[]", r) for r in roles])
+        url: str | None = f"/api/v2/users?{qs}"
+        out: list[dict[str, Any]] = []
+        while url:
+            r = self._get(url)
+            body = r.json()
+            users = body.get("users")
+            if isinstance(users, list):
+                out.extend(u for u in users if isinstance(u, dict))
             nxt = body.get("next_page")
             url = nxt if isinstance(nxt, str) else None
         return out

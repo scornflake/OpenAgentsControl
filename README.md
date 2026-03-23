@@ -16,25 +16,26 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/training/download_hf_gguf.py` | Download `.gguf` from a Hugging Face model URL into `server/models/<name>/` |
 | `server/download-model.cmd` | Windows: run `download_hf_gguf.py` with `.venv` if present; forwards args |
 | `server/training/zendesk/` | Zendesk ingest: `pull` (API), `to-ndjson` (stage 2, local only) — [docs/features/zendesk.md](docs/features/zendesk.md) |
-| `server/training/data/` | Answer selection (`select-answers`, stage 3) and dataset splits (`split`, stage 4) — [docs/features/zendesk.md](docs/features/zendesk.md) |
-| `server/config/answer_selection.yaml` | Stage 3 config: LLM provider, experiment name, paths |
+| `server/training/data/` | Dataset splits (`split`, stage 3) and answer selection (`select-answers`, stage 4) — [docs/features/zendesk.md](docs/features/zendesk.md) |
+| `server/config/answer_selection.yaml` | Stage 4 config: LLM provider, experiment name, paths |
 | `server/config/prompts/select_answer.txt` | Default prompt template for answer selection (editable) |
 | `server/setup-venv.cmd` / `server/setup-venv.zsh` | Create `.venv` and install [server/requirements.txt](server/requirements.txt) (not numbered — not part of the extract pipeline) |
 | `server/activate-venv.cmd` / `server/activate-venv.ps1` / `server/activate-venv.zsh` | Activate the project venv in the **current** shell (see Setup) |
 | `server/1-extract-next.cmd` | Windows: one sample ticket (`pull --next-one`); uses `.venv` Python if present |
 | `server/1-extract-n.cmd` | Windows: `1-extract-n.cmd N` runs `pull --limit N` with a progress bar |
 | `server/2-zendesk-to-ndjson.cmd` | Windows: stage 2 — `raw_zendesk` → `data/processed/tickets.ndjson`; uses `.venv` if present |
-| `server/3-grade-experiment-answers.cmd` | Windows: stage 3 — full answer-selection run (`python -m training.data select-answers`); forwards args |
-| `server/3-grade-experiment-answers-few.cmd` | Windows: stage 3 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
-| `server/4-split-datasets.cmd` | Windows: stage 4 — `tickets.ndjson` → train/val/test NDJSON (editable defaults in script); uses `.venv` if present |
+| `server/3-split-datasets.cmd` | Windows: stage 3 — `tickets.ndjson` → train/val/test NDJSON (editable defaults in script); uses `.venv` if present |
+| `server/4-grade-experiment-answers.cmd` | Windows: stage 4 — full answer-selection run (`python -m training.data select-answers`); forwards args |
+| `server/4-grade-experiment-answers-few.cmd` | Windows: stage 4 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
+| `server/4-visualize.cmd` | Windows: optional HTML report for an experiment (`report.html`); pass experiment dir (e.g. `data\experiments\baseline-llama3`); not grading — uses `visualize-experiment` |
 | `server/requirements.txt` | Dependencies (`unsloth` on Linux/NVIDIA, `unsloth-mlx` on macOS, `httpx` for Zendesk) |
 
 Expected data locations (create as needed, all under `server/`):
 
 - `server/data/raw_zendesk/` — raw per-ticket JSON + `sync_state.json` (Zendesk pull; see feature doc)
 - `server/data/processed/tickets.ndjson` — stage 2 output (all tickets, projected NDJSON)
-- `server/data/processed/{train,val,test}.ndjson` — stage 4 splits
-- `server/data/experiments/{experiment}/` — stage 3 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
+- `server/data/processed/{train,val,test}.ndjson` — stage 3 splits
+- `server/data/experiments/{experiment}/` — stage 4 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
 - `server/data/train.jsonl` — training examples (future: stage 1d output)
 - `server/data/test_set_100.jsonl` — held-out eval set
 - `server/data/replay_buffer.jsonl` — optional, for `continue_train.py`
@@ -132,9 +133,19 @@ Default output: `data/processed/tickets.ndjson`. Override paths: `python -m trai
 
 **Windows:** `2-zendesk-to-ndjson.cmd` from the `server/` directory (uses `.venv` when present). Extra args are forwarded, e.g. `2-zendesk-to-ndjson.cmd --output data/processed/my.ndjson`.
 
-## Answer selection (stage 3)
+## Dataset splits (stage 3)
 
-After `tickets.ndjson` exists, run stage 3 to identify the best agent reply per ticket. Two **LLM providers** are supported — configure which one via the `provider:` field in `config/answer_selection.yaml`:
+After `tickets.ndjson` exists, split into train / val / test NDJSON (defaults **0.85 / 0.10 / 0.05**, seed `support-trainer`; edit variables at the top of the script). From the `server/` directory:
+
+```bash
+python -m training.data split --input data/processed/tickets.ndjson --seed support-trainer --train-ratio 0.85 --val-ratio 0.10 --test-ratio 0.05
+```
+
+**Windows:** `3-split-datasets.cmd` from the `server/` directory (uses `.venv` when present). Append extra CLI args if needed, e.g. `3-split-datasets.cmd --help`.
+
+## Answer selection (stage 4)
+
+After `tickets.ndjson` exists, run stage 4 to identify the best agent reply per ticket. Two **LLM providers** are supported — configure which one via the `provider:` field in `config/answer_selection.yaml`:
 
 | Provider | When to use |
 |----------|-------------|
@@ -165,7 +176,9 @@ openai_compat:
   model: qwen2.5-7b-instruct
 ```
 
-**Windows:** from the `server/` directory, `3-grade-experiment-answers.cmd` runs a full pass (extra args forwarded). For a short test run, `3-grade-experiment-answers-few.cmd` adds `--limit 5` by default; set `FEW_LIMIT=10` before calling to change the cap, or use `3-grade-experiment-answers.cmd --limit 10`.
+**Windows:** from the `server/` directory, `4-grade-experiment-answers.cmd` runs a full pass (extra args forwarded). For a short test run, `4-grade-experiment-answers-few.cmd` adds `--limit 5` by default; set `FEW_LIMIT=10` before calling to change the cap, or use `4-grade-experiment-answers.cmd --limit 10`.
+
+To **browse** selections in a static HTML report (joins `answers.jsonl` with ticket text from the NDJSON path in the experiment snapshot), run `4-visualize.cmd data\experiments\<name>` or `python -m training.data visualize-experiment --experiment-dir ...` (writes `report.html` in the experiment folder).
 
 Each experiment creates a folder under `data/experiments/{experiment}/` containing:
 - `config.yaml` / `prompt.txt` — frozen snapshots for reproducibility
@@ -176,16 +189,6 @@ Each experiment creates a folder under `data/experiments/{experiment}/` containi
 Re-runs of the same experiment only process unmapped tickets (append-only). To try a different prompt or model, change `experiment:` in the config and re-run for a fresh experiment folder.
 
 The default prompt template lives at `config/prompts/select_answer.txt`. Override per-experiment by either changing `prompt_file:` in the config before the first run, or by placing a `prompt.txt` directly in the experiment folder.
-
-## Dataset splits (stage 4)
-
-After `tickets.ndjson` exists, split into train / val / test NDJSON (defaults **0.85 / 0.10 / 0.05**, seed `support-trainer`; edit variables at the top of the script). From the `server/` directory:
-
-```bash
-python -m training.data split --input data/processed/tickets.ndjson --seed support-trainer --train-ratio 0.85 --val-ratio 0.10 --test-ratio 0.05
-```
-
-**Windows:** `4-split-datasets.cmd` from the `server/` directory (uses `.venv` when present). Append extra CLI args if needed, e.g. `4-split-datasets.cmd --help`.
 
 ## Training (example)
 

@@ -10,16 +10,30 @@ Tags: {tags}
 {formatted_comments}
 
 === INSTRUCTIONS ===
-Which single comment number is the best agent reply to use as a gold-standard
+Which single comment index is the best agent reply to use as a gold-standard
 training example for a support chatbot? Consider:
 - Substantive helpfulness (not just "thanks" or a signature)
 - Accuracy and relevance to the customer's problem
 - Professional tone and completeness
 
-Respond in exactly this format (nothing else):
-BEST: <comment number>
+BEST must be one of these comment indices (staff replies only): {agent_comment_indices}
+Other comments are context only; do not choose them for BEST.
+
+Comments are labeled "Comment 0", "Comment 1", … above. In your answer, the
+BEST line must use only that integer (e.g. BEST: 3), not the word "Comment".
+
+Respond in exactly this format and nothing else — three plain text lines, no
+markdown, no code fences, no JSON, no bullet lists, no repetition:
+
+BEST: <integer>
 CONFIDENCE: <high|medium|low>
 REASON: <one sentence explanation>
+
+Example of a valid response (structure only):
+
+BEST: 2
+CONFIDENCE: medium
+REASON: Gives concrete steps while other agent replies are brief or procedural.
 
 Confidence guide:
 - high: one comment is clearly the best, substantive and complete answer

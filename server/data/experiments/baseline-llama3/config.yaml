@@ -1,4 +1,4 @@
-# Stage 3: answer-selection config.
+# Stage 4: answer-selection config.
 # Change `experiment` for each new run; the experiment folder under `output_dir`
 # gets a frozen snapshot of this config and the prompt so results are reproducible.
 

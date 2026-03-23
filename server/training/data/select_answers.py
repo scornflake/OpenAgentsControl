@@ -1,4 +1,4 @@
-"""Stage 3: LLM-assisted answer selection.
+"""Stage 4: LLM-assisted answer selection.
 
 For each ticket in tickets.ndjson, identify which comment is the best agent
 reply for use as a training target.  Results are persisted per-experiment under
@@ -120,23 +120,41 @@ def format_comments_for_prompt(
 # LLM prompt / response helpers
 # ---------------------------------------------------------------------------
 
-def build_prompt(template: str, ticket: dict[str, Any], formatted_comments: str) -> str:
+def build_prompt(
+    template: str,
+    ticket: dict[str, Any],
+    formatted_comments: str,
+    agent_comment_indices: str,
+) -> str:
+    """Fill prompt template. ``agent_comment_indices`` is e.g. ``"1, 3, 5"`` (global Comment N)."""
     tags = ticket.get("tags") or []
     return template.format(
         subject=ticket.get("subject", ""),
         status=ticket.get("status", ""),
         tags=", ".join(tags) if tags else "(none)",
         formatted_comments=formatted_comments,
+        agent_comment_indices=agent_comment_indices,
     )
 
 
-_RE_BEST = re.compile(r"BEST:\s*(\d+)", re.IGNORECASE)
+_RE_BEST = re.compile(r"BEST:\s*(?:comment\s*)?(\d+)", re.IGNORECASE)
 _RE_CONFIDENCE = re.compile(r"CONFIDENCE:\s*(high|medium|low)", re.IGNORECASE)
 _RE_REASON = re.compile(r"REASON:\s*(.+)", re.IGNORECASE)
 
 
+def _strip_markdown_fence_lines(text: str) -> str:
+    """Drop lines that start with markdown triple-backtick fences (common LLM artifact)."""
+    out: list[str] = []
+    for line in text.splitlines():
+        if line.strip().startswith("```"):
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def parse_llm_response(text: str) -> dict[str, Any] | None:
     """Extract BEST / CONFIDENCE / REASON from LLM output.  Returns None on failure."""
+    text = _strip_markdown_fence_lines(text)
     m_best = _RE_BEST.search(text)
     m_conf = _RE_CONFIDENCE.search(text)
     m_reason = _RE_REASON.search(text)
@@ -215,7 +233,8 @@ def process_single_ticket(
         raise RuntimeError(f"ticket {tid}: multi-agent path but provider is None")
 
     formatted = format_comments_for_prompt(comments, roles)
-    prompt = build_prompt(prompt_template, ticket, formatted)
+    allow = ", ".join(str(i) for i in agent_indices)
+    prompt = build_prompt(prompt_template, ticket, formatted, allow)
     raw_response = provider.query(prompt, gen_cfg)
     parsed = parse_llm_response(raw_response)
 

@@ -30,7 +30,7 @@ You can set these in the shell or in a **`.env`** file in the `server/` director
 
 Run from the `server/` directory so `python -m training.zendesk` resolves (`training` is a package) and the loader finds `.env`.
 
-On **Windows**, from the `server/` directory you can run **`1-extract-next.cmd`** (same as `pull --next-one`), or **`1-extract-n.cmd N`** for **`pull --limit N`** (progress bar on by default). Extra args are forwarded (e.g. `1-extract-n.cmd 20 --data-dir data/raw_zendesk`). For **stage 2** anytime (no API), run **`2-zendesk-to-ndjson.cmd`** (same as `to-ndjson`; optional args forwarded, e.g. `--output data/processed/tickets.ndjson`). For **stage 4** splits on Windows, run **`4-split-datasets.cmd`** after `tickets.ndjson` exists (see comments in that script; optional args forwarded).
+On **Windows**, from the `server/` directory you can run **`1-extract-next.cmd`** (same as `pull --next-one`), or **`1-extract-n.cmd N`** for **`pull --limit N`** (progress bar on by default). Extra args are forwarded (e.g. `1-extract-n.cmd 20 --data-dir data/raw_zendesk`). For **stage 2** anytime (no API), run **`2-zendesk-to-ndjson.cmd`** (same as `to-ndjson`; optional args forwarded, e.g. `--output data/processed/tickets.ndjson`). For **stage 3** splits on Windows, run **`3-split-datasets.cmd`** after `tickets.ndjson` exists (see comments in that script; optional args forwarded). After **stage 4** answer selection (`4-grade-experiment-answers*.cmd`), you can generate a static HTML report with **`4-visualize.cmd`** (or `python -m training.data visualize-experiment`).
 
 ### Commands
 

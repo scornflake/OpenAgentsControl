@@ -1,4 +1,4 @@
-"""LLM provider abstraction for Stage 3 answer selection.
+"""LLM provider abstraction for Stage 4 answer selection.
 
 Each provider implements `LlmProvider` (probe + query).
 Use `get_provider(cfg)` to resolve the configured provider by name.

@@ -4,6 +4,7 @@ import argparse
 import sys
 
 from training.zendesk import __version__
+from training.zendesk.list_agents import run_list_agents
 from training.zendesk.pull import run_pull
 from training.zendesk.to_ndjson import run_to_ndjson
 
@@ -11,7 +12,10 @@ from training.zendesk.to_ndjson import run_to_ndjson
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m training.zendesk",
-        description="Zendesk ingest: pull raw tickets + comments, or convert to NDJSON (stage 2).",
+        description=(
+            "Zendesk ingest: pull raw tickets + comments, convert to NDJSON (stage 2), "
+            "or list agent/admin users for zendesk_author_ids.yaml."
+        ),
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
@@ -129,6 +133,20 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     ndj.set_defaults(_run=lambda a: run_to_ndjson(a))
+
+    agents = sub.add_parser(
+        "list-agents",
+        help=(
+            "Print agent and admin user ids and names (paste into config/zendesk_author_ids.yaml); "
+            "includes deleted/deactivated (active=false) unless --active-only"
+        ),
+    )
+    agents.add_argument(
+        "--active-only",
+        action="store_true",
+        help="Only list users with active=true (excludes deleted/deactivated Zendesk users)",
+    )
+    agents.set_defaults(_run=lambda a: run_list_agents(a))
 
     return p
 

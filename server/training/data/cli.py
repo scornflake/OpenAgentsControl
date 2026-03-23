@@ -7,19 +7,20 @@ from pathlib import Path
 from training.data import __version__
 from training.data.select_answers import run_select_answers
 from training.data.split_ndjson import run_split_ndjson
+from training.data.visualize_experiment import run_visualize_experiment
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m training.data",
-        description="Dataset utilities: answer selection (stage 3) and train/val/test splitting (stage 4).",
+        description="Dataset utilities: train/val/test splitting (stage 3), answer selection (stage 4), and experiment HTML reports.",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
 
     sp = sub.add_parser(
         "split",
-        help="Split stage-2 NDJSON into train, validation, and test NDJSON files (deterministic hash by ticket id)",
+        help="Stage 3: split stage-2 NDJSON into train, validation, and test NDJSON files (deterministic hash by ticket id)",
     )
     sp.add_argument(
         "--input",
@@ -73,10 +74,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.set_defaults(_run=_run_split)
 
-    # -- select-answers (stage 3) -------------------------------------------
+    # -- select-answers (stage 4) -------------------------------------------
     sa = sub.add_parser(
         "select-answers",
-        help="Stage 3: LLM-assisted selection of the best agent answer per ticket",
+        help="Stage 4: LLM-assisted selection of the best agent answer per ticket",
     )
     sa.add_argument(
         "--config",
@@ -113,6 +114,35 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sa.set_defaults(_run=_run_select_answers)
 
+    ve = sub.add_parser(
+        "visualize-experiment",
+        help="Render answers.jsonl + tickets NDJSON as a static Tailwind HTML report",
+    )
+    ve.add_argument(
+        "--experiment-dir",
+        type=Path,
+        required=True,
+        help="Experiment folder containing answers.jsonl and config.yaml (e.g. data/experiments/baseline-llama3)",
+    )
+    ve.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Output HTML path (default: <experiment-dir>/report.html)",
+    )
+    ve.add_argument(
+        "--tickets",
+        type=Path,
+        default=None,
+        help="Override path to tickets NDJSON (default: config.yaml 'input')",
+    )
+    ve.add_argument(
+        "--no-metadata",
+        action="store_true",
+        help="Omit confidence/source/model badges and reasoning block",
+    )
+    ve.set_defaults(_run=_run_visualize_experiment_cli)
+
     return p
 
 
@@ -137,6 +167,15 @@ def _run_select_answers(args: argparse.Namespace) -> int:
         skip_llm_probe=args.skip_llm_probe,
         allow_cpu=args.allow_cpu,
         no_progress=args.no_progress,
+    )
+
+
+def _run_visualize_experiment_cli(args: argparse.Namespace) -> int:
+    return run_visualize_experiment(
+        experiment_dir=args.experiment_dir,
+        out_path=args.out,
+        tickets_path=args.tickets,
+        no_metadata=args.no_metadata,
     )
 
 

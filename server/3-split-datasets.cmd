@@ -1,8 +1,8 @@
 @echo off
 REM =============================================================================
-REM Stage 4 — split processed Zendesk NDJSON into train / val / test shards.
-REM Pipeline order: 1-extract-*.cmd, 2-zendesk-to-ndjson.cmd, 3-grade-experiment-answers*.cmd (optional),
-REM then this script.
+REM Stage 3 — split processed Zendesk NDJSON into train / val / test shards.
+REM Pipeline order: 1-extract-*.cmd, 2-zendesk-to-ndjson.cmd, then this script;
+REM optional: 4-grade-experiment-answers*.cmd (answer selection); optional: 4-visualize.cmd (HTML report).
 REM
 REM Prerequisite: run stage 2 first so this file exists:
 REM   data\processed\tickets.ndjson   (e.g. 2-zendesk-to-ndjson.cmd)

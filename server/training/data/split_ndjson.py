@@ -1,3 +1,5 @@
+"""Stage 3: split stage-2 NDJSON into train, validation, and test shards."""
+
 from __future__ import annotations
 
 import hashlib

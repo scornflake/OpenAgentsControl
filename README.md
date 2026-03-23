@@ -45,7 +45,7 @@ Expected data locations (create as needed, all under `server/`):
 
 All Python commands below run from the **`server/`** directory (where `.venv`, `requirements.txt`, and `config/` live).
 
-Use a Python version compatible with your PyTorch / CUDA stack (NVIDIA) or follow Unsloth MLX docs on Apple Silicon.
+Use **Python 3.9+** (required by training dependencies). On **macOS**, `setup-venv.zsh` prefers Miniconda **`/opt/miniconda3/bin/python3.12`** (then `3.11` … `3.9`) before **`python3`** (often still 3.8 in `base`), then another conda prefix if `CONDA_PREFIX` differs, then `python3.12` … `python3` on `PATH`. It recreates `.venv` with **`venv --clear`**. On **NVIDIA Linux**, use a Python version compatible with your PyTorch / CUDA stack, or follow Unsloth docs.
 
 ### One-time: create the virtual environment
 
@@ -65,7 +65,7 @@ Before `pip install`, the script **fails fast** if the usual native build chain 
 ./setup-venv.zsh
 ```
 
-This creates `.venv/` and installs dependencies using that interpreter (no activation required for this step).
+This creates `.venv/` (replacing any existing one) and installs dependencies using the chosen interpreter (no activation required for this step). The script refuses to run if no **3.9+** Python is found or if the venv is not 3.9+.
 
 ### Every new terminal: activate
 

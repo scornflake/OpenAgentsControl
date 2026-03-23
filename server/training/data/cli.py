@@ -141,6 +141,26 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Omit confidence/source/model badges and reasoning block",
     )
+    ve.add_argument(
+        "--hide-confidence",
+        action="append",
+        default=None,
+        metavar="LEVEL",
+        help="Omit answer rows with this confidence (repeatable; case-insensitive). In-page filters still apply to emitted rows.",
+    )
+    ve.add_argument(
+        "--hide-source",
+        action="append",
+        default=None,
+        metavar="LABEL",
+        help="Omit answer rows with this source label (repeatable; case-insensitive), e.g. --hide-source auto",
+    )
+    ve.add_argument(
+        "--zendesk-subdomain",
+        default=None,
+        metavar="SUBDOMAIN",
+        help="Zendesk subdomain for agent ticket links when ticket URL is missing (overrides config and ZENDESK_SUBDOMAIN)",
+    )
     ve.set_defaults(_run=_run_visualize_experiment_cli)
 
     return p
@@ -176,6 +196,9 @@ def _run_visualize_experiment_cli(args: argparse.Namespace) -> int:
         out_path=args.out,
         tickets_path=args.tickets,
         no_metadata=args.no_metadata,
+        hide_confidence=args.hide_confidence,
+        hide_source=args.hide_source,
+        zendesk_subdomain=args.zendesk_subdomain,
     )
 
 

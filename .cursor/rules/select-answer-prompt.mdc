@@ -1,0 +1,17 @@
+---
+description: Answer-selection prompt — always cross-check REFERENCE.md for ticket examples and expected outputs.
+globs:
+  - server/config/prompts/select_answer.txt
+  - server/config/prompts/**/*.md
+alwaysApply: false
+---
+
+# `select_answer.txt` and [`server/config/prompts/REFERENCE.md`](server/config/prompts/REFERENCE.md)
+
+When editing or reviewing [`server/config/prompts/select_answer.txt`](server/config/prompts/select_answer.txt):
+
+1. **Read** [`server/config/prompts/REFERENCE.md`](server/config/prompts/REFERENCE.md) in the same session. Treat it as authoritative ticket-level context (numbered tickets, failure modes, expected `ANSWERED` / `BEST` / `CONFIDENCE` / `REASON` patterns and how they map to `answered` in `answers.jsonl`).
+
+2. **Use** that file to ground changes: cite or align with documented scenarios and **literal example outputs** (including `ANSWERED: false` with a numeric `BEST:`) when proposing prompt edits.
+
+3. If you introduce a **new** edge case not covered in `REFERENCE.md`, **extend** `REFERENCE.md` in the same change when practical (new `## Ticket <id>` section or template entry) so examples stay centralized.

@@ -1,0 +1,59 @@
+# =============================================================================
+# Stage 2 — body stripping (python -m training.zendesk to-ndjson)
+# =============================================================================
+# Applied after field projection to ticket.description and every comment.body.
+# Rules are conservative: if a check fails, that field is left unchanged for
+# that rule (no partial guess). \r\n is normalized to \n when stripping runs.
+# =============================================================================
+
+# Config format version for the loader (bump if structure changes).
+schema_version: 1
+
+# Master switch: false disables all signature and trailer logic for this file.
+enabled: true
+
+# -----------------------------------------------------------------------------
+# Email-style signature: lone "--" line, then a name block, then a line that
+# mentions the company. Everything from "--" onward is removed (including long
+# "**Follow Us:**" / markdown footers after the company line).
+#
+# Does NOT match longer dash lines (e.g. "----...") or "---" markdown rules.
+# -----------------------------------------------------------------------------
+signature:
+  enabled: true
+
+  # A line must equal this exactly after trimming spaces.
+  delimiter_line: "--"
+
+  # Require at least this many characters before "--" (avoid stripping sig-only text).
+  min_prefix_chars: 20
+
+  # "--" must sit in the last this fraction of lines (stops mid-body "--").
+  delimiter_in_last_line_fraction: 0.4
+
+  # After "--", scan at most this many lines for the first line containing a
+  # company substring (then strip from "--" through end of entire message).
+  max_lines_after_delimiter: 40
+
+  # First matching line after "--" must be preceded by at least one non-empty
+  # line (the "name"), OR that line must contain a comma (e.g. "Name, shinywhitebox ltd").
+  # Empty list disables "--" stripping entirely.
+  company_line_substrings:
+    - shinywhitebox
+
+# -----------------------------------------------------------------------------
+# Marketing / footer trailers: cut from the start of the match to end of text.
+# Runs after signature stripping. Earliest valid cut wins.
+# -----------------------------------------------------------------------------
+trailers:
+  enabled: true
+
+  markers:
+    - "**Follow Us:**"
+    - "Follow Us:"
+  marker_must_be_in_last_chars_fraction: 0.85
+
+  line_start_markers:
+    - "Join our community on Discord:"
+    - "Join our community on Discord"
+  line_start_in_last_n_lines: 6

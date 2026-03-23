@@ -6,9 +6,10 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from training.zendesk.authors_config import load_author_map, validate_agent_comment_authors
+from training.zendesk.body_strip import BodyStripConfig, apply_body_strip_to_record, load_body_strip_config
 from training.zendesk.fields_config import (
     FieldsConfig,
     ProjectionError,
@@ -44,6 +45,8 @@ def _process_one(
     *,
     full: bool,
     cfg: FieldsConfig | None,
+    body_strip_cfg: BodyStripConfig | None,
+    strip_verbose_emit: Callable[[int, str, str, str], None] | None,
 ) -> dict[str, Any]:
     if full:
         return dict(record)
@@ -56,6 +59,13 @@ def _process_one(
     if tid != int(path.stem):
         raise ProjectionError(
             f"ticket.id {tid} does not match source filename {path.name} (expected {path.stem})"
+        )
+    if body_strip_cfg is not None:
+        apply_body_strip_to_record(
+            projected,
+            body_strip_cfg,
+            ticket_id=tid,
+            verbose_emit=strip_verbose_emit,
         )
     return projected
 
@@ -85,6 +95,31 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
         except ProjectionError as e:
             print(f"to-ndjson: invalid fields config: {e}", file=sys.stderr)
             return 1
+
+    body_strip_cfg: BodyStripConfig | None = None
+    if not full:
+        strip_path = Path(getattr(args, "body_strip_config", "config/zendesk_body_strip.yaml"))
+        if not strip_path.is_file():
+            print(f"to-ndjson: body strip config not found: {strip_path}", file=sys.stderr)
+            return 1
+        try:
+            body_strip_cfg = load_body_strip_config(strip_path)
+        except ProjectionError as e:
+            print(f"to-ndjson: invalid body strip config: {e}", file=sys.stderr)
+            return 1
+
+    strip_verbose = bool(getattr(args, "body_strip_verbose", False))
+    if strip_verbose:
+
+        def _strip_verbose_emit(ticket_id: int, field: str, kind: str, detail: str) -> None:
+            print(
+                f"to-ndjson: strip ticket {ticket_id} {field} {kind} ({detail})",
+                file=sys.stderr,
+            )
+
+        strip_verbose_emit: Callable[[int, str, str, str], None] | None = _strip_verbose_emit
+    else:
+        strip_verbose_emit = None
 
     validate_agent_authors: bool = bool(getattr(args, "validate_agent_authors", False))
     author_map: dict[int, str] | None = None
@@ -146,7 +181,14 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
                     continue
 
                 try:
-                    out_obj = _process_one(path, record, full=full, cfg=cfg)
+                    out_obj = _process_one(
+                        path,
+                        record,
+                        full=full,
+                        cfg=cfg,
+                        body_strip_cfg=body_strip_cfg,
+                        strip_verbose_emit=strip_verbose_emit,
+                    )
                     if validate_agent_authors and author_map is not None:
                         validate_agent_comment_authors(
                             out_obj,

@@ -1,0 +1,25 @@
+#!/usr/bin/env zsh
+# Optional HTML report after stage 4 (not a substitute for 4-grade-*.cmd).
+# Reads answers.jsonl and joins ticket text via the experiment's config.yaml.
+# Run after 4-grade-experiment-answers when you want report.html.
+#
+# Usage: ./4-visualize.zsh <experiment-dir> [optional args for visualize-experiment...]
+# Example: ./4-visualize.zsh data/experiments/baseline-llama3
+# Example: ./4-visualize.zsh data/experiments/baseline-llama3 --no-metadata
+#
+# Calls: python -m training.data visualize-experiment --experiment-dir ...
+set -euo pipefail
+cd "$(dirname "$0")" || exit 1
+HERE="$(pwd -P 2>/dev/null || pwd)"
+PY="${HERE}/.venv/bin/python"
+[[ -x "$PY" ]] || PY=python3
+
+if [[ -z "${1:-}" ]]; then
+  echo "Usage: ${0:t} <experiment-dir> [optional args...]" >&2
+  echo "Example: ${0:t} data/experiments/baseline-llama3" >&2
+  exit 1
+fi
+
+exp_dir="$1"
+shift
+exec "$PY" -m training.data visualize-experiment --experiment-dir "$exp_dir" "$@"

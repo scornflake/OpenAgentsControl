@@ -16,8 +16,8 @@ You can **resume** a run: the tool reuses the existing folder and appends to `an
 |------|---------|
 | `config.yaml` | Frozen copy of the answer-selection config used for this folder (so results stay reproducible even if the repo default config changes). |
 | `prompt.txt` | Frozen copy of the prompt template referenced by that config. |
-| `answers.jsonl` | One JSON object per line: selected `comment_id`, confidence, `source` (`llm` or `auto` for a single agent reply), model id, reasoning, timestamps, etc. Append-only across resumed runs. |
-| `parse_failures.jsonl` | Tickets where the model output could not be parsed into the required `BEST:` / `CONFIDENCE:` / `REASON:` shape. Each line includes `ticket_id`, `reason`, full `prompt`, and raw `llm_response` for debugging. |
+| `answers.jsonl` | One JSON object per line: `answered` (bool), `comment_id` / `comment_idx` (the model’s numeric `BEST` pick when validation succeeded — present even when `answered` is false as a best-effort pointer; null only for legacy or odd rows), `llm_response` for LLM rows, confidence, `source`, model id, reasoning, timestamps, etc. Append-only across resumed runs. Rows with `parse_failed: true` / `source: llm_parse_fail` record a failed validation attempt (including raw `llm_response`) and **do not** count as mapped until a later successful row for the same `ticket_id` overwrites them. |
+| `parse_failures.jsonl` | Tickets where the model output could not be parsed into the required `ANSWERED:` / `BEST:` / `CONFIDENCE:` / `REASON:` shape. Each line includes `ticket_id`, `reason`, full `prompt`, and raw `llm_response` for debugging. |
 | `experiment_summary.md` | Human-readable stats for the **last** invocation (counts, confidence breakdown, prompt text snapshot). |
 
 No other standard files are required; the directory may grow only these five types for a typical experiment.

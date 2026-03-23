@@ -85,10 +85,11 @@ class LlamaCppProvider:
             raise RuntimeError(f"LLM choice has unexpected shape: {first!r}")
 
     def query(self, prompt: str, gen_cfg: dict[str, Any]) -> str:
+        # Do not use stop sequences that match blank lines inside the four-line
+        # ANSWERED/BEST/CONFIDENCE/REASON contract — that truncates completions.
         output = self._llm(
             prompt,
             max_tokens=gen_cfg.get("max_tokens", 512),
             temperature=gen_cfg.get("temperature", 0.1),
-            stop=["\n\n"],
         )
         return output["choices"][0]["text"].strip()

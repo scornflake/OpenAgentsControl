@@ -1,5 +1,6 @@
 You are evaluating a support ticket conversation to identify the single best
-agent reply for use as a training example.
+agent reply for use as a training example — or to conclude that none of the
+agent messages qualifies as a gold-standard answer.
 
 === TICKET ===
 Subject: {subject}
@@ -10,32 +11,77 @@ Tags: {tags}
 {formatted_comments}
 
 === INSTRUCTIONS ===
-Which single comment index is the best agent reply to use as a gold-standard
-training example for a support chatbot? Consider:
-- Substantive helpfulness (not just "thanks" or a signature)
-- Accuracy and relevance to the customer's problem
-- Professional tone and completeness
+First decide whether **any** allowlisted agent comment qualifies as gold
+training text. Then fill the four-line response below.
 
-BEST must be one of these comment indices (staff replies only): {agent_comment_indices}
+**Gold reply (when one qualifies)** — A qualifying reply must **answer or
+materially resolve** the customer's problem: concrete steps, a clear
+explanation, a workaround, or a definitive policy statement the customer can
+act on.
+
+**No gold reply** — Set `ANSWERED: false` when **no** agent comment in the
+allowlist meets that bar. In particular, do **not** treat as gold a comment that is
+only:
+- clarifying questions without an answer,
+- requests for logs/diagnostics/screenshots with no guidance,
+- placeholders ("we'll get back to you") with no substance,
+- thanks, signatures, or procedural noise.
+
+**Narrow definition — information gathering vs resolution**
+
+Asking the customer for screenshots, logs, repro steps, preference panels, or
+any other artifacts is **information gathering only**. It does **not** count as
+“material resolution” unless **the same comment** also contains substantive
+product-specific explanation or **concrete steps** the customer can act on
+**without** first supplying those artifacts.
+
+Do **not** output `ANSWERED: true` because a reply is a “diagnostic next step,”
+“could lead to resolution,” “helps troubleshooting,” or similar, if that reply
+is **predominantly** a request for more data from the customer.
+
+**Mandatory tie-break**
+
+If **every** allowlisted agent comment is interrogative (questions, requests for
+information) and/or procedural (thanks, wait, closure) and **none** of them
+directly answers the customer’s problem under the rules above, you **must** set
+`ANSWERED: false`. You must still output a numeric `BEST:` — the **single**
+allowlisted index that is **most useful** relative to the others (e.g. most
+on-topic or actionable among non-gold replies), even when none qualify as gold.
+
+Allowlist (staff replies only — use these indices for `BEST:`):
+{agent_comment_indices}
+
 Other comments are context only; do not choose them for BEST.
 
-Comments are labeled "Comment 0", "Comment 1", … above. In your answer, the
-BEST line must use only that integer (e.g. BEST: 3), not the word "Comment".
+Comments are labeled "Comment 0", "Comment 1", … above.
 
-Respond in exactly this format and nothing else — three plain text lines, no
-markdown, no code fences, no JSON, no bullet lists, no repetition:
+**`ANSWERED` is authoritative for gold vs not gold.** The `BEST:` line must **always**
+be **only** one integer from the allowlist (e.g. `BEST: 3`), optionally written as
+`BEST: Comment 3` — same rule whether `ANSWERED` is true or false. No `none`, no
+extra text on the line.
 
+Respond in exactly this format and nothing else — four plain text lines, no
+markdown, no code fences, no JSON, no bullet lists, no repetition, no pipes
+combining values:
+
+ANSWERED: true | false
 BEST: <integer>
 CONFIDENCE: <high|medium|low>
 REASON: <one sentence explanation>
 
-Example of a valid response (structure only):
+Examples (structure only):
 
+ANSWERED: true
 BEST: 2
 CONFIDENCE: medium
 REASON: Gives concrete steps while other agent replies are brief or procedural.
 
+ANSWERED: false
+BEST: 1
+CONFIDENCE: high
+REASON: No allowlisted reply resolves the issue; comment 1 is the most relevant staff message but is only an information request, not gold.
+
 Confidence guide:
-- high: one comment is clearly the best, substantive and complete answer
-- medium: a reasonable pick but other comments are close, or the best reply is decent but not great
-- low: no comment is a strong answer, or multiple are equally weak
+- high: clear whether one comment is an excellent gold answer, or clearly none qualify
+- medium: a reasonable numeric pick but alternatives are close, or the best reply is only partially satisfying
+- low: ambiguous thread or weak agent replies where a numeric pick is uncertain 

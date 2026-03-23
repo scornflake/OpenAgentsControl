@@ -1,0 +1,57 @@
+# Prompt engineering reference (ticket notes)
+
+Internal notes tied to specific Zendesk ticket IDs. Use when tuning [`select_answer.txt`](select_answer.txt), interpreting model behavior, or deciding whether a row should be gold-reply training data.
+
+---
+
+## Ticket 31201
+
+- **Subject:** diagnostics report  
+- **One-line issue:** Customer cannot record audio in iShowU HD Pro when using a Digi002 interface, SuperCollider, SoundFlower / aggregate I/O, and Processing-driven workflows.
+
+### Comment index map (processed `tickets.ndjson`)
+
+| Index | Comment id  | Role     | Summary |
+|------:|------------|----------|---------|
+| 0     | 6843314034 | Customer | Initial report + system details; asks what to do. |
+| 1     | 8082751610 | Agent    | Asks for screenshots of Sound preferences and other capture-related prefs. |
+| 2     | 7625355655 | Customer | Away until end of August. |
+| 3     | 8174242310 | Agent    | Acknowledges; will wait. |
+| 4     | 6888102619 | Customer | Brief “Good.” |
+
+### Why a numeric “best” pick is wrong here
+
+An older experiment chose **index 1** (`comment_id` 8082751610) with high confidence. That message is **only an information request** (screenshots of preferences). It does not explain routing, iShowU audio settings, aggregate devices, or any concrete fix. Under the tightened prompt, it is **disqualified** as chatbot gold: clarifying questions without a substantive answer must not be selected.
+
+Index 3 is likewise not gold (closure / wait — no technical resolution).
+
+### Expected outcome with current instructions
+
+`ANSWERED: false` with **high** confidence is appropriate: **no agent comment in the allowlist provides a resolution** suitable for training a model to answer the customer’s problem. The pipeline still expects a numeric `BEST:` (e.g. the most on-topic allowlisted reply, often index **1** here — the screenshot request) and stores `answered: false` together with that `comment_id` / `comment_idx` as a **best-effort** pointer, not gold.
+
+### Example model output (no gold reply)
+
+Literal four-line shape the selector should emit for this ticket (for regression and prompt review). **`ANSWERED` is authoritative for gold** — it must not contradict the prose in `REASON`. **`BEST`** is still a single allowlisted integer.
+
+```
+ANSWERED: false
+BEST: 1
+CONFIDENCE: high
+REASON: Allowlisted agent comments only request screenshots and prefs or acknowledge waiting; none explain audio routing, iShowU settings, or a fix the customer can apply without supplying more data; comment 1 is the most useful staff message but is not gold.
+```
+
+### Known gap (single-agent auto-select)
+
+Tickets with **only one** agent comment still use the automatic numeric pick in `select_answers.py` without an LLM pass. A sole agent message that is “questions only” would still be auto-selected until that path is extended (e.g. heuristic or LLM check).
+
+---
+
+## Template for future tickets
+
+Add a new `## Ticket <id>` section with:
+
+1. **Subject** and one-line problem summary.  
+2. **Comment index table** (index, comment id, Agent/Customer, short summary).  
+3. **Failure mode** — what the model or pipeline did wrong (e.g. picked a question, picked thanks-only).  
+4. **Expected prompt outcome** — `ANSWERED: true` vs `ANSWERED: false` (both always with a numeric `BEST:` from the allowlist), and suggested confidence.  
+5. **Date added** (optional) for changelog-style tracking.

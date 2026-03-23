@@ -17,8 +17,10 @@ provider: openai_compat
 # To use, change `provider: openai_compat` above and uncomment the block below.
 openai_compat:
   base_url: http://localhost:1234/v1   # LM Studio default
-  api_key:  sk-lm-4wGb41MV:tESAllEvRS4tudkBtGSK                   # LM Studio accepts any non-empty string
-  model: qwen2.5-7b-instruct          # model identifier the server recognises
+  api_key:  sk-lm-4wGb41MV:tESAllEvRS4tudkBtGSK                   # LM Studio on windows
+  # model: qwen2.5-7b-instruct                                  # model identifier on windows 
+  # model: qwen3.5-9b                                  # model identifier on mac
+  model: qwen2.5-7b-instruct-mlx                                  # model identifier on mac
 
 generation:
   temperature: 0.1

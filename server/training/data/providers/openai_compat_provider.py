@@ -55,11 +55,12 @@ class OpenAICompatProvider:
             raise RuntimeError(f"Probe returned no choices: {resp!r}")
 
     def query(self, prompt: str, gen_cfg: dict[str, Any]) -> str:
+        # Do not use stop sequences that match blank lines inside the four-line
+        # ANSWERED/BEST/CONFIDENCE/REASON contract — that truncates completions.
         resp = self._client.completions.create(
             model=self._model,
             prompt=prompt,
             max_tokens=gen_cfg.get("max_tokens", 512),
             temperature=gen_cfg.get("temperature", 0.1),
-            stop=["\n\n"],
         )
         return resp.choices[0].text.strip()

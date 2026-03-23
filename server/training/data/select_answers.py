@@ -1,13 +1,24 @@
 """Stage 4: LLM-assisted answer selection.
 
 For each ticket in tickets.ndjson, identify which comment is the best agent
-reply for use as a training target.  Results are persisted per-experiment under
+reply for use as a training target, or record ``answered: false`` when no agent
+message qualifies.  Results are persisted per-experiment under
 ``data/experiments/{experiment}/answers.jsonl`` with frozen config and prompt
 snapshots so runs are reproducible.
 
-Tickets whose LLM output fails validation are logged to
-``parse_failures.jsonl`` (JSON lines: ticket_id, reason, prompt, llm_response)
-and are not retried on later runs unless that line is removed manually.
+Each answer row includes ``answered`` (boolean): ``True`` when the chosen
+comment qualifies as gold training text, ``False`` when it does not — but when
+``answered`` is ``False`` the model still names a numeric ``BEST`` comment index
+for the most useful allowlisted reply, and that index is stored in
+``comment_idx`` / ``comment_id``.  LLM-produced rows also store the full raw
+model text in ``llm_response``; auto-selected single-comment tickets use
+``llm_response: null``.
+
+Tickets whose LLM output fails validation are appended to
+``parse_failures.jsonl`` (ticket_id, reason, prompt, llm_response) **and** to
+``answers.jsonl`` as a stub row with ``parse_failed: true`` and the same raw
+``llm_response`` for debugging. Stub rows do **not** count as mapped; removing
+the ticket from ``parse_failures.jsonl`` allows a retry.
 """
 
 from __future__ import annotations
@@ -137,7 +148,8 @@ def build_prompt(
     )
 
 
-_RE_BEST = re.compile(r"BEST:\s*(?:comment\s*)?(\d+)", re.IGNORECASE)
+_RE_ANSWERED = re.compile(r"ANSWERED:\s*(true|false)\b", re.IGNORECASE)
+_RE_BEST_INT = re.compile(r"BEST:\s*(?:comment\s*)?(\d+)\b", re.IGNORECASE)
 _RE_CONFIDENCE = re.compile(r"CONFIDENCE:\s*(high|medium|low)", re.IGNORECASE)
 _RE_REASON = re.compile(r"REASON:\s*(.+)", re.IGNORECASE)
 
@@ -153,17 +165,31 @@ def _strip_markdown_fence_lines(text: str) -> str:
 
 
 def parse_llm_response(text: str) -> dict[str, Any] | None:
-    """Extract BEST / CONFIDENCE / REASON from LLM output.  Returns None on failure."""
+    """Extract ANSWERED / BEST / CONFIDENCE / REASON from LLM output.  Returns None on failure.
+
+    ``ANSWERED: true|false`` is authoritative for **gold** vs **not gold**.
+    ``BEST`` must always be a single integer (digit-only token): the allowlisted
+    comment that is most useful — either the gold pick (when ``true``) or the
+    best-effort pick when no comment qualifies as gold (when ``false``).
+    """
     text = _strip_markdown_fence_lines(text)
-    m_best = _RE_BEST.search(text)
+    m_ans = _RE_ANSWERED.search(text)
     m_conf = _RE_CONFIDENCE.search(text)
     m_reason = _RE_REASON.search(text)
+    if not m_ans:
+        return None
+    answered = m_ans.group(1).lower() == "true"
+    conf = m_conf.group(1).lower() if m_conf else "low"
+    reasoning = m_reason.group(1).strip() if m_reason else ""
+
+    m_best = _RE_BEST_INT.search(text)
     if not m_best:
         return None
     return {
+        "answered": answered,
         "comment_idx": int(m_best.group(1)),
-        "confidence": m_conf.group(1).lower() if m_conf else "low",
-        "reasoning": m_reason.group(1).strip() if m_reason else "",
+        "confidence": conf,
+        "reasoning": reasoning,
     }
 
 
@@ -176,15 +202,30 @@ def _validation_failure_reason(
     if parsed is None:
         return (
             "Could not parse required fields from LLM output "
-            "(missing or invalid BEST: line, or malformed response)."
+            "(missing ANSWERED: line, or missing/invalid integer BEST: line)."
         )
-    idx = parsed["comment_idx"]
+    idx = parsed.get("comment_idx")
+    if not isinstance(idx, int):
+        return "BEST line did not yield a valid comment index."
     if idx not in range(num_comments):
         return (
             f"comment_idx {idx} is out of range for this ticket "
             f"(valid indices: 0..{num_comments - 1})."
         )
     return "unknown validation failure"
+
+
+def answer_row_is_valid_mapping(rec: dict[str, Any]) -> bool:
+    """True when this row represents a completed auto or LLM selection (not a parse-fail stub)."""
+    if rec.get("parse_failed") is True:
+        return False
+    if rec.get("source") == "llm_parse_fail":
+        return False
+    return True
+
+
+def ticket_ids_with_valid_mapping(by_ticket: dict[int, dict[str, Any]]) -> set[int]:
+    return {tid for tid, rec in by_ticket.items() if answer_row_is_valid_mapping(rec)}
 
 
 def process_single_ticket(
@@ -200,7 +241,8 @@ def process_single_ticket(
 
     Returns ``(record_or_none, outcome, stderr_messages, parse_failure_record)``.
     ``outcome`` is one of: ``skip``, ``auto``, ``llm``, ``parse_fail``.
-    ``record_or_none`` is set unless outcome is ``skip`` or ``parse_fail``.
+    ``record_or_none`` is set unless outcome is ``skip``.
+    For ``parse_fail``, ``record`` is a stub row (``parse_failed: true``) for ``answers.jsonl``.
     ``parse_failure_record`` is set only for ``parse_fail`` — append to ``parse_failures.jsonl``.
     """
     stderr_msgs: list[str] = []
@@ -221,6 +263,8 @@ def process_single_ticket(
             "ticket_id": tid,
             "comment_id": comments[idx].get("id"),
             "comment_idx": idx,
+            "answered": True,
+            "llm_response": None,
             "confidence": "high",
             "source": "auto",
             "model": None,
@@ -238,7 +282,13 @@ def process_single_ticket(
     raw_response = provider.query(prompt, gen_cfg)
     parsed = parse_llm_response(raw_response)
 
-    if parsed is None or parsed["comment_idx"] not in range(len(comments)):
+    idx_val = parsed.get("comment_idx") if parsed else None
+    index_invalid = (
+        parsed is None
+        or not isinstance(idx_val, int)
+        or idx_val not in range(len(comments))
+    )
+    if index_invalid:
         reason = _validation_failure_reason(parsed, num_comments=len(comments))
         stderr_msgs.append(
             f"  PARSE FAIL ticket {tid}: could not extract valid answer from LLM output:\n"
@@ -251,9 +301,23 @@ def process_single_ticket(
             "llm_response": raw_response,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
-        return None, "parse_fail", stderr_msgs, fail_record
+        stub = {
+            "ticket_id": tid,
+            "comment_id": None,
+            "comment_idx": None,
+            "answered": None,
+            "parse_failed": True,
+            "parse_failure_reason": reason,
+            "llm_response": raw_response,
+            "confidence": None,
+            "source": "llm_parse_fail",
+            "model": model_name,
+            "reasoning": None,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        return stub, "parse_fail", stderr_msgs, fail_record
 
-    chosen_idx = parsed["comment_idx"]
+    chosen_idx = idx_val
     if roles[chosen_idx] != "Agent":
         stderr_msgs.append(
             f"  WARN ticket {tid}: LLM chose comment {chosen_idx} which is {roles[chosen_idx]}, "
@@ -270,6 +334,8 @@ def process_single_ticket(
         "ticket_id": tid,
         "comment_id": comments[chosen_idx].get("id"),
         "comment_idx": chosen_idx,
+        "answered": bool(parsed["answered"]),
+        "llm_response": raw_response,
         "confidence": parsed["confidence"],
         "source": "llm",
         "model": model_name,
@@ -345,6 +411,7 @@ def write_summary(
     parse_failures: int,
     confidence_counts: dict[str, int],
     *,
+    not_answered_count: int = 0,
     limit_note: str | None = None,
     model_display: str | None = None,
     skipped_prior_validation_failures: int = 0,
@@ -374,6 +441,7 @@ def write_summary(
         f"- Mapped (previous runs): {mapped_previous}",
         f"- Auto-selected (single agent comment): {auto_selected}",
         f"- LLM-selected: {llm_selected}",
+        f"- Not answered (no gold comment, LLM): {not_answered_count}",
         f"- Skipped (no agent comments): {skipped_no_agent}",
         f"- Parse failures (this run): {parse_failures}",
         "",
@@ -447,10 +515,11 @@ def run_select_answers(
             tickets.append(obj)
 
     existing = load_existing_answers(answers_path)
+    successful_at_start = ticket_ids_with_valid_mapping(existing)
     failed_validation_ids = load_parse_failure_ticket_ids(parse_failures_path)
     prompt_template = (exp_dir / "prompt.txt").read_text(encoding="utf-8")
 
-    pending_answers = [t for t in tickets if t["ticket"]["id"] not in existing]
+    pending_answers = [t for t in tickets if t["ticket"]["id"] not in successful_at_start]
     skipped_prior_validation_failures = sum(
         1 for t in pending_answers if t["ticket"]["id"] in failed_validation_ids
     )
@@ -471,7 +540,7 @@ def run_select_answers(
 
     print(f"select-answers: experiment '{cfg['experiment']}'")
     print(f"  Input: {input_path} ({len(tickets)} tickets)")
-    print(f"  Already mapped: {len(existing)}")
+    print(f"  Already mapped: {len(successful_at_start)}")
     if skipped_prior_validation_failures:
         print(
             f"  Excluded (prior LLM validation failures in {parse_failures_path.name}): "
@@ -559,21 +628,31 @@ def run_select_answers(
     # Confidence breakdown from the full answers file (including previous runs)
     all_answers = load_existing_answers(answers_path)
     confidence_counts: dict[str, int] = {"high": 0, "medium": 0, "low": 0}
+    not_answered_total = 0
     for ans in all_answers.values():
+        if not answer_row_is_valid_mapping(ans):
+            continue
         level = ans.get("confidence", "low")
         confidence_counts[level] = confidence_counts.get(level, 0) + 1
+        if (
+            ans.get("answered") is False
+            or ans.get("answer_status") == "not_answered"
+            or ans.get("selected") is False
+        ):
+            not_answered_total += 1
 
     write_summary(
         exp_dir=exp_dir,
         cfg=cfg,
         total_tickets=len(tickets),
-        mapped_previous=len(existing),
+        mapped_previous=len(successful_at_start),
         mapped_this_run=mapped_this_run,
         auto_selected=stats_auto,
         llm_selected=stats_llm,
         skipped_no_agent=stats_skipped,
         parse_failures=stats_parse_fail,
         confidence_counts=confidence_counts,
+        not_answered_count=not_answered_total,
         limit_note=limit_note,
         model_display=model_name,
         skipped_prior_validation_failures=skipped_prior_validation_failures,

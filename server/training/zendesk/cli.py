@@ -132,6 +132,16 @@ def build_parser() -> argparse.ArgumentParser:
             "(needs ticket.requester_id as int)"
         ),
     )
+    ndj.add_argument(
+        "--body-strip-config",
+        default="config/zendesk_body_strip.yaml",
+        help="YAML rules for signature/trailer stripping on description and comment bodies (default: config/zendesk_body_strip.yaml); ignored with --full",
+    )
+    ndj.add_argument(
+        "--body-strip-verbose",
+        action="store_true",
+        help="Log each strip to stderr (ticket id, field, rule)",
+    )
     ndj.set_defaults(_run=lambda a: run_to_ndjson(a))
 
     agents = sub.add_parser(

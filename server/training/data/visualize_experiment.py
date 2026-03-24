@@ -14,6 +14,7 @@ import yaml
 
 from training.data.date_window import (
     DateWindowBounds,
+    bounds_from_last_answers,
     format_date_window_header,
     parse_date_window_from_config,
     ticket_rec_matches_date_window,
@@ -280,7 +281,12 @@ def _sorted_comments_for_display(comments: list[Any]) -> list[dict[str, Any]]:
     return [c for _, c in sorted(indexed, key=sort_key)]
 
 
-def _conversation_column_html(rec: dict[str, Any], selected_comment_id: int | None) -> str:
+def _conversation_column_html(
+    rec: dict[str, Any],
+    selected_comment_id: int | None,
+    *,
+    not_answered: bool = False,
+) -> str:
     t = rec.get("ticket") or {}
     if not isinstance(t, dict):
         t = {}
@@ -309,9 +315,14 @@ def _conversation_column_html(rec: dict[str, Any], selected_comment_id: int | No
         body_esc = html.escape((c.get("body") or "").strip())
         is_sel = selected_comment_id is not None and cid_n == selected_comment_id
         if is_sel:
+            sel_box = (
+                "rounded-md border border-yellow-200/70 bg-yellow-50 p-3 ring-1 ring-yellow-100/80"
+                if not_answered
+                else "rounded-md border border-yellow-300 bg-yellow-100 p-3 ring-1 ring-yellow-200"
+            )
             blocks.append(f"""
       <div class="border-t border-gray-200 pt-3" data-selected-conversation="1">
-        <div class="rounded-md border border-yellow-300 bg-yellow-100 p-3 ring-1 ring-yellow-200">
+        <div class="{sel_box}">
           <p class="text-xs text-slate-600">{meta_line}</p>
           <div class="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-900">{body_esc}</div>
         </div>
@@ -489,6 +500,7 @@ def run_visualize_experiment(
     hide_confidence: list[str] | None = None,
     hide_source: list[str] | None = None,
     zendesk_subdomain: str | None = None,
+    last: str | None = None,
 ) -> int:
     experiment_dir = experiment_dir.resolve()
     answers_path = experiment_dir / "answers.jsonl"
@@ -526,7 +538,20 @@ def run_visualize_experiment(
     hide_set = {h.strip().lower() for h in (hide_confidence or []) if h and str(h).strip()}
     hide_source_set = {h.strip().lower() for h in (hide_source or []) if h and str(h).strip()}
     zendesk_fb = _effective_zendesk_subdomain(cli=zendesk_subdomain, cfg=cfg)
-    date_bounds = parse_date_window_from_config(cfg)
+
+    last_spec = last.strip() if isinstance(last, str) and last.strip() else None
+    last_label: str | None = None
+    if last_spec:
+        dw = cfg.get("date_window")
+        if isinstance(dw, dict) and dw:
+            print(
+                "visualize-experiment: --last set; ignoring config date_window",
+                file=sys.stderr,
+            )
+        date_bounds = bounds_from_last_answers(answers, ticket_index, last_spec)
+        last_label = last_spec
+    else:
+        date_bounds = parse_date_window_from_config(cfg)
 
     out = out_path if out_path is not None else experiment_dir / "report.html"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -685,7 +710,9 @@ def run_visualize_experiment(
             ck = _confidence_sort_key(conf_norm)
             conf_attr = html.escape(conf_norm, quote=True)
             conv_col = _conversation_column_html(
-                rec, comment_id if isinstance(comment_id, int) else None
+                rec,
+                comment_id if isinstance(comment_id, int) else None,
+                not_answered=True,
             )
             rows_out.append(
                 {
@@ -829,7 +856,12 @@ def run_visualize_experiment(
     inner = "\n".join(cards_html)
 
     if date_bounds is not None:
-        df_h = html.escape(format_date_window_header(date_bounds))
+        header_rest = format_date_window_header(date_bounds)
+        if last_label is not None:
+            line = f"Last {last_label} · {header_rest} (from answers.jsonl, ticket.created_at)"
+        else:
+            line = header_rest
+        df_h = html.escape(line)
         date_filter_html = f"""      <p class="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm leading-relaxed">
         <span class="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-500">Date filter</span>
         <span class="min-w-0 text-slate-800">{df_h}</span>

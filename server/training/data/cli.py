@@ -156,6 +156,15 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SUBDOMAIN",
         help="Zendesk subdomain for agent ticket links when ticket URL is missing (overrides config and ZENDESK_SUBDOMAIN)",
     )
+    ve.add_argument(
+        "--last",
+        default=None,
+        metavar="DUR",
+        help=(
+            "Restrict the report to the most recent duration of answer-linked tickets by ticket.created_at "
+            "(e.g. 6m, 1y, 14d, 2w). Anchored to latest created_at in answers.jsonl; ignores config date_window."
+        ),
+    )
     ve.set_defaults(_run=_run_visualize_experiment_cli)
 
     return p
@@ -193,6 +202,7 @@ def _run_visualize_experiment_cli(args: argparse.Namespace) -> int:
         hide_confidence=args.hide_confidence,
         hide_source=args.hide_source,
         zendesk_subdomain=args.zendesk_subdomain,
+        last=args.last,
     )
 
 

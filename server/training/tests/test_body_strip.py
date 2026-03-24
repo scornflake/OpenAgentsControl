@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from training.zendesk.body_strip import (
@@ -25,6 +26,144 @@ class LoadConfigTests(unittest.TestCase):
         self.assertTrue(cfg.enabled)
         self.assertTrue(cfg.signature.enabled)
         self.assertIn("shinywhitebox", cfg.signature.company_line_substrings)
+        self.assertTrue(cfg.signature.tail_name_company_enabled)
+        self.assertTrue(cfg.signature.tail_regards_comma_company_enabled)
+
+
+class TailRegardsCommaStripTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = load_body_strip_config(_DEFAULT_CONFIG)
+
+    def test_strips_regards_and_comma_name_company_line(self) -> None:
+        preamble = "Hi,\n\n" + "".join(f"Body line {i} with enough text.\n" for i in range(12))
+        text = f"{preamble}\nRegards,\nNeil Clayton, shinywhitebox ltd"
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("Regards", got)
+        self.assertNotIn("Neil Clayton", got)
+        self.assertNotIn("shinywhitebox", got)
+        self.assertIn("Body line 0", got)
+
+    def test_strips_blank_line_between_regards_and_comma_line(self) -> None:
+        preamble = "Hi,\n\n" + "".join(f"Body line {i} with enough text.\n" for i in range(12))
+        text = f"{preamble}\nRegards,\n\nNeil Clayton, shinywhitebox ltd"
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("Regards", got)
+        self.assertNotIn("Neil Clayton", got)
+
+    def test_strips_html_br_regards_block_like_zendesk(self) -> None:
+        preamble = "Hi,\n\n" + "".join(f"Body line {i} with enough text.\n" for i in range(12))
+        text = f"{preamble}<br><br>Regards,<br>Neil Clayton, shinywhitebox ltd"
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("Regards", got)
+        self.assertNotIn("Neil Clayton", got)
+
+    def test_strips_single_comma_line_without_regards(self) -> None:
+        """Blank line before the comma line so single-line tail strip applies (see body_strip)."""
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}\nNeil Clayton, shinywhitebox ltd"
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("Neil Clayton", got)
+        self.assertNotIn("shinywhitebox", got)
+        self.assertIn("line 0", got)
+
+    def test_no_strip_when_penultimate_not_allowlisted_closing(self) -> None:
+        preamble = "Hi,\n\n" + "".join(f"line {i} padding here xx\n" for i in range(12))
+        text = f"{preamble}\nSee below,\nNeil Clayton, shinywhitebox ltd"
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("See below", got)
+        self.assertIn("Neil Clayton", got)
+
+    def test_no_strip_single_line_without_company_substring(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}Neil Clayton, OtherCo Ltd"
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("OtherCo", got)
+
+    def test_no_strip_prefix_too_short(self) -> None:
+        text = "Hi\nRegards,\nNeil Clayton, shinywhitebox ltd"
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("Regards", got)
+
+    def test_regards_comma_strip_idempotent(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}\nRegards,\nNeil Clayton, shinywhitebox ltd"
+        once = strip_one_text(text, self.cfg)
+        twice = strip_one_text(once, self.cfg)
+        self.assertEqual(once, twice)
+
+    def test_opt_out_disables_regards_comma_strip(self) -> None:
+        cfg = load_body_strip_config(_DEFAULT_CONFIG)
+        sig = replace(cfg.signature, tail_regards_comma_company_enabled=False)
+        cfg2 = BodyStripConfig(cfg.schema_version, cfg.enabled, sig, cfg.trailer)
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}\nRegards,\nNeil Clayton, shinywhitebox ltd"
+        got = strip_one_text(text, cfg2)
+        self.assertIn("Neil Clayton", got)
+
+
+class TailNameCompanyStripTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = load_body_strip_config(_DEFAULT_CONFIG)
+
+    def test_strips_name_and_company_without_double_dash_line(self) -> None:
+        preamble = "Hi,\n\n" + "".join(f"Body line {i} with enough text.\n" for i in range(12))
+        text = f"{preamble}\nJane Doe\nshinywhitebox ltd"
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("Jane Doe", got)
+        self.assertNotIn("shinywhitebox", got)
+        self.assertIn("Body line 0", got)
+
+    def test_tail_strips_delimiter_line_before_name_when_first_sig_skipped(self) -> None:
+        """`--` not in last line fraction: delimiter pass skips; tail removes name+company and `--`."""
+        text = (
+            "This is a long enough preamble here.\n"
+            "--\n"
+            "Jane Doe\n"
+            "shinywhitebox ltd"
+        )
+        got = strip_one_text(text, self.cfg)
+        self.assertEqual(got, "This is a long enough preamble here.")
+
+    def test_tail_does_not_strip_when_penultimate_not_person_name(self) -> None:
+        preamble = "Hi,\n\n" + "".join(f"line {i} padding here xx\n" for i in range(12))
+        text = f"{preamble}\nSupport team\nshinywhitebox ltd"
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("Support team", got)
+
+    def test_tail_does_not_strip_when_prefix_too_short(self) -> None:
+        text = "Hi\nJane Doe\nshinywhitebox ltd"
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("Jane Doe", got)
+
+    def test_tail_strip_idempotent(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}\nJane Doe\nshinywhitebox ltd"
+        once = strip_one_text(text, self.cfg)
+        twice = strip_one_text(once, self.cfg)
+        self.assertEqual(once, twice)
+
+    def test_tail_opt_out_disables_tail_strip(self) -> None:
+        cfg = load_body_strip_config(_DEFAULT_CONFIG)
+        sig = replace(cfg.signature, tail_name_company_enabled=False)
+        cfg2 = BodyStripConfig(cfg.schema_version, cfg.enabled, sig, cfg.trailer)
+        text = "This is a long enough preamble here.\nJane Doe\nshinywhitebox ltd"
+        got = strip_one_text(text, cfg2)
+        self.assertIn("Jane Doe", got)
+        self.assertIn("shinywhitebox", got)
+
+    def test_long_body_early_delimiter_skipped_tail_still_strips_end(self) -> None:
+        """`--` too early for delimiter pass; tail removes last two lines (name + company)."""
+        lines = [f"para {i} with enough chars xx" for i in range(10)]
+        lines.append("--")
+        lines.extend([f"mid {i} padding text here" for i in range(87)])
+        lines.append("Jane Doe")
+        lines.append("shinywhitebox ltd")
+        text = "\n".join(lines)
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("Jane Doe", got)
+        self.assertNotIn("shinywhitebox", got)
+        self.assertIn("para 0", got)
+        self.assertIn("--", got)
 
 
 class SignatureStripTests(unittest.TestCase):
@@ -85,6 +224,8 @@ class SignatureStripTests(unittest.TestCase):
                 delimiter_in_last_line_fraction=0.4,
                 max_lines_after_delimiter=40,
                 company_line_substrings=(),
+                tail_name_company_enabled=True,
+                tail_regards_comma_company_enabled=True,
             ),
             trailer=TrailerStripConfig(
                 enabled=False,
@@ -146,8 +287,18 @@ class TrailerStripTests(unittest.TestCase):
         self.assertNotIn("Follow Us", got)
         self.assertTrue(got.strip().startswith("Word"))
 
+    def test_jane_shiny_then_follow_us_substring_after_tail(self) -> None:
+        """Substring trailers must run after tail_name_company so Follow Us is not cut first."""
+        preamble = "Hi,\n\n" + "".join(f"Body line {i} with enough text.\n" for i in range(12))
+        text = f"{preamble}\nJane Doe\nshinywhitebox ltd\n\n**Follow Us:**\n[![fb]]"
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("Body line 0", got)
+        self.assertNotIn("Jane Doe", got)
+        self.assertNotIn("Follow Us", got)
+
     def test_no_strip_when_marker_only_in_first_part(self) -> None:
-        short = "x" * 12 + " **Follow Us:** more"
+        # Marker must fall outside the trailing fraction (see marker_must_be_in_last_chars_fraction).
+        short = "**Follow Us:**" + "x" * 200
         got = strip_one_text(short, self.cfg)
         self.assertIn("Follow Us", got)
 
@@ -160,6 +311,29 @@ class TrailerStripTests(unittest.TestCase):
         )
         got = strip_one_text(text, self.cfg)
         self.assertEqual(got, "Regards,\nNeil Clayton, shinywhitebox ltd")
+        self.assertNotIn("Discord", got)
+
+    def test_discord_after_regards_long_body_strips_signature(self) -> None:
+        """Ticket 109222: Discord below signature; line-start cut first, then regards strip."""
+        preamble = (
+            "The current website doesn't hold my original products (iShowU HD).\n\n"
+            "There are links to the old apps in the footer of every page on the site.\n\n"
+            "It's replacement is iShowU V6.\n"
+            "You can use the code V6_UPD_S to get 33% off (subscription) or V6_UPD "
+            "to get the same off a perpetual lilcense.\n\n"
+            "Both are in the current store.\n"
+            "Hope that helps.\n\n"
+        )
+        text = (
+            f"{preamble}"
+            "Regards,\n"
+            "Neil Clayton, shinywhitebox ltd\n\n"
+            "Join our community on Discord: https://discord.gg/3WkMmFwH7h\n"
+        )
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("Hope that helps", got)
+        self.assertNotIn("Regards", got)
+        self.assertNotIn("Neil Clayton", got)
         self.assertNotIn("Discord", got)
 
     def test_no_strip_discord_line_not_in_last_n_lines(self) -> None:

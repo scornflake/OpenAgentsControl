@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import html
+import re
 from typing import Any, Sequence
+
+# Zendesk duplicate ticket: last comment is a system note that the real thread is elsewhere.
+MERGED_REDIRECT_PREFIX = "This request was closed and merged"
 
 # Same phrase list as docs/detect_spam.md (parity with reference SpamDetector).
 # Short tokens (e.g. "eth") can false-positive on legitimate text; tune if needed.
@@ -41,6 +46,28 @@ def should_skip_ticket(ticket: dict[str, Any]) -> bool:
     return is_spam_ticket(ticket)
 
 
+def _comment_leading_plain_text(body: Any) -> str:
+    """Strip HTML-ish markup and entities so we can match Zendesk merge notices."""
+    raw = str(body or "")
+    no_tags = re.sub(r"<[^>]+>", "", raw)
+    return html.unescape(no_tags).strip()
+
+
+def last_comment_is_merged_redirect(record: dict[str, Any]) -> bool:
+    """
+    True when the last thread comment begins with Zendesk's merged-duplicate notice.
+    Those tickets are shells; the real conversation lives on another request id.
+    """
+    comments = record.get("comments")
+    if not isinstance(comments, list) or not comments:
+        return False
+    last = comments[-1]
+    if not isinstance(last, dict):
+        return False
+    lead = _comment_leading_plain_text(last.get("body"))
+    return lead.startswith(MERGED_REDIRECT_PREFIX)
+
+
 def skip_reason_for_stored_export(record: dict[str, Any]) -> str | None:
     """
     If this record should be skipped, return a short reason (for logging); else None.
@@ -52,6 +79,8 @@ def skip_reason_for_stored_export(record: dict[str, Any]) -> str | None:
         return "SCRUBBED"
     if is_spam_ticket(raw):
         return "spam"
+    if last_comment_is_merged_redirect(record):
+        return "merged_redirect"
     return None
 
 

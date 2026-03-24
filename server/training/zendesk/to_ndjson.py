@@ -176,7 +176,7 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
                     skip_reasons[reason] = skip_reasons.get(reason, 0) + 1
                     skipped_spam += 1
                     if strict:
-                        print("to-ndjson: abort (--strict: spam/scrubbed skip not allowed)", file=sys.stderr)
+                        print("to-ndjson: abort (--strict: filtered skip not allowed)", file=sys.stderr)
                         return 1
                     continue
 
@@ -227,7 +227,7 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
 
     parts = [f"wrote {written} record(s) to {out_path}"]
     if skipped_spam:
-        parts.append(f"skipped spam/scrubbed: {skipped_spam}")
+        parts.append(f"skipped filtered: {skipped_spam}")
         if skip_reasons:
             detail = ", ".join(f"{k}={v}" for k, v in sorted(skip_reasons.items()))
             parts.append(f"({detail})")

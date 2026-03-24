@@ -1,8 +1,24 @@
 from __future__ import annotations
 
+"""Stage-2 body and comment text stripping.
+
+``strip_one_text`` and ``strip_one_text_with_events`` are the shared entry points for
+stripping signature blocks (``--`` block, two-line name/company tail, ``Regards`` +
+comma name/company line) and trailers from arbitrary Zendesk bodies (or any string).
+Use ``load_body_strip_config`` for YAML-backed rules. ``apply_body_strip_to_record``
+runs the same logic on ``ticket.description`` and each ``comments[].body``.
+
+Line-start trailer cuts (e.g. Discord) run before end-anchored tail signature passes;
+substring trailers (e.g. Follow Us) run after a first block of tail strips; another
+``tail_name_company`` pass runs after substring markers so name+company above a footer
+can be removed once the footer is cut. HTML ``<br>`` tags are turned into newlines before
+line-based rules so Zendesk HTML bodies match plain-text stripping.
+"""
+
+import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 import yaml
 
@@ -18,6 +34,10 @@ class SignatureStripConfig:
     # After "--", scan at most this many lines for the first company line (safety cap).
     max_lines_after_delimiter: int
     company_line_substrings: tuple[str, ...]
+    # Final two lines: person-like name + company line (no "--" required). Default on; set false to opt out.
+    tail_name_company_enabled: bool
+    # "Regards," + "Name, shinywhitebox …" (or single comma line). Default on; set false to opt out.
+    tail_regards_comma_company_enabled: bool
 
 
 @dataclass(frozen=True)
@@ -93,6 +113,16 @@ def _parse_signature(doc: Any, path: Path) -> SignatureStripConfig:
     else:
         raise ProjectionError(f"body strip config {path}: signature.company_line_substrings must be a list of strings")
 
+    tail_en = doc.get("tail_name_company_enabled", True)
+    if not isinstance(tail_en, bool):
+        raise ProjectionError(f"body strip config {path}: signature.tail_name_company_enabled must be a boolean")
+
+    tail_rc = doc.get("tail_regards_comma_company_enabled", True)
+    if not isinstance(tail_rc, bool):
+        raise ProjectionError(
+            f"body strip config {path}: signature.tail_regards_comma_company_enabled must be a boolean"
+        )
+
     return SignatureStripConfig(
         enabled=en,
         delimiter_line=delim,
@@ -100,6 +130,8 @@ def _parse_signature(doc: Any, path: Path) -> SignatureStripConfig:
         delimiter_in_last_line_fraction=float(frac),
         max_lines_after_delimiter=max_after,
         company_line_substrings=co,
+        tail_name_company_enabled=tail_en,
+        tail_regards_comma_company_enabled=tail_rc,
     )
 
 
@@ -146,7 +178,7 @@ def _parse_trailer(doc: Any, path: Path) -> TrailerStripConfig:
 
 
 def strip_one_text(text: str, cfg: BodyStripConfig) -> str:
-    """Normalize newlines and apply signature then trailer rules. No-op if cfg.enabled is False."""
+    """Normalize newlines; ``--`` block; line-start trailers; tail strips; substring trailers; tail strips again."""
     events: list[tuple[str, str]] = []
     out, _ = strip_one_text_with_events(text, cfg, events)
     return out
@@ -161,7 +193,7 @@ def strip_one_text_with_events(
         return text, events
 
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-    cur = normalized
+    cur = _html_br_tags_to_newlines(normalized)
 
     if cfg.signature.enabled:
         nxt = _strip_signature_block(cur, cfg.signature)
@@ -169,13 +201,54 @@ def strip_one_text_with_events(
             events.append(("signature", "delimiter"))
         cur = nxt
 
-    if cfg.trailer.enabled and (cfg.trailer.markers or cfg.trailer.line_start_markers):
-        nxt, tr_detail = _strip_trailer_with_detail(cur, cfg.trailer)
+    # Line-start trailers (e.g. Discord) before end-anchored tail signature passes, so
+    # ``Regards`` + comma lines are still at the end after this cut.
+    if cfg.trailer.enabled and cfg.trailer.line_start_markers:
+        nxt, tr_detail = _strip_trailer_with_detail(cur, cfg.trailer, phase="line_start_only")
         if tr_detail is not None:
             events.append(("trailer", tr_detail))
         cur = nxt
 
+    if cfg.signature.enabled:
+        if cfg.signature.tail_name_company_enabled and cfg.signature.company_line_substrings:
+            nxt_tail = _strip_tail_name_company_block(cur, cfg.signature)
+            if nxt_tail != cur:
+                events.append(("signature", "tail_name_company"))
+            cur = nxt_tail
+
+        if cfg.signature.tail_regards_comma_company_enabled and cfg.signature.company_line_substrings:
+            nxt_rc = _strip_tail_regards_comma_company_block(cur, cfg.signature)
+            if nxt_rc != cur:
+                events.append(("signature", "tail_regards_comma_company"))
+            cur = nxt_rc
+
+        if cfg.signature.tail_name_company_enabled and cfg.signature.company_line_substrings:
+            nxt_tail2 = _strip_tail_name_company_block(cur, cfg.signature)
+            if nxt_tail2 != cur:
+                events.append(("signature", "tail_name_company"))
+            cur = nxt_tail2
+
+    if cfg.trailer.enabled and cfg.trailer.markers:
+        nxt, tr_detail = _strip_trailer_with_detail(cur, cfg.trailer, phase="substring_only")
+        if tr_detail is not None:
+            events.append(("trailer", tr_detail))
+        cur = nxt
+
+    # Name+company may sit above a marketing footer; substring cuts the footer first,
+    # then this pass removes the signature lines now at the end.
+    if cfg.signature.enabled:
+        if cfg.signature.tail_name_company_enabled and cfg.signature.company_line_substrings:
+            nxt_tail3 = _strip_tail_name_company_block(cur, cfg.signature)
+            if nxt_tail3 != cur:
+                events.append(("signature", "tail_name_company"))
+            cur = nxt_tail3
+
     return cur, events
+
+
+def _html_br_tags_to_newlines(text: str) -> str:
+    """Zendesk comment bodies are often HTML; normalize ``<br>`` so line-based strips apply."""
+    return re.sub(r"(?i)<br\s*/?>", "\n", text)
 
 
 def _strip_signature_block(text: str, sig: SignatureStripConfig) -> str:
@@ -220,6 +293,157 @@ def _strip_signature_block(text: str, sig: SignatureStripConfig) -> str:
     return text
 
 
+_NAME_TOKEN = re.compile(r"^[A-Za-z][A-Za-z'\-]*$")
+
+
+def _line_looks_like_person_name(line: str) -> bool:
+    """Conservative heuristic for a two-or-more word person-like line."""
+    s = line.strip()
+    if len(s) < 2 or len(s) > 60:
+        return False
+    if "@" in s or "://" in s or any(ch.isdigit() for ch in s):
+        return False
+    parts = s.split()
+    if len(parts) < 2:
+        return False
+    if not all(_NAME_TOKEN.match(p) for p in parts):
+        return False
+    if all(p.islower() for p in parts):
+        return False
+    # Reject "Support team"–style lines (mixed title + lowercase role words).
+    if any(p.islower() for p in parts):
+        return False
+    return True
+
+
+def _strip_tail_name_company_block(text: str, sig: SignatureStripConfig) -> str:
+    """
+    If the last non-empty tail is ``name`` + company line (and optional ``--`` above name),
+    remove it. For full normalization + other signature/trailer rules use ``strip_one_text``.
+    """
+    if not sig.enabled or not sig.company_line_substrings or not sig.tail_name_company_enabled:
+        return text
+
+    t = text.rstrip()
+    if not t:
+        return text
+
+    lines = t.split("\n")
+    if len(lines) < 2:
+        return text
+
+    last = lines[-1]
+    low_last = last.lower()
+    if not any(s.lower() in low_last for s in sig.company_line_substrings):
+        return text
+
+    prev = lines[-2]
+    if not _line_looks_like_person_name(prev):
+        return text
+
+    prefix = "\n".join(lines[:-2])
+    if len(prefix) < sig.min_prefix_chars:
+        return text
+
+    rest = lines[:-2]
+    if rest and rest[-1].strip() == sig.delimiter_line:
+        rest = rest[:-1]
+
+    return "\n".join(rest).rstrip()
+
+
+# Whole-line closings before "Name, company" (normalized: lower, no trailing comma).
+_CLOSING_SALUTATION_LINES: frozenset[str] = frozenset(
+    {
+        "regards",
+        "best regards",
+        "thanks",
+        "cheers",
+        "sincerely",
+        "kind regards",
+        "many thanks",
+        "thank you",
+    }
+)
+
+
+def _is_closing_salutation_line(line: str) -> bool:
+    s = line.strip()
+    if not s:
+        return False
+    # Markdown bold e.g. ``**Regards,**``
+    s = re.sub(r"^\*+", "", s)
+    s = re.sub(r"\*+$", "", s).strip()
+    if s.endswith(","):
+        s = s[:-1].strip()
+    return s.lower() in _CLOSING_SALUTATION_LINES
+
+
+def _comma_line_has_name_and_company(last: str, sig: SignatureStripConfig) -> bool:
+    """Last line ``Name part, company part`` with company substring and person-like name."""
+    if "," not in last:
+        return False
+    left, right = last.rsplit(",", 1)
+    left_st, right_st = left.strip(), right.strip()
+    if not left_st or not right_st:
+        return False
+    low_r = right_st.lower()
+    if not any(s.lower() in low_r for s in sig.company_line_substrings):
+        return False
+    return _line_looks_like_person_name(left_st)
+
+
+def _strip_optional_delimiter_line(rest: list[str], sig: SignatureStripConfig) -> list[str]:
+    if rest and rest[-1].strip() == sig.delimiter_line:
+        return rest[:-1]
+    return rest
+
+
+def _strip_tail_regards_comma_company_block(text: str, sig: SignatureStripConfig) -> str:
+    """
+    Trailing ``Regards,`` / ``Thanks,`` + ``Neil Clayton, shinywhitebox ltd``, or a single
+    comma line of that form. Use ``strip_one_text`` for the full pipeline.
+
+    Handles a **blank line** between the closing and the comma line (walks back through
+    empty lines to find the salutation).
+    """
+    if not sig.enabled or not sig.company_line_substrings or not sig.tail_regards_comma_company_enabled:
+        return text
+
+    t = text.rstrip()
+    if not t:
+        return text
+
+    lines = t.split("\n")
+    n = len(lines)
+    if n < 1:
+        return text
+
+    j = n - 1
+    if not _comma_line_has_name_and_company(lines[j], sig):
+        return text
+
+    # Walk back through blank lines to find ``Regards,`` / ``Thanks,`` immediately above the comma line.
+    i = j - 1
+    while i >= 0 and not lines[i].strip():
+        i -= 1
+    if i >= 0 and _is_closing_salutation_line(lines[i]):
+        prefix = "\n".join(lines[:i])
+        if len(prefix) >= sig.min_prefix_chars:
+            rest = _strip_optional_delimiter_line(lines[:i], sig)
+            return "\n".join(rest).rstrip()
+
+    # Single comma line at end only when it is the sole line, or separated from content by a blank line
+    # (avoids stripping ``See below,`` + ``Name, company`` where only the last line would match).
+    if len(lines) == 1 or not lines[-2].strip():
+        prefix = "\n".join(lines[:-1])
+        if len(prefix) >= sig.min_prefix_chars:
+            rest = _strip_optional_delimiter_line(lines[:-1], sig)
+            return "\n".join(rest).rstrip()
+
+    return text
+
+
 def _min_line_index_in_last_fraction(n_lines: int, fraction: float) -> int:
     """Smallest line index (0-based) that still lies in the last `fraction` of lines."""
     if n_lines <= 0:
@@ -228,10 +452,17 @@ def _min_line_index_in_last_fraction(n_lines: int, fraction: float) -> int:
     return max(0, int((1.0 - fraction) * n_lines + 1e-9) if fraction < 1.0 else 0)
 
 
-def _strip_trailer_with_detail(text: str, tr: TrailerStripConfig) -> tuple[str, str | None]:
+def _strip_trailer_with_detail(
+    text: str,
+    tr: TrailerStripConfig,
+    *,
+    phase: Literal["all", "line_start_only", "substring_only"] = "all",
+) -> tuple[str, str | None]:
     """
-    Apply substring + line-start trailer rules. Returns (stripped_text, detail) where detail is
-    ``substring``, ``line_start``, or None if unchanged.
+    Apply substring and/or line-start trailer rules. ``phase`` selects which rules run:
+    ``all`` (earliest cut wins), ``line_start_only`` (footers below signatures),
+    ``substring_only`` (e.g. Follow Us markers).
+    Returns (stripped_text, detail) where detail is ``substring``, ``line_start``, or None.
     """
     if not tr.enabled:
         return text, None
@@ -242,7 +473,7 @@ def _strip_trailer_with_detail(text: str, tr: TrailerStripConfig) -> tuple[str, 
 
     scored: list[tuple[int, str]] = []
 
-    if tr.markers:
+    if phase in ("all", "substring_only") and tr.markers:
         min_start = (
             0 if tr.marker_in_last_chars_fraction >= 1.0 else int((1.0 - tr.marker_in_last_chars_fraction) * ln)
         )
@@ -255,7 +486,7 @@ def _strip_trailer_with_detail(text: str, tr: TrailerStripConfig) -> tuple[str, 
             if idx >= min_start:
                 scored.append((idx, "substring"))
 
-    if tr.line_start_markers:
+    if phase in ("all", "line_start_only") and tr.line_start_markers:
         pos = _line_start_trailer_cut(text, tr.line_start_markers, tr.line_start_in_last_n_lines)
         if pos is not None:
             scored.append((pos, "line_start"))

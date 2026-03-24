@@ -41,9 +41,16 @@ signature:
   company_line_substrings:
     - shinywhitebox
 
+  # Last two lines look like person name + company (no "--" required). Set false to opt out.
+  tail_name_company_enabled: true
+
+  # "Regards," / "Thanks," line + "Name, shinywhitebox …" (or one comma line). Set false to opt out.
+  tail_regards_comma_company_enabled: true
+
 # -----------------------------------------------------------------------------
 # Marketing / footer trailers: cut from the start of the match to end of text.
-# Runs after signature stripping. Earliest valid cut wins.
+# Line-start markers (e.g. Discord) run before end-anchored signature tails so
+# "Regards," blocks stay at the end; substring markers (Follow Us, etc.) run after.
 # -----------------------------------------------------------------------------
 trailers:
   enabled: true

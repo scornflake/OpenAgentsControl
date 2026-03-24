@@ -5,10 +5,11 @@
 
 from __future__ import annotations
 
+import calendar
 import re
 import sys
 from dataclasses import dataclass
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 _DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -159,6 +160,91 @@ def _as_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+_LAST_DURATION_RE = re.compile(r"^(\d+)([mydw])$", re.IGNORECASE)
+_LAST_ANSWERS_FIELD = "created_at"
+
+
+def parse_last_duration(s: str) -> tuple[int, str]:
+    """Parse ``visualize-experiment --last`` values: ``6m``, ``1y``, ``14d``, ``2w`` (months, years, days, weeks)."""
+    if not isinstance(s, str) or not s.strip():
+        raise SystemExit(
+            "visualize-experiment --last: expected a duration like 6m, 1y, 14d, or 2w"
+        )
+    raw = s.strip()
+    m = _LAST_DURATION_RE.match(raw)
+    if not m:
+        raise SystemExit(
+            f"visualize-experiment --last: invalid duration {raw!r} "
+            "(use Nm=months, Ny=years, Nd=days, Nw=weeks, e.g. 6m or 1y)"
+        )
+    amount = int(m.group(1))
+    unit = m.group(2).lower()
+    if amount < 1:
+        raise SystemExit("visualize-experiment --last: duration amount must be at least 1")
+    return amount, unit
+
+
+def subtract_duration_from_utc(dt: datetime, amount: int, unit: str) -> datetime:
+    """Subtract a ``--last`` duration from ``dt`` (UTC). ``unit`` is ``m``, ``y``, ``d``, or ``w``."""
+    u = unit.lower()
+    d = _as_utc(dt)
+    if u == "d":
+        return d - timedelta(days=amount)
+    if u == "w":
+        return d - timedelta(weeks=amount)
+    if u == "m":
+        return _subtract_calendar_months(d, amount)
+    if u == "y":
+        return _subtract_calendar_months(d, amount * 12)
+    raise SystemExit(f"visualize-experiment --last: unsupported unit {unit!r}")
+
+
+def _subtract_calendar_months(dt: datetime, months: int) -> datetime:
+    d = _as_utc(dt)
+    total = d.year * 12 + (d.month - 1) - months
+    ny = total // 12
+    nm = total % 12 + 1
+    max_day = calendar.monthrange(ny, nm)[1]
+    nd = min(d.day, max_day)
+    return d.replace(year=ny, month=nm, day=nd)
+
+
+def bounds_from_last_answers(
+    answers: list[dict[str, Any]],
+    ticket_index: dict[int, dict[str, Any]],
+    duration_str: str,
+) -> DateWindowBounds:
+    """Bounds for the most recent ``duration`` of answer-linked tickets by ``ticket.created_at`` (ignores YAML)."""
+    amount, unit = parse_last_duration(duration_str)
+    max_dt: datetime | None = None
+    for ans in answers:
+        tid = ans.get("ticket_id")
+        if not isinstance(tid, int):
+            continue
+        rec = ticket_index.get(tid)
+        if rec is None:
+            continue
+        t = rec.get("ticket")
+        if not isinstance(t, dict):
+            continue
+        dt = ticket_datetime_utc(t, _LAST_ANSWERS_FIELD)
+        if dt is None:
+            continue
+        if max_dt is None or dt > max_dt:
+            max_dt = dt
+    if max_dt is None:
+        raise SystemExit(
+            "visualize-experiment --last: no parseable ticket.created_at among answers.jsonl rows "
+            "with a matching NDJSON ticket"
+        )
+    start = subtract_duration_from_utc(max_dt, amount, unit)
+    return DateWindowBounds(
+        start_utc=start,
+        end_utc=max_dt,
+        field=_LAST_ANSWERS_FIELD,
+    )
 
 
 def _is_start_of_utc_day(dt: datetime) -> bool:

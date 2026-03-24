@@ -12,154 +12,163 @@
     <header class="mb-8">
       <p class="text-sm font-medium text-slate-500">SFT run report</p>
       <h1 class="text-2xl font-bold text-red-800">baseline-qwen35-s-sft</h1>
-      <p class="text-sm text-slate-600 mt-1 font-mono break-all">/Users/neil/development/ai/support-trainer/server/experiments/baseline-qwen35-s-sft</p>
-      <p class="text-xs text-slate-400 mt-2">Generated 2026-03-24 19:25 UTC</p>
+      <p class="text-sm text-slate-600 mt-1 font-mono break-all">/mnt/d/Development/ai/support-trainer/server/experiments/baseline-qwen35-s-sft</p>
+      <p class="text-xs text-slate-400 mt-2">Generated 2026-03-24 21:48 UTC</p>
     </header>
 
     
     <section class="mb-10 rounded-xl border-2 border-red-300 bg-red-50 p-5 shadow-sm">
       <h2 class="text-lg font-semibold text-red-900">Training failed (exit 1)</h2>
       <p class="text-sm text-red-800 mt-1">Console output from the failed run (stderr/stdout):</p>
-      <pre class="mt-3 max-h-[32rem] overflow-auto p-4 bg-red-950 text-red-50 text-xs rounded-lg whitespace-pre-wrap break-words font-mono">Loading model: meta-llama/Llama-3.1-8B-Instruct
+      <pre class="mt-3 max-h-[32rem] overflow-auto p-4 bg-red-950 text-red-50 text-xs rounded-lg whitespace-pre-wrap break-words font-mono">🦥 Unsloth: Will patch your computer to enable 2x faster free finetuning.
+Unsloth: Your Flash Attention 2 installation seems to be broken. Using Xformers instead. No performance changes will be seen.
+🦥 Unsloth Zoo will now patch everything to make training faster!
+Loading model: meta-llama/Llama-3.1-8B-Instruct
+==((====))==  Unsloth 2026.3.11: Fast Llama patching. Transformers: 5.3.0.
+   \\   /|    NVIDIA GeForce RTX 3090. Num GPUs = 1. Max memory: 24.0 GB. Platform: Linux.
+O^O/ \_/ \    Torch: 2.11.0+cu130. CUDA: 8.6. CUDA Toolkit: 13.0. Triton: 3.6.0
+\        /    Bfloat16 = TRUE. FA [Xformers = None. FA2 = False]
+ &quot;-____-&quot;     Free license: http://github.com/unslothai/unsloth
+Unsloth: Fast downloading is enabled - ignore downloading bars which are red colored!
 
-Fetching 11 files:   0%|          | 0/11 [00:00&lt;?, ?it/s]
-Fetching 11 files: 100%|██████████| 11/11 [00:00&lt;00:00, 18093.08it/s]
-/Users/neil/development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/mlx_tune/model.py:222: UserWarning: LoRA dropout may have limited support in MLX. Dropout value will be set but behavior may differ from PyTorch PEFT.
-  warnings.warn(
-LoRA configuration set: rank=32, alpha=32, modules=[&#x27;q_proj&#x27;, &#x27;k_proj&#x27;, &#x27;v_proj&#x27;, &#x27;o_proj&#x27;, &#x27;gate_proj&#x27;, &#x27;up_proj&#x27;, &#x27;down_proj&#x27;], dropout=0.05
-Validation: /Users/neil/development/ai/support-trainer/server/data/experiments/baseline-qwen35-s/sft/val.jsonl (582 rows)
+Loading weights:   0%|          | 0/291 [00:00&lt;?, ?it/s]
+Loading weights:   0%|          | 1/291 [00:01&lt;05:41,  1.18s/it]
+Loading weights:   1%|          | 2/291 [00:02&lt;05:24,  1.12s/it]
+Loading weights:   1%|▏         | 4/291 [00:02&lt;02:12,  2.17it/s]
+Loading weights:   3%|▎         | 10/291 [00:03&lt;01:01,  4.56it/s]
+Loading weights:   8%|▊         | 22/291 [00:03&lt;00:21, 12.39it/s]
+Loading weights:  10%|▉         | 29/291 [00:03&lt;00:15, 17.31it/s]
+Loading weights:  11%|█▏        | 33/291 [00:03&lt;00:14, 18.38it/s]
+Loading weights:  13%|█▎        | 38/291 [00:03&lt;00:11, 21.81it/s]
+Loading weights:  15%|█▌        | 44/291 [00:03&lt;00:09, 26.62it/s]
+Loading weights:  17%|█▋        | 49/291 [00:04&lt;00:09, 26.27it/s]
+Loading weights:  18%|█▊        | 53/291 [00:04&lt;00:08, 27.91it/s]
+Loading weights:  22%|██▏       | 65/291 [00:04&lt;00:05, 42.79it/s]
+Loading weights:  25%|██▍       | 72/291 [00:04&lt;00:04, 46.01it/s]
+Loading weights:  27%|██▋       | 78/291 [00:04&lt;00:04, 43.73it/s]
+Loading weights:  29%|██▊       | 83/291 [00:04&lt;00:05, 39.35it/s]
+Loading weights:  31%|███       | 89/291 [00:04&lt;00:04, 43.09it/s]
+Loading weights:  32%|███▏      | 94/291 [00:04&lt;00:04, 44.32it/s]
+Loading weights:  34%|███▍      | 99/291 [00:05&lt;00:04, 41.51it/s]
+Loading weights:  37%|███▋      | 108/291 [00:05&lt;00:03, 49.32it/s]
+Loading weights:  40%|███▉      | 116/291 [00:05&lt;00:03, 52.37it/s]
+Loading weights:  44%|████▎     | 127/291 [00:05&lt;00:02, 58.80it/s]
+Loading weights:  47%|████▋     | 137/291 [00:05&lt;00:02, 61.27it/s]
+Loading weights:  49%|████▉     | 144/291 [00:05&lt;00:02, 58.52it/s]
+Loading weights:  52%|█████▏    | 150/291 [00:06&lt;00:02, 47.68it/s]
+Loading weights:  53%|█████▎    | 155/291 [00:06&lt;00:02, 47.59it/s]
+Loading weights:  55%|█████▍    | 160/291 [00:06&lt;00:03, 42.85it/s]
+Loading weights:  57%|█████▋    | 165/291 [00:06&lt;00:03, 40.69it/s]
+Loading weights:  59%|█████▉    | 173/291 [00:06&lt;00:02, 45.94it/s]
+Loading weights:  61%|██████    | 178/291 [00:06&lt;00:02, 45.39it/s]
+Loading weights:  63%|██████▎   | 183/291 [00:06&lt;00:02, 43.61it/s]
+Loading weights:  65%|██████▍   | 188/291 [00:06&lt;00:02, 44.13it/s]
+Loading weights:  66%|██████▋   | 193/291 [00:07&lt;00:02, 40.18it/s]
+Loading weights:  68%|██████▊   | 199/291 [00:07&lt;00:02, 44.18it/s]
+Loading weights:  70%|███████   | 204/291 [00:07&lt;00:02, 38.09it/s]
+Loading weights:  72%|███████▏  | 209/291 [00:07&lt;00:02, 36.30it/s]
+Loading weights:  73%|███████▎  | 213/291 [00:07&lt;00:02, 36.56it/s]
+Loading weights:  75%|███████▍  | 217/291 [00:07&lt;00:02, 30.04it/s]
+Loading weights:  76%|███████▌  | 221/291 [00:07&lt;00:02, 31.29it/s]
+Loading weights:  77%|███████▋  | 225/291 [00:08&lt;00:02, 30.06it/s]
+Loading weights:  79%|███████▉  | 231/291 [00:08&lt;00:01, 34.91it/s]
+Loading weights:  81%|████████  | 235/291 [00:08&lt;00:02, 26.10it/s]
+Loading weights:  83%|████████▎ | 242/291 [00:08&lt;00:01, 31.36it/s]
+Loading weights:  85%|████████▍ | 246/291 [00:08&lt;00:01, 28.89it/s]
+Loading weights:  86%|████████▋ | 251/291 [00:08&lt;00:01, 31.53it/s]
+Loading weights:  88%|████████▊ | 255/291 [00:09&lt;00:01, 31.25it/s]
+Loading weights:  89%|████████▉ | 259/291 [00:09&lt;00:01, 31.23it/s]
+Loading weights:  90%|█████████ | 263/291 [00:09&lt;00:00, 28.11it/s]
+Loading weights:  92%|█████████▏| 267/291 [00:09&lt;00:00, 29.97it/s]
+Loading weights:  93%|█████████▎| 271/291 [00:09&lt;00:00, 26.47it/s]
+Loading weights:  95%|█████████▍| 276/291 [00:09&lt;00:00, 29.41it/s]
+Loading weights:  96%|█████████▌| 280/291 [00:09&lt;00:00, 30.40it/s]
+Loading weights: 100%|██████████| 291/291 [00:09&lt;00:00, 29.22it/s]
+Unsloth: Will load unsloth/llama-3.1-8b-instruct-unsloth-bnb-4bit as a legacy tokenizer.
+Unsloth: Dropout = 0 is supported for fast patching. You are using dropout = 0.05.
+Unsloth will patch all other layers, except LoRA matrices, causing a performance hit.
+Unsloth 2026.3.11 patched 32 layers with 0 QKV layers, 0 O layers and 0 MLP layers.
+`torch_dtype` is deprecated! Use `dtype` instead!
+Validation: /mnt/d/Development/ai/support-trainer/server/data/experiments/baseline-qwen35-s/sft/val.jsonl (582 rows)
+Unsloth: We found double BOS tokens - we shall remove one automatically.
 
-Tokenizing train dataset:   0%|          | 0/4953 [00:00&lt;?, ? examples/s]
-Tokenizing train dataset:   1%|          | 37/4953 [00:00&lt;00:13, 360.75 examples/s]
-Tokenizing train dataset:   2%|▏         | 92/4953 [00:00&lt;00:18, 268.75 examples/s]
-Tokenizing train dataset:   3%|▎         | 124/4953 [00:00&lt;00:17, 272.98 examples/s]
-Tokenizing train dataset:   3%|▎         | 166/4953 [00:00&lt;00:15, 310.53 examples/s]
-Tokenizing train dataset:   4%|▍         | 204/4953 [00:00&lt;00:14, 325.27 examples/s]
-Tokenizing train dataset:   5%|▍         | 246/4953 [00:00&lt;00:13, 343.60 examples/s]
-Tokenizing train dataset:   6%|▌         | 287/4953 [00:01&lt;00:17, 262.69 examples/s]
-Tokenizing train dataset:   7%|▋         | 323/4953 [00:01&lt;00:16, 275.29 examples/s]
-Tokenizing train dataset:   7%|▋         | 370/4953 [00:01&lt;00:16, 279.88 examples/s]
-Tokenizing train dataset:   8%|▊         | 404/4953 [00:01&lt;00:15, 287.59 examples/s]
-Tokenizing train dataset:   9%|▉         | 449/4953 [00:01&lt;00:13, 326.37 examples/s]
-Tokenizing train dataset:  10%|▉         | 485/4953 [00:01&lt;00:13, 325.54 examples/s]
-Tokenizing train dataset:  11%|█         | 527/4953 [00:01&lt;00:12, 346.78 examples/s]
-Tokenizing train dataset:  12%|█▏        | 579/4953 [00:01&lt;00:11, 383.96 examples/s]
-Tokenizing train dataset:  13%|█▎        | 634/4953 [00:01&lt;00:11, 364.15 examples/s]
-Tokenizing train dataset:  14%|█▎        | 677/4953 [00:02&lt;00:11, 367.90 examples/s]
-Tokenizing train dataset:  15%|█▍        | 721/4953 [00:02&lt;00:11, 379.87 examples/s]
-Tokenizing train dataset:  16%|█▌        | 768/4953 [00:02&lt;00:10, 400.73 examples/s]
-Tokenizing train dataset:  17%|█▋        | 821/4953 [00:02&lt;00:09, 421.00 examples/s]
-Tokenizing train dataset:  18%|█▊        | 878/4953 [00:02&lt;00:08, 453.91 examples/s]
-Tokenizing train dataset:  19%|█▉        | 929/4953 [00:02&lt;00:09, 403.44 examples/s]
-Tokenizing train dataset:  20%|█▉        | 976/4953 [00:02&lt;00:11, 360.35 examples/s]
-Tokenizing train dataset:  21%|██        | 1027/4953 [00:03&lt;00:15, 246.96 examples/s]
-Tokenizing train dataset:  22%|██▏       | 1065/4953 [00:03&lt;00:14, 269.54 examples/s]
-Tokenizing train dataset:  22%|██▏       | 1113/4953 [00:03&lt;00:14, 267.36 examples/s]
-Tokenizing train dataset:  23%|██▎       | 1159/4953 [00:03&lt;00:12, 303.44 examples/s]
-Tokenizing train dataset:  24%|██▍       | 1208/4953 [00:03&lt;00:12, 303.18 examples/s]
-Tokenizing train dataset:  26%|██▌       | 1266/4953 [00:03&lt;00:10, 359.72 examples/s]
-Tokenizing train dataset:  27%|██▋       | 1316/4953 [00:04&lt;00:10, 344.09 examples/s]
-Tokenizing train dataset:  28%|██▊       | 1364/4953 [00:04&lt;00:10, 329.84 examples/s]
-Tokenizing train dataset:  29%|██▊       | 1416/4953 [00:04&lt;00:10, 327.82 examples/s]
-Tokenizing train dataset:  29%|██▉       | 1456/4953 [00:04&lt;00:11, 306.96 examples/s]
-Tokenizing train dataset:  30%|███       | 1491/4953 [00:04&lt;00:12, 270.05 examples/s]
-Tokenizing train dataset:  31%|███       | 1538/4953 [00:04&lt;00:12, 277.51 examples/s]
-Tokenizing train dataset:  32%|███▏      | 1571/4953 [00:04&lt;00:11, 285.21 examples/s]
-Tokenizing train dataset:  33%|███▎      | 1615/4953 [00:05&lt;00:10, 319.92 examples/s]
-Tokenizing train dataset:  33%|███▎      | 1654/4953 [00:05&lt;00:11, 294.02 examples/s]
-Tokenizing train dataset:  34%|███▍      | 1695/4953 [00:05&lt;00:12, 250.69 examples/s]
-Tokenizing train dataset:  35%|███▌      | 1740/4953 [00:05&lt;00:11, 288.22 examples/s]
-Tokenizing train dataset:  36%|███▋      | 1801/4953 [00:05&lt;00:08, 354.90 examples/s]
-Tokenizing train dataset:  38%|███▊      | 1869/4953 [00:05&lt;00:07, 425.98 examples/s]
-Tokenizing train dataset:  39%|███▉      | 1925/4953 [00:05&lt;00:07, 418.87 examples/s]
-Tokenizing train dataset:  40%|████      | 1989/4953 [00:05&lt;00:06, 453.66 examples/s]
-Tokenizing train dataset:  41%|████▏     | 2053/4953 [00:06&lt;00:07, 388.13 examples/s]
-Tokenizing train dataset:  43%|████▎     | 2125/4953 [00:06&lt;00:06, 449.10 examples/s]
-Tokenizing train dataset:  44%|████▍     | 2184/4953 [00:06&lt;00:07, 368.52 examples/s]
-Tokenizing train dataset:  45%|████▌     | 2236/4953 [00:06&lt;00:07, 356.26 examples/s]
-Tokenizing train dataset:  46%|████▌     | 2285/4953 [00:06&lt;00:07, 335.79 examples/s]
-Tokenizing train dataset:  47%|████▋     | 2325/4953 [00:06&lt;00:07, 348.44 examples/s]
-Tokenizing train dataset:  48%|████▊     | 2382/4953 [00:07&lt;00:09, 283.06 examples/s]
-Tokenizing train dataset:  49%|████▉     | 2425/4953 [00:07&lt;00:08, 281.75 examples/s]
-Tokenizing train dataset:  50%|████▉     | 2467/4953 [00:07&lt;00:08, 303.61 examples/s]
-Tokenizing train dataset:  51%|█████     | 2515/4953 [00:07&lt;00:07, 335.92 examples/s]
-Tokenizing train dataset:  52%|█████▏    | 2568/4953 [00:07&lt;00:06, 370.42 examples/s]
-Tokenizing train dataset:  53%|█████▎    | 2608/4953 [00:07&lt;00:07, 327.88 examples/s]
-Tokenizing train dataset:  53%|█████▎    | 2645/4953 [00:08&lt;00:07, 328.66 examples/s]
-Tokenizing train dataset:  55%|█████▍    | 2703/4953 [00:08&lt;00:05, 386.28 examples/s]
-Tokenizing train dataset:  56%|█████▌    | 2750/4953 [00:08&lt;00:05, 394.98 examples/s]
-Tokenizing train dataset:  56%|█████▋    | 2795/4953 [00:08&lt;00:05, 407.53 examples/s]
-Tokenizing train dataset:  58%|█████▊    | 2848/4953 [00:08&lt;00:06, 336.85 examples/s]
-Tokenizing train dataset:  59%|█████▉    | 2911/4953 [00:08&lt;00:05, 389.41 examples/s]
-Tokenizing train dataset:  60%|██████    | 2992/4953 [00:08&lt;00:04, 487.64 examples/s]
-Tokenizing train dataset:  62%|██████▏   | 3079/4953 [00:09&lt;00:04, 430.36 examples/s]
-Tokenizing train dataset:  63%|██████▎   | 3132/4953 [00:09&lt;00:04, 404.85 examples/s]
-Tokenizing train dataset:  64%|██████▍   | 3177/4953 [00:09&lt;00:04, 385.32 examples/s]
-Tokenizing train dataset:  65%|██████▌   | 3235/4953 [00:09&lt;00:04, 417.46 examples/s]
-Tokenizing train dataset:  67%|██████▋   | 3301/4953 [00:09&lt;00:03, 455.79 examples/s]
-Tokenizing train dataset:  68%|██████▊   | 3389/4953 [00:09&lt;00:02, 555.74 examples/s]
-Tokenizing train dataset:  70%|██████▉   | 3465/4953 [00:09&lt;00:02, 601.30 examples/s]
-Tokenizing train dataset:  71%|███████▏  | 3536/4953 [00:09&lt;00:02, 628.40 examples/s]
-Tokenizing train dataset:  73%|███████▎  | 3603/4953 [00:10&lt;00:02, 543.12 examples/s]
-Tokenizing train dataset:  74%|███████▍  | 3683/4953 [00:10&lt;00:02, 530.59 examples/s]
-Tokenizing train dataset:  76%|███████▌  | 3763/4953 [00:10&lt;00:02, 464.80 examples/s]
-Tokenizing train dataset:  78%|███████▊  | 3863/4953 [00:10&lt;00:01, 576.05 examples/s]
-Tokenizing train dataset:  80%|████████  | 3965/4953 [00:10&lt;00:01, 591.88 examples/s]
-Tokenizing train dataset:  82%|████████▏ | 4048/4953 [00:10&lt;00:01, 526.06 examples/s]
-Tokenizing train dataset:  83%|████████▎ | 4116/4953 [00:10&lt;00:01, 556.59 examples/s]
-Tokenizing train dataset:  85%|████████▌ | 4214/4953 [00:11&lt;00:01, 564.30 examples/s]
-Tokenizing train dataset:  86%|████████▋ | 4284/4953 [00:11&lt;00:01, 590.35 examples/s]
-Tokenizing train dataset:  89%|████████▊ | 4391/4953 [00:11&lt;00:00, 690.74 examples/s]
-Tokenizing train dataset:  91%|█████████ | 4504/4953 [00:11&lt;00:00, 692.13 examples/s]Token indices sequence length is longer than the specified maximum sequence length for this model (149164 &gt; 131072). Running this sequence through the model will result in indexing errors
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):   0%|          | 0/4953 [00:00&lt;?, ? examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):   8%|▊         | 381/4953 [00:02&lt;00:24, 183.70 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  15%|█▌        | 762/4953 [00:02&lt;00:10, 410.78 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  23%|██▎       | 1143/4953 [00:02&lt;00:05, 685.63 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  31%|███       | 1524/4953 [00:02&lt;00:03, 965.65 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  38%|███▊      | 1905/4953 [00:02&lt;00:02, 1279.80 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  54%|█████▍    | 2667/4953 [00:04&lt;00:03, 745.71 examples/s] 
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  92%|█████████▏| 4572/4953 [00:04&lt;00:00, 1861.51 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13): 100%|██████████| 4953/4953 [00:04&lt;00:00, 1140.14 examples/s]
+Unsloth: We found double BOS tokens - we shall remove one automatically.
 
-Tokenizing train dataset:  93%|█████████▎| 4615/4953 [00:11&lt;00:00, 516.67 examples/s]
-Tokenizing train dataset:  95%|█████████▍| 4688/4953 [00:11&lt;00:00, 554.29 examples/s]
-Tokenizing train dataset:  97%|█████████▋| 4789/4953 [00:12&lt;00:00, 563.70 examples/s]
-Tokenizing train dataset:  98%|█████████▊| 4866/4953 [00:12&lt;00:00, 539.46 examples/s]
-Tokenizing train dataset: 100%|██████████| 4953/4953 [00:12&lt;00:00, 554.81 examples/s]
-Tokenizing train dataset: 100%|██████████| 4953/4953 [00:12&lt;00:00, 398.94 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):   0%|          | 0/582 [00:00&lt;?, ? examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):   8%|▊         | 45/582 [00:00&lt;00:08, 61.01 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  23%|██▎       | 135/582 [00:00&lt;00:02, 190.00 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  39%|███▊      | 225/582 [00:00&lt;00:01, 308.54 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  54%|█████▍    | 315/582 [00:01&lt;00:00, 352.74 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  70%|██████▉   | 405/582 [00:01&lt;00:00, 350.87 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  85%|████████▍ | 494/582 [00:01&lt;00:00, 405.90 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13): 100%|██████████| 582/582 [00:01&lt;00:00, 403.98 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13): 100%|██████████| 582/582 [00:01&lt;00:00, 301.57 examples/s]
+==((====))==  Unsloth - 2x faster free finetuning | Num GPUs used = 1
+   \\   /|    Num examples = 4,953 | Num Epochs = 1 | Total steps = 620
+O^O/ \_/ \    Batch size per device = 4 | Gradient accumulation steps = 2
+\        /    Data Parallel GPUs = 1 | Total batch size (4 x 2 x 1) = 8
+ &quot;-____-&quot;     Trainable parameters = 83,886,080 of 8,114,147,328 (1.03% trained)
+🦥 Unsloth: Padding-free auto-enabled, enabling faster training.
 
-Truncating train dataset:   0%|          | 0/4953 [00:00&lt;?, ? examples/s]
-Truncating train dataset: 100%|██████████| 4953/4953 [00:00&lt;00:00, 85063.19 examples/s]
-
-Tokenizing eval dataset:   0%|          | 0/582 [00:00&lt;?, ? examples/s]
-Tokenizing eval dataset:   9%|▉         | 51/582 [00:00&lt;00:01, 473.71 examples/s]
-Tokenizing eval dataset:  19%|█▉        | 112/582 [00:00&lt;00:00, 542.67 examples/s]
-Tokenizing eval dataset:  42%|████▏     | 243/582 [00:00&lt;00:00, 853.62 examples/s]
-Tokenizing eval dataset:  62%|██████▏   | 362/582 [00:00&lt;00:00, 819.37 examples/s]
-Tokenizing eval dataset:  80%|███████▉  | 463/582 [00:00&lt;00:00, 727.39 examples/s]
-Tokenizing eval dataset:  95%|█████████▍| 550/582 [00:00&lt;00:00, 764.65 examples/s]
-Tokenizing eval dataset: 100%|██████████| 582/582 [00:00&lt;00:00, 667.43 examples/s]
-
-Truncating eval dataset:   0%|          | 0/582 [00:00&lt;?, ? examples/s]
-Truncating eval dataset: 100%|██████████| 582/582 [00:00&lt;00:00, 144888.71 examples/s]
-Traceback (most recent call last):
+  0%|          | 0/620 [00:00&lt;?, ?it/s]
+  0%|          | 1/620 [00:20&lt;3:28:22, 20.20s/it]
+  0%|          | 2/620 [00:31&lt;2:36:33, 15.20s/it]
+  0%|          | 3/620 [00:37&lt;1:49:06, 10.61s/it]
+  1%|          | 4/620 [00:50&lt;2:01:09, 11.80s/it]
+  1%|          | 5/620 [04:18&lt;14:07:11, 82.65s/it]Traceback (most recent call last):
   File &quot;&lt;frozen runpy&gt;&quot;, line 198, in _run_module_as_main
   File &quot;&lt;frozen runpy&gt;&quot;, line 88, in _run_code
-  File &quot;/Users/neil/development/ai/support-trainer/server/training/train/__main__.py&quot;, line 54, in &lt;module&gt;
+  File &quot;/mnt/d/Development/ai/support-trainer/server/training/train/__main__.py&quot;, line 54, in &lt;module&gt;
     raise SystemExit(main())
                      ^^^^^^
-  File &quot;/Users/neil/development/ai/support-trainer/server/training/train/__main__.py&quot;, line 27, in main
+  File &quot;/mnt/d/Development/ai/support-trainer/server/training/train/__main__.py&quot;, line 27, in main
     run()
-  File &quot;/Users/neil/development/ai/support-trainer/server/training/train/sft.py&quot;, line 102, in main
-    trainer = build_sft_trainer(
-              ^^^^^^^^^^^^^^^^^^
-  File &quot;/Users/neil/development/ai/support-trainer/server/training/train/trl_compat.py&quot;, line 30, in build_sft_trainer
-    return SFTTrainer(
-           ^^^^^^^^^^^
-  File &quot;/Users/neil/development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/trl/trainer/sft_trainer.py&quot;, line 936, in __init__
-    super().__init__(
-  File &quot;/Users/neil/development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/transformers/trainer.py&quot;, line 480, in __init__
-    self._move_model_to_device(model, args.device)
-  File &quot;/Users/neil/development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/transformers/trainer.py&quot;, line 4402, in _move_model_to_device
-    model = model.to(device)
-            ^^^^^^^^
-  File &quot;/Users/neil/development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/mlx_tune/model.py&quot;, line 848, in __getattr__
-    return getattr(self.model, name)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^
-  File &quot;/Users/neil/development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/mlx/nn/layers/base.py&quot;, line 103, in __getattr__
-    super(Module, self).__getattribute__(key)
-AttributeError: &#x27;Model&#x27; object has no attribute &#x27;to&#x27;
+  File &quot;/mnt/d/Development/ai/support-trainer/server/training/train/sft.py&quot;, line 113, in main
+    trainer.train()
+  File &quot;/mnt/d/Development/ai/support-trainer/server/unsloth_compiled_cache/UnslothSFTTrainer.py&quot;, line 68, in wrapper
+    output = f(self, *args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/transformers/trainer.py&quot;, line 1424, in train
+    return inner_training_loop(
+           ^^^^^^^^^^^^^^^^^^^^
+  File &quot;&lt;string&gt;&quot;, line 83, in _fast_inner_training_loop
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/transformers/trainer.py&quot;, line 1734, in _run_epoch
+    tr_loss_step = self.training_step(model, inputs, num_items_in_batch)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/mnt/d/Development/ai/support-trainer/server/unsloth_compiled_cache/UnslothSFTTrainer.py&quot;, line 1314, in training_step
+    return super().training_step(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;&lt;string&gt;&quot;, line 68, in _unsloth_training_step
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/accelerate/accelerator.py&quot;, line 2838, in backward
+    loss.backward(**kwargs)
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/_tensor.py&quot;, line 631, in backward
+    torch.autograd.backward(
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/autograd/__init__.py&quot;, line 381, in backward
+    _engine_run_backward(
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/autograd/graph.py&quot;, line 869, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/autograd/function.py&quot;, line 317, in apply
+    return user_fn(self, *args)
+           ^^^^^^^^^^^^^^^^^^^^
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/unsloth_zoo/gradient_checkpointing.py&quot;, line 612, in backward
+    torch.autograd.backward(outputs_with_grad, args_with_grad)
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/autograd/__init__.py&quot;, line 381, in backward
+    _engine_run_backward(
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/autograd/graph.py&quot;, line 869, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 8.00 GiB. GPU 0 has a total capacity of 24.00 GiB of which 0 bytes is free. Of the allocated memory 23.59 GiB is allocated by PyTorch, and 3.93 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+Unsloth: Will smartly offload gradients to save VRAM!
 </pre>
       
     </section>

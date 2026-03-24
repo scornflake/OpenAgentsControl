@@ -50,10 +50,27 @@ def build_sft_trainer(
     if "processing_class" in inspect.signature(SFTTrainer.__init__).parameters:
         from trl import SFTConfig
 
+        # Unsloth requires an explicit formatting_func when the dataset field is a list of
+        # message dicts (chat format).  Apply the tokenizer's chat template here so Unsloth
+        # receives fully-formatted strings rather than raw dicts.
+        # NOTE: Unsloth probes with a single example (next(iter(dataset))), so examples[field]
+        # is a bare message list in that case; during batch mapping it's a list-of-lists.
+        _field = dataset_text_field
+
+        def formatting_func(examples: dict) -> list[str]:
+            msgs = examples[_field]
+            if msgs and isinstance(msgs[0], dict):
+                # Single example probe: msgs is the bare conversation list; wrap result in list
+                return [hf_tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=False)]
+            # Batch: msgs is a list of conversations
+            return [
+                hf_tok.apply_chat_template(m, tokenize=False, add_generation_prompt=False)
+                for m in msgs
+            ]
+
         sft_args = SFTConfig(
             **training_args_kwargs,
             max_length=max_seq_length,
-            dataset_text_field=dataset_text_field,
         )
         return SFTTrainer(
             model=model,
@@ -61,6 +78,7 @@ def build_sft_trainer(
             train_dataset=train_dataset,
             eval_dataset=eval_dataset,
             args=sft_args,
+            formatting_func=formatting_func,
         )
     return SFTTrainer(
         model=model,

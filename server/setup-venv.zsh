@@ -53,8 +53,26 @@ if [[ "$VENV_PY_BASE" != /* ]]; then
   VENV_PY_BASE=$(command -v "$VENV_PY_BASE")
 fi
 
-echo "Creating venv with: $VENV_PY_BASE -m venv --clear .venv"
-"$VENV_PY_BASE" -m venv --clear .venv
+# If VENV_DIR is set, create the venv there and symlink .venv -> VENV_DIR.
+# This is useful on WSL2 where the project lives on /mnt/... (Windows filesystem)
+# but the venv should live on the native Linux filesystem for I/O performance.
+# On macOS/native Linux leave VENV_DIR unset and the venv is created in-place as .venv.
+if [[ -n "${VENV_DIR:-}" ]]; then
+  VENV_REAL="${VENV_DIR}"
+  mkdir -p "$(dirname "$VENV_REAL")"
+  echo "VENV_DIR is set: creating venv at $VENV_REAL"
+else
+  VENV_REAL="$HERE/.venv"
+fi
+
+echo "Creating venv with: $VENV_PY_BASE -m venv --clear $VENV_REAL"
+"$VENV_PY_BASE" -m venv --clear "$VENV_REAL"
+
+if [[ -n "${VENV_DIR:-}" ]]; then
+  echo "Linking $HERE/.venv -> $VENV_REAL"
+  rm -rf "$HERE/.venv"
+  ln -sfn "$VENV_REAL" "$HERE/.venv"
+fi
 
 VENV_PY="$HERE/.venv/bin/python"
 if [[ ! -x "$VENV_PY" ]]; then
@@ -64,7 +82,7 @@ fi
 
 if ! "$VENV_PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
   echo "ERROR: .venv uses Python < 3.9 (found $("$VENV_PY" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")'))." >&2
-  echo "Remove server/.venv and install a 3.9+ interpreter (e.g. Miniconda: conda install python=3.12)." >&2
+  echo "Remove server/.venv (and \$VENV_DIR if set) then install a 3.9+ interpreter." >&2
   exit 1
 fi
 
@@ -79,6 +97,9 @@ fi
 
 echo
 echo "Requirements installed."
+if [[ -n "${VENV_DIR:-}" ]]; then
+  echo "Venv created at: $VENV_REAL  (symlinked from $HERE/.venv)"
+fi
 echo
 echo "Activate:  source ./activate-venv.zsh"
 echo "After activation, python and pip use the project venv (no path prefix needed)."

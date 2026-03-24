@@ -1,0 +1,75 @@
+---
+description: All shell commands must run inside WSL2 on Windows
+alwaysApply: true
+---
+
+# Shell Execution: Always Use WSL2 on Windows
+
+This project runs on Windows with WSL2. **Never use PowerShell or cmd** for project commands.
+
+## Rule
+
+When the OS is Windows (`win32`), all Shell tool calls must be routed through WSL2:
+
+```bash
+# ✅ GOOD
+wsl -- zsh -c "cd /mnt/d/Development/ai/support-trainer/server && ./6-train-sft.zsh data/experiments/baseline-qwen35-s"
+
+# ✅ GOOD — for quick one-liners
+wsl -- bash -c "ls /mnt/d/Development/ai/support-trainer/server"
+
+# ❌ BAD — runs in PowerShell, wrong environment
+ls "d:\Development\ai\support-trainer\server"
+```
+
+## Path Mapping
+
+| Windows | WSL2 |
+|---------|------|
+| `d:\Development\ai\support-trainer` | `/mnt/d/Development/ai/support-trainer` |
+
+## Monitoring Long-Running Background Commands
+
+**Never use PowerShell loops or `sleep` calls.** Instead:
+
+1. Background the command immediately (`block_until_ms: 0`)
+2. Poll by running `wsl -- bash -c "sleep 4"` (with `block_until_ms: 6000`) between reads
+3. Read the terminal file using `offset: -30` to see the latest output
+4. Stop when the terminal file footer contains `exit_code:` (success or failure)
+
+Terminal files for backgrounded commands are at:
+`C:\Users\neil\.cursor\projects\d-Development-ai-support-trainer\terminals\<SHELLID>.txt`
+
+In WSL that path is:
+`/mnt/c/Users/neil/.cursor/projects/d-Development-ai-support-trainer/terminals/<SHELLID>.txt`
+
+### Completion / error markers to watch for
+
+| Signal | Meaning |
+|--------|---------|
+| `exit_code: 0` in footer | Success |
+| `exit_code: 1` (or non-zero) in footer | Failure |
+| `Traceback` / `RuntimeError` / `TypeError` | Python crash — stop polling, fix the error |
+| `training-report: wrote` | Training script finished (success or failure) |
+| `Done. Adapter saved` | Training completed successfully |
+
+### Example poll cycle
+
+```
+# 1. Launch (backgrounded)
+wsl -- zsh -c "cd /mnt/d/... && ./6-train-sft.zsh ..."   [block_until_ms: 0]
+
+# 2. Wait
+wsl -- bash -c "sleep 4"   [block_until_ms: 6000]
+
+# 3. Check
+Read terminals/<id>.txt  offset: -30
+
+# 4. Repeat from 2 until exit_code appears in footer
+```
+
+## Notes
+
+- Use `zsh` for project scripts (`.zsh` files); use `bash` for simple one-liners
+- The project `.venv`, GPU/CUDA, and all tooling live inside WSL2
+- Native Windows tools (`.cmd`, PowerShell scripts) are not supported

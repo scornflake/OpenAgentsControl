@@ -12,7 +12,10 @@ def config_use_bfloat16(config: object) -> bool:
             return True
         td = config.get("torch_dtype")
         return td is not None and "bfloat16" in str(td).lower()
-    return bool(getattr(config, "use_bfloat16", False))
+    if getattr(config, "use_bfloat16", False):
+        return True
+    td = getattr(config, "torch_dtype", None)
+    return td is not None and "bfloat16" in str(td).lower()
 
 
 def ensure_hf_like_model_config(model: Any) -> None:

@@ -10,6 +10,7 @@ server/data/raw_zendesk/
 server/data/processed/
 
 # Python
+.venv
 .venv/
 __pycache__/
 *.py[cod]

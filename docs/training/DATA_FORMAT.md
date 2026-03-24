@@ -159,7 +159,7 @@ Illustrative only; field order and wording should stay consistent across train a
 }
 ```
 
-Default output: `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` from `python -m training.data export-sft` (see [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)). You may still use `server/data/train.jsonl` as a convenience path after copying or symlinking.
+Default output: `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` from `python -m training.data export-sft` (see [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)). Point `python -m training.train sft` at `.../sft/train.jsonl` (and optionally `.../sft/val.jsonl` for eval).
 
 ---
 

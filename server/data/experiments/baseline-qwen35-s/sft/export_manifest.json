@@ -8,7 +8,7 @@
   "body_strip_config": "/Users/neil/development/ai/support-trainer/server/config/zendesk_body_strip.yaml",
   "approach": "A",
   "answered_only": false,
-  "split_mode": "hash",
+  "split_mode": "temporal",
   "seed": "support-trainer",
   "train_ratio": 0.85,
   "val_ratio": 0.1,
@@ -16,8 +16,8 @@
   "as_of_utc": null,
   "date_window": "Created · Jan 1, 2020 onward (UTC)",
   "counts": {
-    "train": 4965,
-    "val": 570,
+    "train": 4953,
+    "val": 582,
     "test": 293
   },
   "skipped": {

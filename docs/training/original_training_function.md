@@ -6,7 +6,7 @@ Related files:
 
 - Data formats (sources + derived `messages` JSONL): [DATA_FORMAT.md](DATA_FORMAT.md)
 - SFT export (join + split → `messages` JSONL): [server/training/data/export_sft.py](../server/training/data/export_sft.py), CLI `python -m training.data export-sft`
-- Training loop: [server/training/train/sft.py](../server/training/train/sft.py) (`python -m training.train sft`; shim: [server/training/train.py](../server/training/train.py))
+- Training loop: [server/training/train/sft.py](../server/training/train/sft.py) (`python -m training.train sft --data ...`; `--data` is required)
 - Offline generation on a held-out JSONL: [server/training/train/generate_batch.py](../server/training/train/generate_batch.py)
 - LLM-as-judge over gold vs generated: [server/training/train/judge.py](../server/training/train/judge.py)
 - Stage 3 NDJSON splits (optional / unlabeled): [server/training/data/split_ndjson.py](../server/training/data/split_ndjson.py). **Labeled** SFT splits come from `export-sft`, not stage 3.
@@ -32,7 +32,7 @@ Those require **downstream or offline metrics** (section 3). Gold labels come fr
 
 **Current behavior** ([server/training/train/sft.py](../server/training/train/sft.py)):
 
-- **Training** split: `load_dataset` → `train_dataset` (default `--data data/train.jsonl`; after export, point at `data/experiments/.../sft/train.jsonl`).
+- **Training** split: `load_dataset` → `train_dataset`; **`--data` is required** (typically `data/experiments/<experiment>/sft/train.jsonl` after `export-sft`).
 - **Optional validation:** pass `--eval-data` to a **val** JSONL (e.g. from `export-sft`) to enable `eval_dataset` and **eval loss** each epoch (`eval_strategy="epoch"`).
 - `SFTTrainer` logs **training loss** every `logging_steps` (default **20**).
 - `report_to="none"` — no Weights & Biases (or similar) unless you change it.
@@ -67,7 +67,7 @@ Treat **post-training evaluation** as the main proxy for “did we improve suppo
 | Generate one reply per example | Model sees `messages[:-1]` (drops the gold assistant turn); `ticket_prompt` optional | [server/training/train/generate_batch.py](../server/training/train/generate_batch.py) |
 | Compare to gold | Judge model scores rubric dimensions and picks a winner; `--parse-scores` for structured fields | [server/training/train/judge.py](../server/training/train/judge.py) |
 
-**Metrics to aggregate from the judge** ([server/training/judge.py](../server/training/judge.py) prompt):
+**Metrics to aggregate from the judge** ([server/training/train/judge.py](../server/training/train/judge.py) prompt):
 
 - **Relevance & correctness** (0–10)
 - **Empathy & tone** (0–10)

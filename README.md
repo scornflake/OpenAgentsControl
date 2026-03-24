@@ -9,7 +9,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `docs/training/DATA_FORMAT.md` | Schemas for `tickets.ndjson`, experiment `answers.jsonl`, and derived SFT `messages` JSONL |
 | `docs/initial_review.md` | Checklist for data, training, eval, and follow-ups |
 | `docs/features/zendesk.md` | Zendesk extraction, incremental sync, dataset splits |
-| `server/training/train/` | LoRA SFT and eval: `python -m training.train {sft,continue-sft,generate-batch,judge}` (thin shims remain at `server/training/train.py` etc.) |
+| `server/training/train/` | LoRA SFT and eval: `python -m training.train {sft,continue-sft,generate-batch,judge}` |
 | `server/training/zendesk/` | Zendesk ingest: `pull` (API), `to-ndjson` (stage 2, local only) — [docs/features/zendesk.md](docs/features/zendesk.md) |
 | `server/training/data/` | Stage 3 NDJSON split (`split`), stage 4 (`select-answers`), **post–stage-4 SFT export** (`export-sft`), HTML reports — [docs/features/zendesk.md](docs/features/zendesk.md) |
 | `server/config/sft_export.yaml` | Defaults for `export-sft` (system prompt path, `y_none`, body strip) |
@@ -32,9 +32,8 @@ Expected data locations (create as needed, all under `server/`):
 - `server/data/processed/tickets.ndjson` — stage 2 output (all tickets, projected NDJSON)
 - `server/data/processed/{train,val,test}.ndjson` — stage 3 splits
 - `server/data/experiments/{experiment}/` — stage 4 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
-- `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` — **post–stage-4** `messages` JSONL from `python -m training.data export-sft` (manifest: `export_manifest.json`). You may symlink or copy to `data/train.jsonl` for short commands.
-- `server/data/test_set_100.jsonl` — held-out eval set
-- `server/data/replay_buffer.jsonl` — optional, for `continue_train.py`
+- `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` — **post–stage-4** `messages` JSONL from `python -m training.data export-sft` (manifest: `export_manifest.json`). Pass these paths explicitly to `python -m training.train` (see below).
+- `server/data/replay_buffer.jsonl` — optional replay JSONL for `python -m training.train continue-sft --replay ...`
 - `server/models/<repo-name>/` — optional local weights / exports (gitignored except `server/models/.gitkeep`)
 
 ## Setup
@@ -189,7 +188,7 @@ Adapter weights are written to `experiments/my-run/adapter/`.
 From the `server/` directory:
 
 ```bash
-python -m training.train continue-sft --prev-adapter experiments/run1/adapter --output experiments/run2 --new-data data/train.jsonl --eval-data data/experiments/my-exp/sft/val.jsonl
+python -m training.train continue-sft --prev-adapter experiments/run1/adapter --output experiments/run2 --new-data data/experiments/my-exp/sft/train.jsonl --eval-data data/experiments/my-exp/sft/val.jsonl
 ```
 
 ## Evaluation (example)

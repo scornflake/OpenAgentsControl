@@ -58,7 +58,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Generate assistant replies for each example via Chat Completions API.",
     )
-    parser.add_argument("--test", default="data/test_set_100.jsonl", type=str)
+    parser.add_argument(
+        "--test",
+        required=True,
+        type=str,
+        help="Messages JSONL for eval (e.g. data/experiments/<exp>/sft/test.jsonl)",
+    )
     parser.add_argument(
         "--base-url",
         default=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),

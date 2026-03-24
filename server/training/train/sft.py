@@ -6,7 +6,12 @@ from pathlib import Path
 def main() -> None:
     parser = argparse.ArgumentParser(description="Supervised fine-tuning (LoRA) on messages JSONL.")
     parser.add_argument("--model", default="meta-llama/Llama-3.1-8B-Instruct", type=str)
-    parser.add_argument("--data", default="data/train.jsonl", type=str, help="Training JSONL (messages field)")
+    parser.add_argument(
+        "--data",
+        required=True,
+        type=str,
+        help="Training JSONL (messages field), e.g. data/experiments/<exp>/sft/train.jsonl",
+    )
     parser.add_argument(
         "--eval-data",
         default=None,

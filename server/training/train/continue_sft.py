@@ -8,8 +8,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Continue LoRA SFT from a previous adapter.")
     parser.add_argument("--base-model", default="meta-llama/Llama-3.1-8B-Instruct", type=str)
     parser.add_argument("--prev-adapter", required=True, type=str, help="Path to previous adapter folder")
-    parser.add_argument("--new-data", default="data/train.jsonl", type=str)
-    parser.add_argument("--replay", default="data/replay_buffer.jsonl", type=str)
+    parser.add_argument(
+        "--new-data",
+        required=True,
+        type=str,
+        help="New training JSONL, e.g. data/experiments/<exp>/sft/train.jsonl",
+    )
+    parser.add_argument(
+        "--replay",
+        default=None,
+        type=str,
+        help="Optional second JSONL concatenated with new-data when this path exists (replay buffer)",
+    )
     parser.add_argument(
         "--eval-data",
         default=None,
@@ -55,7 +65,12 @@ def main() -> None:
     )
 
     ds_new = load_dataset("json", data_files=args.new_data, split="train")
-    ds_replay = load_dataset("json", data_files=args.replay, split="train") if Path(args.replay).exists() else None
+    replay_path = Path(args.replay) if args.replay else None
+    ds_replay = (
+        load_dataset("json", data_files=str(replay_path), split="train")
+        if replay_path is not None and replay_path.is_file()
+        else None
+    )
 
     if ds_replay:
         dataset = concatenate_datasets([ds_new, ds_replay]).shuffle(seed=42)

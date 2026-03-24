@@ -97,11 +97,11 @@ python -m training.zendesk to-ndjson [--data-dir data/raw_zendesk] [--output dat
 ### Checklist
 
 - [ ] Define **split policy** (time-based holdout, ticket-id hash, stratification by category, etc.) — avoid leakage (same ticket or thread in both train and eval).
-- [ ] Reserve a **test** set used only for `training/generate_batch.py` / API eval (e.g. `data/test_set_100.jsonl` or larger).
+- [ ] Reserve a **test** set used only for batch generation / API eval (e.g. `data/experiments/<exp>/sft/test.jsonl` from `export-sft`).
 - [ ] Reserve a **validation** set for tuning, early stopping, or human spot-checks (if not using test for that).
 - [ ] Build the **training** pool; **exclude** test/validation ticket ids strictly.
 - [x] Convert labeled data to training/eval JSONL per [DATA_FORMAT.md](../training/DATA_FORMAT.md): `python -m training.data export-sft` (join `tickets.ndjson` + experiment `answers.jsonl`; Approach A or B).
-- [ ] Optionally create `data/replay_buffer.jsonl` (e.g. sample from train) for continued training per `training/continue_train.py`.
+- [ ] Optionally create a replay JSONL (e.g. sample from train) and pass it to `python -m training.train continue-sft --replay ...`.
 
 ---
 

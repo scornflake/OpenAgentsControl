@@ -59,10 +59,12 @@ support-trainer/
 │   ├── models/                     ← optional local weights (gitignored except .gitkeep)
 │   └── training/                   ← Python package
 │       ├── __init__.py
-│       ├── train.py                ← initial LoRA SFT
-│       ├── continue_train.py       ← continued training
-│       ├── generate_batch.py       ← batch inference on test set
-│       ├── judge.py                ← LLM-as-judge comparison
+│       ├── train/                  ← `python -m training.train` (sft, continue-sft, generate-batch, judge)
+│       │   ├── sft.py
+│       │   ├── continue_sft.py
+│       │   ├── generate_batch.py
+│       │   ├── judge.py
+│       │   └── __main__.py
 │       ├── tests/
 │       │   ├── test_body_strip.py
 │       │   └── test_select_answers.py
@@ -72,6 +74,7 @@ support-trainer/
 │       │   ├── select_answers.py
 │       │   ├── select_answer_schema.py
 │       │   ├── split_ndjson.py
+│       │   ├── export_sft.py
 │       │   ├── date_window.py
 │       │   └── visualize_experiment.py
 │       └── zendesk/                ← Zendesk API pull, NDJSON, body strip, spam, …

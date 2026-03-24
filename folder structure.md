@@ -39,6 +39,8 @@ support-trainer/
 │   ├── 4-grade-experiment-answers-few.cmd ← stage 4: sample run (--limit)
 │   ├── 4-visualize.cmd             ← optional HTML report (after experiments)
 │   ├── 4-visualize.zsh
+│   ├── 5-export-sft.zsh            ← post–stage 4: messages JSONL under experiment/sft/
+│   ├── 6-train-sft.zsh             ← stage 6: LoRA SFT from experiment/sft/*.jsonl
 │   ├── config/
 │   │   ├── answer_selection.yaml
 │   │   ├── zendesk_author_ids.yaml

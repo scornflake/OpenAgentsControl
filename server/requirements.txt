@@ -1,6 +1,7 @@
 # Training / eval stack (Unsloth, Zendesk deps, etc.).
 unsloth-mlx>=0.4.0; sys_platform == "darwin"     # M4 Pro
 unsloth>=2025.12.0; sys_platform != "darwin"     # 3090
+trl>=0.9.0                                       # SFTTrainer (used by training.train.sft); not always pulled in by unsloth-mlx
 mlx-lm
 fastapi
 uvicorn

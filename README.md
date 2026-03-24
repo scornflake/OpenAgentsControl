@@ -24,6 +24,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/4-grade-experiment-answers.cmd` | Windows: stage 4 — full answer-selection run (`python -m training.data select-answers`); forwards args |
 | `server/4-grade-experiment-answers-few.cmd` | Windows: stage 4 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
 | `server/4-visualize.cmd` | Windows: optional HTML report for an experiment (`report.html`); pass experiment dir (e.g. `data\experiments\baseline-qwen35`); not grading — uses `visualize-experiment` |
+| `server/6-train-sft.zsh` | macOS/Linux: stage 6 — LoRA SFT from `<experiment>/sft/train.jsonl` (and `val.jsonl` if present); see script header |
 | `server/requirements.txt` | Dependencies (`unsloth` on Linux/NVIDIA, `unsloth-mlx` on macOS, `httpx` for Zendesk) |
 
 Expected data locations (create as needed, all under `server/`):
@@ -172,6 +173,8 @@ python -m training.data export-sft --experiment-dir data/experiments/my-exp --ba
 ```
 
 See `python -m training.data export-sft --help` (`--approach`, `--answered-only`, `--as-of`, `--config`, etc.). Outputs default to `data/experiments/{experiment}/sft/`.
+
+**Stage 6 (zsh):** from `server/`, `./6-train-sft.zsh data/experiments/<name>` runs `python -m training.train sft` with `--data` / `--eval-data` under that experiment’s `sft/` folder and default `--output experiments/<name>-sft`. The script loads **`HF_TOKEN`** from `server/.env` and logs in to Hugging Face first (for gated base models). Pass extra args after the experiment dir (e.g. `--epochs 2 --output experiments/my-run`).
 
 ## Training (example)
 

@@ -1,6 +1,7 @@
 # training/train/continue_sft.py — resume LoRA training on new + optional replay data
 
 import argparse
+import inspect
 from pathlib import Path
 
 
@@ -34,9 +35,16 @@ def main() -> None:
     args = parser.parse_args()
 
     from datasets import load_dataset, concatenate_datasets
-    from trl import SFTTrainer
-    from transformers import TrainingArguments
-    from unsloth import FastLanguageModel
+
+    from training.train.trl_compat import build_sft_trainer
+    from training.train.unsloth_compat import (
+        config_use_bfloat16,
+        ensure_hf_like_model_config,
+        ensure_hf_tokenizer,
+        fast_language_model,
+    )
+
+    FastLanguageModel = fast_language_model()
 
     output_dir = Path(args.output)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -64,6 +72,8 @@ def main() -> None:
         lora_dropout=0.05,
     )
 
+    ensure_hf_like_model_config(model)
+
     ds_new = load_dataset("json", data_files=args.new_data, split="train")
     replay_path = Path(args.replay) if args.replay else None
     ds_replay = (
@@ -83,14 +93,15 @@ def main() -> None:
         if ep.is_file():
             eval_ds = load_dataset("json", data_files=str(ep), split="train")
 
+    use_bf16 = config_use_bfloat16(model.config)
     training_args_kwargs: dict = dict(
         per_device_train_batch_size=args.batch,
         gradient_accumulation_steps=2,
         warmup_steps=5,
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
-        fp16=not model.config.use_bfloat16,
-        bf16=model.config.use_bfloat16,
+        fp16=not use_bf16,
+        bf16=use_bf16,
         logging_steps=10,
         optim="adamw_8bit",
         output_dir=str(output_dir / "checkpoints"),
@@ -101,19 +112,24 @@ def main() -> None:
         training_args_kwargs["eval_strategy"] = "epoch"
         training_args_kwargs["per_device_eval_batch_size"] = args.batch
 
-    trainer = SFTTrainer(
+    trainer = build_sft_trainer(
         model=model,
         tokenizer=tokenizer,
+        model_name_for_tokenizer=args.base_model,
         train_dataset=dataset,
         eval_dataset=eval_ds,
-        dataset_text_field="messages",
+        training_args_kwargs=training_args_kwargs,
         max_seq_length=8192,
-        args=TrainingArguments(**training_args_kwargs),
+        dataset_text_field="messages",
+        experiment_output_dir=output_dir,
     )
 
-    trainer.train(resume_from_checkpoint=True)
+    train_kw: dict = {}
+    if "resume_from_checkpoint" in inspect.signature(trainer.train).parameters:
+        train_kw["resume_from_checkpoint"] = True
+    trainer.train(**train_kw)
     model.save_pretrained(str(output_dir / "adapter"))
-    tokenizer.save_pretrained(str(output_dir / "adapter"))
+    ensure_hf_tokenizer(args.base_model, tokenizer).save_pretrained(str(output_dir / "adapter"))
 
     print(f"Continued training saved to: {output_dir}/adapter")
 

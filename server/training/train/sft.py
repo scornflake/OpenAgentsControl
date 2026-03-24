@@ -1,5 +1,7 @@
 # training/train/sft.py — LoRA SFT via Unsloth + TRL
 import argparse
+import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -27,9 +29,16 @@ def main() -> None:
     args = parser.parse_args()
 
     from datasets import load_dataset
-    from trl import SFTTrainer
-    from transformers import TrainingArguments
-    from unsloth import FastLanguageModel  # on M4 Pro → from unsloth_mlx import FastLanguageModel
+
+    from training.train.trl_compat import build_sft_trainer
+    from training.train.unsloth_compat import (
+        config_use_bfloat16,
+        ensure_hf_like_model_config,
+        ensure_hf_tokenizer,
+        fast_language_model,
+    )
+
+    FastLanguageModel = fast_language_model()
 
     output_dir = Path(args.output)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -52,6 +61,8 @@ def main() -> None:
         use_gradient_checkpointing="unsloth",
     )
 
+    ensure_hf_like_model_config(model)
+
     dataset = load_dataset("json", data_files=args.data, split="train")
 
     eval_ds = None
@@ -64,6 +75,7 @@ def main() -> None:
         else:
             print(f"Warning: --eval-data not found, skipping eval: {ep}")
 
+    use_bf16 = config_use_bfloat16(model.config)
     training_args_kwargs: dict = dict(
         per_device_train_batch_size=args.batch,
         gradient_accumulation_steps=2,
@@ -71,8 +83,8 @@ def main() -> None:
         max_steps=-1,
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
-        fp16=not model.config.use_bfloat16,
-        bf16=model.config.use_bfloat16,
+        fp16=not use_bf16,
+        bf16=use_bf16,
         logging_steps=20,
         optim="adamw_8bit",
         weight_decay=0.01,
@@ -86,19 +98,38 @@ def main() -> None:
         training_args_kwargs["per_device_eval_batch_size"] = args.batch
         training_args_kwargs["load_best_model_at_end"] = False
 
-    trainer = SFTTrainer(
+    trainer = build_sft_trainer(
         model=model,
         tokenizer=tokenizer,
+        model_name_for_tokenizer=args.model,
         train_dataset=dataset,
         eval_dataset=eval_ds,
-        dataset_text_field="messages",
+        training_args_kwargs=training_args_kwargs,
         max_seq_length=args.max_seq,
-        args=TrainingArguments(**training_args_kwargs),
+        dataset_text_field="messages",
+        experiment_output_dir=output_dir,
     )
 
     trainer.train()
     model.save_pretrained(str(output_dir / "adapter"))
-    tokenizer.save_pretrained(str(output_dir / "adapter"))
+    ensure_hf_tokenizer(args.model, tokenizer).save_pretrained(str(output_dir / "adapter"))
+
+    manifest = {
+        "model": args.model,
+        "data": args.data,
+        "eval_data": args.eval_data,
+        "output": str(output_dir.resolve()),
+        "epochs": args.epochs,
+        "lr": args.lr,
+        "batch": args.batch,
+        "rank": args.rank,
+        "max_seq": args.max_seq,
+        "finished_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    (output_dir / "training_run.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
 
     print(f"Done. Adapter saved to: {output_dir}/adapter")
 

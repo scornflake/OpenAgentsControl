@@ -4,6 +4,7 @@ This document describes **what the fine-tuning step optimizes** (the training fu
 
 Related files:
 
+- Apple Silicon (MLX) memory, Metal OOM, and CLI tuning (`--batch`, `--max-seq`, `--eval-batch`, …): [mlx_memory.md](mlx_memory.md)
 - Data formats (sources + derived `messages` JSONL): [DATA_FORMAT.md](DATA_FORMAT.md)
 - SFT export (join + split → `messages` JSONL): [server/training/data/export_sft.py](../server/training/data/export_sft.py), CLI `python -m training.data export-sft`
 - Training loop: [server/training/train/sft.py](../server/training/train/sft.py) (`python -m training.train sft --data ...`; `--data` is required)

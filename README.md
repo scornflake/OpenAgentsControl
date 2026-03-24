@@ -7,6 +7,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | Path | Purpose |
 |------|---------|
 | `docs/training/DATA_FORMAT.md` | Schemas for `tickets.ndjson`, experiment `answers.jsonl`, and derived SFT `messages` JSONL |
+| `docs/training/mlx_memory.md` | Apple Silicon (MLX): Metal memory limits, CLI flags (`--eval-batch`, `--max-seq`, …), tuning order |
 | `docs/initial_review.md` | Checklist for data, training, eval, and follow-ups |
 | `docs/features/zendesk.md` | Zendesk extraction, incremental sync, dataset splits |
 | `server/training/train/` | LoRA SFT and eval: `python -m training.train {sft,continue-sft,generate-batch,judge,export-gguf}` |
@@ -180,6 +181,8 @@ See `python -m training.data export-sft --help` (`--approach`, `--answered-only`
 
 **Stage 6 (zsh):** from `server/`, `./6-train-sft.zsh data/experiments/<name>` runs `python -m training.train sft` with `--data` / `--eval-data` under that experiment’s `sft/` folder and default `--output experiments/<name>-sft`. The script loads **`HF_TOKEN`** from `server/.env` and logs in to Hugging Face first (for gated base models). Pass extra args after the experiment dir (e.g. `--epochs 2 --output experiments/my-run`).
 
+On **macOS**, training uses **MLX** (not CUDA Unsloth). If you see Metal **out-of-memory** during validation or long-context runs, see [docs/training/mlx_memory.md](docs/training/mlx_memory.md) (`--eval-batch`, `--max-seq`, `--grad-accum`, …).
+
 ## Training (example)
 
 From the `server/` directory:
@@ -212,3 +215,4 @@ python -m training.train judge --judge-model gpt-4o-mini --generations-dir exper
 - **Checklist:** [docs/initial_review.md](docs/initial_review.md)
 - **Zendesk ingest & splits:** [docs/features/zendesk.md](docs/features/zendesk.md)
 - **Data formats:** [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md)
+- **MLX / Apple Silicon memory:** [docs/training/mlx_memory.md](docs/training/mlx_memory.md)

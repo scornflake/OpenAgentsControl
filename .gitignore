@@ -35,3 +35,4 @@ server/experiments/*/checkpoints/*/optimizer.pt
 server/experiments/*/checkpoints/*/scheduler.pt
 server/experiments/*/checkpoints/*/rng_state.pth
 server/experiments/*/checkpoints/*/training_args.bin
+server/unsloth_compiled_cache

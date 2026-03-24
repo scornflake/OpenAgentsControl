@@ -1,4 +1,5 @@
-# training/train/sft.py — LoRA SFT via Unsloth + TRL
+# training/train/sft.py — LoRA SFT via Unsloth + TRL (CUDA) or unsloth_mlx + mlx_tune (Apple).
+# Backend selection: training/train/trl_compat.py. MLX memory tuning: docs/training/mlx_memory.md
 import argparse
 import json
 from datetime import datetime, timezone
@@ -25,6 +26,18 @@ def main() -> None:
     parser.add_argument("--epochs", default=1, type=int)
     parser.add_argument("--lr", default=2e-4, type=float)
     parser.add_argument("--batch", default=4, type=int)
+    parser.add_argument(
+        "--grad-accum",
+        default=2,
+        type=int,
+        help="Gradient accumulation steps (effective batch = batch × this).",
+    )
+    parser.add_argument(
+        "--eval-batch",
+        default=None,
+        type=int,
+        help="Microbatch size for validation only; defaults to --batch. Use 1 on Apple MLX if eval OOMs.",
+    )
     parser.add_argument("--max-seq", default=8192, type=int)
     args = parser.parse_args()
 
@@ -78,7 +91,7 @@ def main() -> None:
     use_bf16 = config_use_bfloat16(model.config)
     training_args_kwargs: dict = dict(
         per_device_train_batch_size=args.batch,
-        gradient_accumulation_steps=2,
+        gradient_accumulation_steps=args.grad_accum,
         warmup_steps=10,
         max_steps=-1,
         num_train_epochs=args.epochs,
@@ -95,7 +108,9 @@ def main() -> None:
     )
     if eval_ds is not None:
         training_args_kwargs["eval_strategy"] = "epoch"
-        training_args_kwargs["per_device_eval_batch_size"] = args.batch
+        training_args_kwargs["per_device_eval_batch_size"] = (
+            args.eval_batch if args.eval_batch is not None else args.batch
+        )
         training_args_kwargs["load_best_model_at_end"] = False
 
     trainer = build_sft_trainer(
@@ -122,6 +137,8 @@ def main() -> None:
         "epochs": args.epochs,
         "lr": args.lr,
         "batch": args.batch,
+        "grad_accum": args.grad_accum,
+        "eval_batch": args.eval_batch,
         "rank": args.rank,
         "max_seq": args.max_seq,
         "finished_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

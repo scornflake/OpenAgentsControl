@@ -1,0 +1,48 @@
+"""``python -m training.train <subcommand>`` — sft, continue-sft, generate-batch, judge."""
+
+from __future__ import annotations
+
+import sys
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(argv if argv is not None else sys.argv[1:])
+    if not argv:
+        print(
+            "usage: python -m training.train {sft|continue-sft|generate-batch|judge} ...\n"
+            "  sft              LoRA SFT (messages JSONL)\n"
+            "  continue-sft   Resume from adapter\n"
+            "  generate-batch OpenAI-compatible batch inference\n"
+            "  judge          LLM-as-judge over generations",
+            file=sys.stderr,
+        )
+        return 2
+    cmd = argv[0]
+    rest = argv[1:]
+    sys.argv = [f"training.train {cmd}"] + rest
+    if cmd == "sft":
+        from training.train.sft import main as run
+
+        run()
+        return 0
+    if cmd == "continue-sft":
+        from training.train.continue_sft import main as run
+
+        run()
+        return 0
+    if cmd == "generate-batch":
+        from training.train.generate_batch import main as run
+
+        run()
+        return 0
+    if cmd == "judge":
+        from training.train.judge import main as run
+
+        run()
+        return 0
+    print(f"unknown subcommand: {cmd!r}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

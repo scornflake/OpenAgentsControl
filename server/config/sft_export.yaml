@@ -1,0 +1,21 @@
+# Defaults for `python -m training.data export-sft` (post–stage-4 SFT JSONL).
+# Override paths or embed experiment-dir relative paths via CLI.
+
+schema_version: 1
+
+# Instruction prefix for both Approach A (full thread) and B (summary).
+system_prompt_file: config/prompts/sft_system.txt
+
+# When answers.jsonl has answered: false, use this assistant target (canonical abstention).
+y_none: |
+  I don't have enough context to send a safe, accurate reply. I'll escalate this to a teammate who can review the thread and follow up.
+
+# Same stripping as stage-2 NDJSON projection (signatures, footers).
+body_strip_config: config/zendesk_body_strip.yaml
+
+# Optional: only tickets whose ticket.created_at falls in this window (UTC).
+# Same semantics as answer_selection date_window; omit for all labeled tickets.
+# date_window:
+#   field: created_at
+#   from: "2020-01-01"
+#   to: null

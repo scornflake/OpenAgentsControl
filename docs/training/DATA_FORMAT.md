@@ -108,7 +108,9 @@ Details, loss, and evaluation: [training_function2.md §3](training_function2.md
 
 ## 5. Derived `messages` JSONL (SFT / TRL)
 
-Downstream tools (e.g. [`server/training/train.py`](../../server/training/train.py)) expect **JSON lines** where each object has a `messages` array: `system`, `user`, `assistant` (and optionally extra turns). There is **no single** global user template: the **user** `content` must match the approach (A or B) and the **template version** you commit to for inference.
+Downstream tools (e.g. [`python -m training.train sft`](../../server/training/train/sft.py)) expect **JSON lines** where each object has a `messages` array: `system`, `user`, `assistant` (and optionally extra turns). Exporter rows may also include **`ticket_id`**, **`ticket_prompt`** (duplicate of the user turn for eval/judge), **`approach`**, and **`answered`** — optional but recommended.
+
+There is **no single** global user template: the **user** `content` must match the approach (A or B) and the **template version** you commit to for inference.
 
 - **Loss masking:** Typically train cross-entropy only on the **assistant** span (gold reply or \(y_{\mathrm{none}}\)).
 - **Inference / eval:** Build prompts with `messages[:-1]` (drop gold assistant) so the model predicts the reply.
@@ -157,7 +159,7 @@ Illustrative only; field order and wording should stay consistent across train a
 }
 ```
 
-Default paths in docs: `server/data/train.jsonl`, `server/data/test_set_100.jsonl` — produced by a later export step (not yet wired as a single numbered stage in the README).
+Default output: `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` from `python -m training.data export-sft` (see [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)). You may still use `server/data/train.jsonl` as a convenience path after copying or symlinking.
 
 ---
 

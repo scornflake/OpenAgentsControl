@@ -1,7 +1,8 @@
 #!/usr/bin/env zsh
-# Stage 3 — split processed Zendesk NDJSON into train / val / test shards.
+# Stage 3 — split processed Zendesk NDJSON into train / val / test shards (unlabeled shards).
 # Pipeline order: 1-extract-*, 2-zendesk-to-ndjson, then this script;
-# optional: 4-grade-experiment-answers* (answer selection); optional: 4-visualize (HTML report).
+# optional: 4-grade-experiment-answers* (answer selection); optional: 4-visualize (HTML report);
+# optional: 5-export-sft* — **labeled** train/val/test messages JSONL for SFT (post–stage 4; does not use these NDJSON shards).
 #
 # Prerequisite: run stage 2 first so the input exists (e.g. data/processed/tickets.ndjson).
 # Calls: python -m training.data split

@@ -9,12 +9,10 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `docs/training/DATA_FORMAT.md` | Schemas for `tickets.ndjson`, experiment `answers.jsonl`, and derived SFT `messages` JSONL |
 | `docs/initial_review.md` | Checklist for data, training, eval, and follow-ups |
 | `docs/features/zendesk.md` | Zendesk extraction, incremental sync, dataset splits |
-| `server/training/train.py` | Initial LoRA SFT |
-| `server/training/continue_train.py` | Continued training from a previous adapter + new (and optional replay) data |
-| `server/training/generate_batch.py` | Batch replies via Chat Completions API on a test JSONL |
-| `server/training/judge.py` | Compare model output vs gold with a judge model (same API family) |
+| `server/training/train/` | LoRA SFT and eval: `python -m training.train {sft,continue-sft,generate-batch,judge}` (thin shims remain at `server/training/train.py` etc.) |
 | `server/training/zendesk/` | Zendesk ingest: `pull` (API), `to-ndjson` (stage 2, local only) — [docs/features/zendesk.md](docs/features/zendesk.md) |
-| `server/training/data/` | Dataset splits (`split`, stage 3) and answer selection (`select-answers`, stage 4) — [docs/features/zendesk.md](docs/features/zendesk.md) |
+| `server/training/data/` | Stage 3 NDJSON split (`split`), stage 4 (`select-answers`), **post–stage-4 SFT export** (`export-sft`), HTML reports — [docs/features/zendesk.md](docs/features/zendesk.md) |
+| `server/config/sft_export.yaml` | Defaults for `export-sft` (system prompt path, `y_none`, body strip) |
 | `server/config/answer_selection.yaml` | Stage 4 config: LLM provider, experiment name, paths |
 | `server/config/prompts/select_answer_system.txt` / `select_answer_user.txt` | Default system and user templates for answer selection (editable) |
 | `server/setup-venv.cmd` / `server/setup-venv.zsh` | Create `.venv` and install [server/requirements.txt](server/requirements.txt) (not numbered — not part of the extract pipeline) |
@@ -34,7 +32,7 @@ Expected data locations (create as needed, all under `server/`):
 - `server/data/processed/tickets.ndjson` — stage 2 output (all tickets, projected NDJSON)
 - `server/data/processed/{train,val,test}.ndjson` — stage 3 splits
 - `server/data/experiments/{experiment}/` — stage 4 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
-- `server/data/train.jsonl` — training examples (future: stage 1d output)
+- `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` — **post–stage-4** `messages` JSONL from `python -m training.data export-sft` (manifest: `export_manifest.json`). You may symlink or copy to `data/train.jsonl` for short commands.
 - `server/data/test_set_100.jsonl` — held-out eval set
 - `server/data/replay_buffer.jsonl` — optional, for `continue_train.py`
 - `server/models/<repo-name>/` — optional local weights / exports (gitignored except `server/models/.gitkeep`)
@@ -166,12 +164,22 @@ Re-runs of the same experiment only process unmapped tickets (append-only). To t
 
 The default templates live at `config/prompts/select_answer_system.txt` and `config/prompts/select_answer_user.txt`. Override per-experiment by changing `system_prompt_file:` / `user_prompt_file:` in the config before the first run, or by placing `prompt_system.txt` and `prompt_user.txt` directly in the experiment folder.
 
+## SFT dataset export (after stage 4)
+
+Join `tickets.ndjson` with an experiment’s `answers.jsonl`, apply Approach **A** or **B**, and write train/val/test **`messages`** JSONL (hash or time-ordered split). From the `server/` directory:
+
+```bash
+python -m training.data export-sft --experiment-dir data/experiments/my-exp --base-dir . --split temporal
+```
+
+See `python -m training.data export-sft --help` (`--approach`, `--answered-only`, `--as-of`, `--config`, etc.). Outputs default to `data/experiments/{experiment}/sft/`.
+
 ## Training (example)
 
 From the `server/` directory:
 
 ```bash
-python training/train.py --data data/train.jsonl --output experiments/my-run
+python -m training.train sft --data data/experiments/my-exp/sft/train.jsonl --eval-data data/experiments/my-exp/sft/val.jsonl --output experiments/my-run
 ```
 
 Adapter weights are written to `experiments/my-run/adapter/`.
@@ -181,7 +189,7 @@ Adapter weights are written to `experiments/my-run/adapter/`.
 From the `server/` directory:
 
 ```bash
-python training/continue_train.py --prev-adapter experiments/run1/adapter --output experiments/run2 --new-data data/train.jsonl
+python -m training.train continue-sft --prev-adapter experiments/run1/adapter --output experiments/run2 --new-data data/train.jsonl --eval-data data/experiments/my-exp/sft/val.jsonl
 ```
 
 ## Evaluation (example)
@@ -189,8 +197,8 @@ python training/continue_train.py --prev-adapter experiments/run1/adapter --outp
 Set **`OPENAI_API_KEY`** (and optionally **`OPENAI_BASE_URL`** for a local gateway), then from the `server/` directory:
 
 ```bash
-python training/generate_batch.py --model gpt-4o-mini --test data/test_set_100.jsonl
-python training/judge.py --judge-model gpt-4o-mini --generations-dir experiments/generations
+python -m training.train generate-batch --model gpt-4o-mini --test data/experiments/my-exp/sft/test.jsonl
+python -m training.train judge --judge-model gpt-4o-mini --generations-dir experiments/generations
 ```
 
 ## Docs

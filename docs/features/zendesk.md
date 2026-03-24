@@ -13,7 +13,8 @@ Related: [DATA_FORMAT.md](../training/DATA_FORMAT.md) (processed tickets, labels
 | **Manager CLI** | `python -m training.zendesk` from **`server/`** directory | Subcommands `pull`, `to-ndjson` |
 | **Stage 1 — pull** | Time-based incremental ticket export + comments | `data/raw_zendesk/{ticket_id}.json` + `data/raw_zendesk/sync_state.json` |
 | **Stage 2 — raw → NDJSON** | YAML field projection + validation (optional `--full`) | `data/processed/tickets.ndjson` (default; override `--output`) |
-| **Splits (1b)** | Train / val / test NDJSON + derived `messages` JSONL | Per [DATA_FORMAT.md](../training/DATA_FORMAT.md) |
+| **Stage 3 — splits** | Optional train / val / test **NDJSON** of all tickets (hash by ticket id) | `python -m training.data split`; not used for labeled SFT |
+| **Stage 5 — SFT export** | After stage 4: join NDJSON + `answers.jsonl` → train/val/test **`messages` JSONL** | `python -m training.data export-sft` ([DATA_FORMAT.md](../training/DATA_FORMAT.md)) |
 
 ### Environment variables (stage 1)
 
@@ -99,7 +100,7 @@ python -m training.zendesk to-ndjson [--data-dir data/raw_zendesk] [--output dat
 - [ ] Reserve a **test** set used only for `training/generate_batch.py` / API eval (e.g. `data/test_set_100.jsonl` or larger).
 - [ ] Reserve a **validation** set for tuning, early stopping, or human spot-checks (if not using test for that).
 - [ ] Build the **training** pool; **exclude** test/validation ticket ids strictly.
-- [ ] Convert each split to training/eval JSONL per [DATA_FORMAT.md](../training/DATA_FORMAT.md) (join `tickets.ndjson` + experiment `answers.jsonl`; export `messages` for Approach A or B).
+- [x] Convert labeled data to training/eval JSONL per [DATA_FORMAT.md](../training/DATA_FORMAT.md): `python -m training.data export-sft` (join `tickets.ndjson` + experiment `answers.jsonl`; Approach A or B).
 - [ ] Optionally create `data/replay_buffer.jsonl` (e.g. sample from train) for continued training per `training/continue_train.py`.
 
 ---

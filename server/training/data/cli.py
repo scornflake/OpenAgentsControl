@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from training.data import __version__
+from training.data.export_sft import parse_as_of_cli, run_export_sft
 from training.data.select_answers import run_select_answers
 from training.data.split_ndjson import run_split_ndjson
 from training.data.visualize_experiment import run_visualize_experiment
@@ -13,7 +14,7 @@ from training.data.visualize_experiment import run_visualize_experiment
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m training.data",
-        description="Dataset utilities: train/val/test splitting (stage 3), answer selection (stage 4), and experiment HTML reports.",
+        description="Dataset utilities: NDJSON split (stage 3), answer selection (stage 4), SFT export (post–stage 4), and experiment HTML reports.",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
@@ -167,6 +168,83 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ve.set_defaults(_run=_run_visualize_experiment_cli)
 
+    ex = sub.add_parser(
+        "export-sft",
+        help="After stage 4: join tickets + answers.jsonl → train/val/test messages JSONL (Approach A or B)",
+    )
+    ex.add_argument(
+        "--experiment-dir",
+        type=Path,
+        required=True,
+        help="Experiment folder with answers.jsonl and config.yaml (e.g. data/experiments/baseline-qwen35-s)",
+    )
+    ex.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="SFT export YAML (default: config/sft_export.yaml)",
+    )
+    ex.add_argument(
+        "--approach",
+        choices=("A", "B"),
+        default="A",
+        help="A = full-thread user prompt; B = ticket_summary-conditioned (default: A)",
+    )
+    ex.add_argument(
+        "--answered-only",
+        action="store_true",
+        help="Include only answered==true rows (Approach B D+ style)",
+    )
+    ex.add_argument(
+        "--split",
+        dest="split_mode",
+        choices=("hash", "temporal"),
+        default="temporal",
+        help="hash = deterministic by ticket id; temporal = sort by ticket.created_at then slice (default: temporal)",
+    )
+    ex.add_argument(
+        "--seed",
+        default="support-trainer",
+        help="Seed for hash split (default: support-trainer)",
+    )
+    ex.add_argument(
+        "--train-ratio",
+        type=float,
+        default=0.85,
+        metavar="F",
+    )
+    ex.add_argument(
+        "--val-ratio",
+        type=float,
+        default=0.10,
+        metavar="F",
+    )
+    ex.add_argument(
+        "--test-ratio",
+        type=float,
+        default=0.05,
+        metavar="F",
+    )
+    ex.add_argument(
+        "--as-of",
+        default=None,
+        metavar="DATE_OR_DT",
+        help="UTC cutoff: exclude tickets with ticket.created_at after this instant (date YYYY-MM-DD = end of that UTC day)",
+    )
+    ex.add_argument(
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="Output directory (default: <experiment-dir>/sft)",
+    )
+    ex.add_argument(
+        "--base-dir",
+        type=Path,
+        default=Path("."),
+        help="Working directory for resolving relative paths in configs (default: current directory)",
+    )
+    ex.set_defaults(_run=_run_export_sft)
+
     return p
 
 
@@ -203,6 +281,24 @@ def _run_visualize_experiment_cli(args: argparse.Namespace) -> int:
         hide_source=args.hide_source,
         zendesk_subdomain=args.zendesk_subdomain,
         last=args.last,
+    )
+
+
+def _run_export_sft(args: argparse.Namespace) -> int:
+    as_of = parse_as_of_cli(args.as_of)
+    return run_export_sft(
+        experiment_dir=args.experiment_dir,
+        sft_config_path=args.config,
+        approach=args.approach,
+        answered_only=args.answered_only,
+        split_mode=args.split_mode,
+        seed=args.seed,
+        train_ratio=args.train_ratio,
+        val_ratio=args.val_ratio,
+        test_ratio=args.test_ratio,
+        as_of=as_of,
+        out_dir=args.out_dir,
+        base_dir=args.base_dir,
     )
 
 

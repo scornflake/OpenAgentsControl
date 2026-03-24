@@ -12,16 +12,31 @@
     <header class="mb-8">
       <p class="text-sm font-medium text-slate-500">SFT run report</p>
       <h1 class="text-2xl font-bold text-red-800">baseline-qwen35-s-sft</h1>
+<<<<<<< HEAD
       <p class="text-sm text-slate-600 mt-1 font-mono break-all">/Users/neil/development/ai/support-trainer/server/experiments/baseline-qwen35-s-sft</p>
       <p class="text-xs text-slate-400 mt-2">Generated 2026-03-24 19:47 UTC</p>
+=======
+      <p class="text-sm text-slate-600 mt-1 font-mono break-all">/mnt/d/Development/ai/support-trainer/server/experiments/baseline-qwen35-s-sft</p>
+      <p class="text-xs text-slate-400 mt-2">Generated 2026-03-24 21:48 UTC</p>
+>>>>>>> 11cf824de1da3e7781807fa22920913d34163358
     </header>
 
     
     <section class="mb-10 rounded-xl border-2 border-red-300 bg-red-50 p-5 shadow-sm">
       <h2 class="text-lg font-semibold text-red-900">Training failed (exit 134)</h2>
       <p class="text-sm text-red-800 mt-1">Console output from the failed run (stderr/stdout):</p>
-      <pre class="mt-3 max-h-[32rem] overflow-auto p-4 bg-red-950 text-red-50 text-xs rounded-lg whitespace-pre-wrap break-words font-mono">Loading model: meta-llama/Llama-3.1-8B-Instruct
+      <pre class="mt-3 max-h-[32rem] overflow-auto p-4 bg-red-950 text-red-50 text-xs rounded-lg whitespace-pre-wrap break-words font-mono">🦥 Unsloth: Will patch your computer to enable 2x faster free finetuning.
+Unsloth: Your Flash Attention 2 installation seems to be broken. Using Xformers instead. No performance changes will be seen.
+🦥 Unsloth Zoo will now patch everything to make training faster!
+Loading model: meta-llama/Llama-3.1-8B-Instruct
+==((====))==  Unsloth 2026.3.11: Fast Llama patching. Transformers: 5.3.0.
+   \\   /|    NVIDIA GeForce RTX 3090. Num GPUs = 1. Max memory: 24.0 GB. Platform: Linux.
+O^O/ \_/ \    Torch: 2.11.0+cu130. CUDA: 8.6. CUDA Toolkit: 13.0. Triton: 3.6.0
+\        /    Bfloat16 = TRUE. FA [Xformers = None. FA2 = False]
+ &quot;-____-&quot;     Free license: http://github.com/unslothai/unsloth
+Unsloth: Fast downloading is enabled - ignore downloading bars which are red colored!
 
+<<<<<<< HEAD
 Fetching 11 files:   0%|          | 0/11 [00:00&lt;?, ?it/s]
 Fetching 11 files: 100%|██████████| 11/11 [00:00&lt;00:00, 12412.52it/s]
 /Users/neil/development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/mlx_tune/model.py:222: UserWarning: LoRA dropout may have limited support in MLX. Dropout value will be set but behavior may differ from PyTorch PEFT.
@@ -104,6 +119,146 @@ Iter 1: Val loss 1.840, Val took 695.703s
 libc++abi: terminating due to uncaught exception of type std::runtime_error: [METAL] Command buffer execution failed: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)
 /opt/miniconda3/lib/python3.12/multiprocessing/resource_tracker.py:254: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown
   warnings.warn(&#x27;resource_tracker: There appear to be %d &#x27;
+=======
+Loading weights:   0%|          | 0/291 [00:00&lt;?, ?it/s]
+Loading weights:   0%|          | 1/291 [00:01&lt;05:41,  1.18s/it]
+Loading weights:   1%|          | 2/291 [00:02&lt;05:24,  1.12s/it]
+Loading weights:   1%|▏         | 4/291 [00:02&lt;02:12,  2.17it/s]
+Loading weights:   3%|▎         | 10/291 [00:03&lt;01:01,  4.56it/s]
+Loading weights:   8%|▊         | 22/291 [00:03&lt;00:21, 12.39it/s]
+Loading weights:  10%|▉         | 29/291 [00:03&lt;00:15, 17.31it/s]
+Loading weights:  11%|█▏        | 33/291 [00:03&lt;00:14, 18.38it/s]
+Loading weights:  13%|█▎        | 38/291 [00:03&lt;00:11, 21.81it/s]
+Loading weights:  15%|█▌        | 44/291 [00:03&lt;00:09, 26.62it/s]
+Loading weights:  17%|█▋        | 49/291 [00:04&lt;00:09, 26.27it/s]
+Loading weights:  18%|█▊        | 53/291 [00:04&lt;00:08, 27.91it/s]
+Loading weights:  22%|██▏       | 65/291 [00:04&lt;00:05, 42.79it/s]
+Loading weights:  25%|██▍       | 72/291 [00:04&lt;00:04, 46.01it/s]
+Loading weights:  27%|██▋       | 78/291 [00:04&lt;00:04, 43.73it/s]
+Loading weights:  29%|██▊       | 83/291 [00:04&lt;00:05, 39.35it/s]
+Loading weights:  31%|███       | 89/291 [00:04&lt;00:04, 43.09it/s]
+Loading weights:  32%|███▏      | 94/291 [00:04&lt;00:04, 44.32it/s]
+Loading weights:  34%|███▍      | 99/291 [00:05&lt;00:04, 41.51it/s]
+Loading weights:  37%|███▋      | 108/291 [00:05&lt;00:03, 49.32it/s]
+Loading weights:  40%|███▉      | 116/291 [00:05&lt;00:03, 52.37it/s]
+Loading weights:  44%|████▎     | 127/291 [00:05&lt;00:02, 58.80it/s]
+Loading weights:  47%|████▋     | 137/291 [00:05&lt;00:02, 61.27it/s]
+Loading weights:  49%|████▉     | 144/291 [00:05&lt;00:02, 58.52it/s]
+Loading weights:  52%|█████▏    | 150/291 [00:06&lt;00:02, 47.68it/s]
+Loading weights:  53%|█████▎    | 155/291 [00:06&lt;00:02, 47.59it/s]
+Loading weights:  55%|█████▍    | 160/291 [00:06&lt;00:03, 42.85it/s]
+Loading weights:  57%|█████▋    | 165/291 [00:06&lt;00:03, 40.69it/s]
+Loading weights:  59%|█████▉    | 173/291 [00:06&lt;00:02, 45.94it/s]
+Loading weights:  61%|██████    | 178/291 [00:06&lt;00:02, 45.39it/s]
+Loading weights:  63%|██████▎   | 183/291 [00:06&lt;00:02, 43.61it/s]
+Loading weights:  65%|██████▍   | 188/291 [00:06&lt;00:02, 44.13it/s]
+Loading weights:  66%|██████▋   | 193/291 [00:07&lt;00:02, 40.18it/s]
+Loading weights:  68%|██████▊   | 199/291 [00:07&lt;00:02, 44.18it/s]
+Loading weights:  70%|███████   | 204/291 [00:07&lt;00:02, 38.09it/s]
+Loading weights:  72%|███████▏  | 209/291 [00:07&lt;00:02, 36.30it/s]
+Loading weights:  73%|███████▎  | 213/291 [00:07&lt;00:02, 36.56it/s]
+Loading weights:  75%|███████▍  | 217/291 [00:07&lt;00:02, 30.04it/s]
+Loading weights:  76%|███████▌  | 221/291 [00:07&lt;00:02, 31.29it/s]
+Loading weights:  77%|███████▋  | 225/291 [00:08&lt;00:02, 30.06it/s]
+Loading weights:  79%|███████▉  | 231/291 [00:08&lt;00:01, 34.91it/s]
+Loading weights:  81%|████████  | 235/291 [00:08&lt;00:02, 26.10it/s]
+Loading weights:  83%|████████▎ | 242/291 [00:08&lt;00:01, 31.36it/s]
+Loading weights:  85%|████████▍ | 246/291 [00:08&lt;00:01, 28.89it/s]
+Loading weights:  86%|████████▋ | 251/291 [00:08&lt;00:01, 31.53it/s]
+Loading weights:  88%|████████▊ | 255/291 [00:09&lt;00:01, 31.25it/s]
+Loading weights:  89%|████████▉ | 259/291 [00:09&lt;00:01, 31.23it/s]
+Loading weights:  90%|█████████ | 263/291 [00:09&lt;00:00, 28.11it/s]
+Loading weights:  92%|█████████▏| 267/291 [00:09&lt;00:00, 29.97it/s]
+Loading weights:  93%|█████████▎| 271/291 [00:09&lt;00:00, 26.47it/s]
+Loading weights:  95%|█████████▍| 276/291 [00:09&lt;00:00, 29.41it/s]
+Loading weights:  96%|█████████▌| 280/291 [00:09&lt;00:00, 30.40it/s]
+Loading weights: 100%|██████████| 291/291 [00:09&lt;00:00, 29.22it/s]
+Unsloth: Will load unsloth/llama-3.1-8b-instruct-unsloth-bnb-4bit as a legacy tokenizer.
+Unsloth: Dropout = 0 is supported for fast patching. You are using dropout = 0.05.
+Unsloth will patch all other layers, except LoRA matrices, causing a performance hit.
+Unsloth 2026.3.11 patched 32 layers with 0 QKV layers, 0 O layers and 0 MLP layers.
+`torch_dtype` is deprecated! Use `dtype` instead!
+Validation: /mnt/d/Development/ai/support-trainer/server/data/experiments/baseline-qwen35-s/sft/val.jsonl (582 rows)
+Unsloth: We found double BOS tokens - we shall remove one automatically.
+
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):   0%|          | 0/4953 [00:00&lt;?, ? examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):   8%|▊         | 381/4953 [00:02&lt;00:24, 183.70 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  15%|█▌        | 762/4953 [00:02&lt;00:10, 410.78 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  23%|██▎       | 1143/4953 [00:02&lt;00:05, 685.63 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  31%|███       | 1524/4953 [00:02&lt;00:03, 965.65 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  38%|███▊      | 1905/4953 [00:02&lt;00:02, 1279.80 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  54%|█████▍    | 2667/4953 [00:04&lt;00:03, 745.71 examples/s] 
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  92%|█████████▏| 4572/4953 [00:04&lt;00:00, 1861.51 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13): 100%|██████████| 4953/4953 [00:04&lt;00:00, 1140.14 examples/s]
+Unsloth: We found double BOS tokens - we shall remove one automatically.
+
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):   0%|          | 0/582 [00:00&lt;?, ? examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):   8%|▊         | 45/582 [00:00&lt;00:08, 61.01 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  23%|██▎       | 135/582 [00:00&lt;00:02, 190.00 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  39%|███▊      | 225/582 [00:00&lt;00:01, 308.54 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  54%|█████▍    | 315/582 [00:01&lt;00:00, 352.74 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  70%|██████▉   | 405/582 [00:01&lt;00:00, 350.87 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13):  85%|████████▍ | 494/582 [00:01&lt;00:00, 405.90 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13): 100%|██████████| 582/582 [00:01&lt;00:00, 403.98 examples/s]
+Unsloth: Tokenizing [&quot;text&quot;] (num_proc=13): 100%|██████████| 582/582 [00:01&lt;00:00, 301.57 examples/s]
+==((====))==  Unsloth - 2x faster free finetuning | Num GPUs used = 1
+   \\   /|    Num examples = 4,953 | Num Epochs = 1 | Total steps = 620
+O^O/ \_/ \    Batch size per device = 4 | Gradient accumulation steps = 2
+\        /    Data Parallel GPUs = 1 | Total batch size (4 x 2 x 1) = 8
+ &quot;-____-&quot;     Trainable parameters = 83,886,080 of 8,114,147,328 (1.03% trained)
+🦥 Unsloth: Padding-free auto-enabled, enabling faster training.
+
+  0%|          | 0/620 [00:00&lt;?, ?it/s]
+  0%|          | 1/620 [00:20&lt;3:28:22, 20.20s/it]
+  0%|          | 2/620 [00:31&lt;2:36:33, 15.20s/it]
+  0%|          | 3/620 [00:37&lt;1:49:06, 10.61s/it]
+  1%|          | 4/620 [00:50&lt;2:01:09, 11.80s/it]
+  1%|          | 5/620 [04:18&lt;14:07:11, 82.65s/it]Traceback (most recent call last):
+  File &quot;&lt;frozen runpy&gt;&quot;, line 198, in _run_module_as_main
+  File &quot;&lt;frozen runpy&gt;&quot;, line 88, in _run_code
+  File &quot;/mnt/d/Development/ai/support-trainer/server/training/train/__main__.py&quot;, line 54, in &lt;module&gt;
+    raise SystemExit(main())
+                     ^^^^^^
+  File &quot;/mnt/d/Development/ai/support-trainer/server/training/train/__main__.py&quot;, line 27, in main
+    run()
+  File &quot;/mnt/d/Development/ai/support-trainer/server/training/train/sft.py&quot;, line 113, in main
+    trainer.train()
+  File &quot;/mnt/d/Development/ai/support-trainer/server/unsloth_compiled_cache/UnslothSFTTrainer.py&quot;, line 68, in wrapper
+    output = f(self, *args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/transformers/trainer.py&quot;, line 1424, in train
+    return inner_training_loop(
+           ^^^^^^^^^^^^^^^^^^^^
+  File &quot;&lt;string&gt;&quot;, line 83, in _fast_inner_training_loop
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/transformers/trainer.py&quot;, line 1734, in _run_epoch
+    tr_loss_step = self.training_step(model, inputs, num_items_in_batch)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/mnt/d/Development/ai/support-trainer/server/unsloth_compiled_cache/UnslothSFTTrainer.py&quot;, line 1314, in training_step
+    return super().training_step(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;&lt;string&gt;&quot;, line 68, in _unsloth_training_step
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/accelerate/accelerator.py&quot;, line 2838, in backward
+    loss.backward(**kwargs)
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/_tensor.py&quot;, line 631, in backward
+    torch.autograd.backward(
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/autograd/__init__.py&quot;, line 381, in backward
+    _engine_run_backward(
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/autograd/graph.py&quot;, line 869, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/autograd/function.py&quot;, line 317, in apply
+    return user_fn(self, *args)
+           ^^^^^^^^^^^^^^^^^^^^
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/unsloth_zoo/gradient_checkpointing.py&quot;, line 612, in backward
+    torch.autograd.backward(outputs_with_grad, args_with_grad)
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/autograd/__init__.py&quot;, line 381, in backward
+    _engine_run_backward(
+  File &quot;/mnt/d/Development/ai/support-trainer/server/.venv/lib/python3.12/site-packages/torch/autograd/graph.py&quot;, line 869, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 8.00 GiB. GPU 0 has a total capacity of 24.00 GiB of which 0 bytes is free. Of the allocated memory 23.59 GiB is allocated by PyTorch, and 3.93 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+Unsloth: Will smartly offload gradients to save VRAM!
+>>>>>>> 11cf824de1da3e7781807fa22920913d34163358
 </pre>
       
     </section>

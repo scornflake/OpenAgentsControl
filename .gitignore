@@ -10,6 +10,7 @@ server/data/raw_zendesk/
 server/data/processed/
 
 # Python
+.venv
 .venv/
 __pycache__/
 *.py[cod]
@@ -22,3 +23,4 @@ build/
 # Optional local model files / exports
 server/models/*
 !server/models/.gitkeep
+server/unsloth_compiled_cache

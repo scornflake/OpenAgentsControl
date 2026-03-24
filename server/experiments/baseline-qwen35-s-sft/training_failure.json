@@ -1,6 +1,6 @@
 {
   "status": "failed",
-  "failed_at_utc": "2026-03-24T19:25:20Z",
-  "exit_code": 1,
+  "failed_at_utc": "2026-03-24T19:47:14Z",
+  "exit_code": 134,
   "log_truncated": false
 }

@@ -1,4 +1,5 @@
-# training/train/continue_sft.py — resume LoRA training on new + optional replay data
+# training/train/continue_sft.py — resume LoRA training on new + optional replay data.
+# MLX memory tuning: docs/training/mlx_memory.md
 
 import argparse
 import inspect
@@ -32,6 +33,19 @@ def main() -> None:
     parser.add_argument("--epochs", default=1, type=int)
     parser.add_argument("--lr", default=5e-5, type=float)  # lower for continued training
     parser.add_argument("--batch", default=4, type=int)
+    parser.add_argument(
+        "--grad-accum",
+        default=2,
+        type=int,
+        help="Gradient accumulation steps (effective batch = batch × this).",
+    )
+    parser.add_argument(
+        "--eval-batch",
+        default=None,
+        type=int,
+        help="Microbatch size for validation only; defaults to --batch. Use 1 on Apple MLX if eval OOMs.",
+    )
+    parser.add_argument("--max-seq", default=8192, type=int)
     args = parser.parse_args()
 
     from datasets import load_dataset, concatenate_datasets
@@ -51,14 +65,14 @@ def main() -> None:
 
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=args.base_model,
-        max_seq_length=8192,
+        max_seq_length=args.max_seq,
         dtype=None,
         load_in_4bit=True,
     )
 
     model = FastLanguageModel.from_pretrained(
         model_name=str(Path(args.prev_adapter)),
-        max_seq_length=8192,
+        max_seq_length=args.max_seq,
         dtype=None,
         load_in_4bit=True,
         is_trainable=True,
@@ -96,7 +110,7 @@ def main() -> None:
     use_bf16 = config_use_bfloat16(model.config)
     training_args_kwargs: dict = dict(
         per_device_train_batch_size=args.batch,
-        gradient_accumulation_steps=2,
+        gradient_accumulation_steps=args.grad_accum,
         warmup_steps=5,
         num_train_epochs=args.epochs,
         learning_rate=args.lr,
@@ -110,7 +124,9 @@ def main() -> None:
     )
     if eval_ds is not None:
         training_args_kwargs["eval_strategy"] = "epoch"
-        training_args_kwargs["per_device_eval_batch_size"] = args.batch
+        training_args_kwargs["per_device_eval_batch_size"] = (
+            args.eval_batch if args.eval_batch is not None else args.batch
+        )
 
     trainer = build_sft_trainer(
         model=model,
@@ -119,7 +135,7 @@ def main() -> None:
         train_dataset=dataset,
         eval_dataset=eval_ds,
         training_args_kwargs=training_args_kwargs,
-        max_seq_length=8192,
+        max_seq_length=args.max_seq,
         dataset_text_field="messages",
         experiment_output_dir=output_dir,
     )

@@ -1,4 +1,17 @@
-"""SFT trainer selection: TRL (PyTorch / CUDA Unsloth) vs ``mlx_tune`` (Apple MLX)."""
+"""SFT trainer selection: TRL (PyTorch / CUDA Unsloth) vs ``mlx_tune`` (Apple MLX).
+
+If ``import unsloth`` succeeds, we use Hugging Face TRL's ``SFTTrainer`` (typical Linux + CUDA).
+
+If ``unsloth`` is missing (common on macOS), we build ``mlx_tune.sft_trainer.SFTTrainer`` instead.
+The same ``training_args_kwargs`` dict is translated into ``mlx_tune``'s ``SFTConfig``; see
+``_build_mlx_sft_trainer`` for the field mapping.
+
+Memory on Apple Silicon: peak usage is driven by **max sequence length**, **train microbatch**
+(``per_device_train_batch_size``), and **eval microbatch** (``per_device_eval_batch_size``).
+``gradient_accumulation_steps`` increases effective batch size without multiplying peak memory
+like larger microbatch. Metal may raise ``Insufficient Memory`` on a command buffer even when
+system RAM looks free—see ``docs/training/mlx_memory.md``.
+"""
 
 from __future__ import annotations
 
@@ -84,7 +97,26 @@ def _build_mlx_sft_trainer(
     dataset_text_field: str,
     experiment_output_dir: Path | None,
 ) -> Any:
-    """TRL is PyTorch-only; MLX models must use ``mlx_tune.SFTTrainer``."""
+    """Build ``mlx_tune.SFTTrainer`` (TRL is PyTorch-only).
+
+    Maps Hugging Face-style keys from ``training_args_kwargs`` onto ``MLXSFTConfig``:
+
+    - ``per_device_train_batch_size`` → train microbatch (peak memory ∝ this × seq length).
+    - ``per_device_eval_batch_size`` → eval-only microbatch; defaults to train batch if absent.
+      Use a smaller eval batch on MLX when validation OOMs while training fits.
+    - ``gradient_accumulation_steps`` → optimizer steps after N microbatches; effective batch
+      is ``train_batch × grad_accum`` without the same peak-memory cost as ``train_batch × N``.
+    - ``max_seq_length`` (constructor + config) → token cap for packed sequences; dominant
+      memory lever for long-context runs.
+    - ``fp16`` / ``bf16`` → passed through for MLX-Tune training precision.
+    - ``optim``, ``weight_decay``, ``learning_rate``, schedulers → optimizer behavior.
+
+    Paths: ``experiment_output_dir/mlx`` holds MLX-Tune outputs; ``experiment_output_dir/adapter``
+    is passed as ``adapter_path`` for saved LoRA weights. ``use_native_training=True`` selects
+    MLX-Tune's native training path.
+
+    See ``docs/training/mlx_memory.md`` for Metal OOM tuning.
+    """
     from mlx_tune.sft_trainer import SFTConfig as MLXSFTConfig
     from mlx_tune.sft_trainer import SFTTrainer as MLXSFTTrainer
 

@@ -10,6 +10,13 @@
 # Usage: ./6-train-sft.zsh <experiment-dir> [extra sft args...]
 # Example: ./6-train-sft.zsh data/experiments/baseline-qwen35-s --epochs 2 --batch 2
 # Extra args are appended after defaults; later flags override (e.g. --output experiments/my-run).
+#
+# Apple Silicon (MLX, Metal): 64GB unified RAM is plenty for many runs, but validation at
+# long context can still OOM the GPU allocator before the rest of RAM is saturated. If you
+# see kIOGPUCommandBufferCallbackErrorOutOfMemory after "Val took ...s", try first:
+#   --eval-batch 1
+# then if needed: --batch 2 --grad-accum 4  (same effective batch as batch 4 grad-accum 2)
+# or shorten context: --max-seq 4096
 set -euo pipefail
 cd "$(dirname "$0")" || exit 1
 HERE="$(pwd -P 2>/dev/null || pwd)"

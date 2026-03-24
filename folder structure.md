@@ -32,15 +32,15 @@ support-trainer/
 │   ├── 1-extract.zsh               ← stage 1 (zsh variant)
 │   ├── 2-zendesk-to-ndjson.cmd     ← stage 2: raw → NDJSON
 │   ├── 2-zendesk-to-ndjson.zsh
-│   ├── 3-split-datasets.cmd        ← stage 3: train/val/test splits
-│   ├── 3-split-datasets.zsh
-│   ├── 4-grade-experiment-answers.cmd     ← stage 4: full answer selection
-│   ├── 4-grade-experiment-answers.zsh
-│   ├── 4-grade-experiment-answers-few.cmd ← stage 4: sample run (--limit)
+│   ├── 3-split-datasets.cmd        ← stage 3 (Windows): train/val/test splits
+│   ├── 3-grade-experiment-answers.zsh     ← stage 3 (zsh): full answer selection
+│   ├── 4-grade-experiment-answers.cmd     ← stage 4 (Windows): full answer selection
+│   ├── 4-grade-experiment-answers-few.cmd ← stage 4 (Windows): sample run (--limit)
 │   ├── 4-visualize.cmd             ← optional HTML report (after experiments)
 │   ├── 4-visualize.zsh
-│   ├── 5-export-sft.zsh            ← post–stage 4: messages JSONL under experiment/sft/
+│   ├── 5-export-sft.zsh            ← stage 5: messages JSONL under experiment/sft/
 │   ├── 6-train-sft.zsh             ← stage 6: LoRA SFT from experiment/sft/*.jsonl
+│   ├── 7-export-gguf.zsh           ← stage 7: merge LoRA + export GGUF (for LM Studio)
 │   ├── config/
 │   │   ├── answer_selection.yaml
 │   │   ├── zendesk_author_ids.yaml
@@ -53,7 +53,7 @@ support-trainer/
 │   ├── data/
 │   │   ├── raw_zendesk/            ← per-ticket JSON exports (gitignored)
 │   │   ├── processed/              ← tickets.ndjson, splits (gitignored)
-│   │   └── experiments/            ← stage 4 experiments (answers.jsonl, report.html, …)
+│   │   └── experiments/            ← stage 3 experiments (answers.jsonl, report.html, …)
 │   │       ├── README.md
 │   │       ├── baseline-openai/
 │   │       ├── baseline-qwen35-s/
@@ -61,11 +61,12 @@ support-trainer/
 │   ├── models/                     ← optional local weights (gitignored except .gitkeep)
 │   └── training/                   ← Python package
 │       ├── __init__.py
-│       ├── train/                  ← `python -m training.train` (sft, continue-sft, generate-batch, judge)
+│       ├── train/                  ← `python -m training.train` (sft, continue-sft, generate-batch, judge, export-gguf)
 │       │   ├── sft.py
 │       │   ├── continue_sft.py
 │       │   ├── generate_batch.py
 │       │   ├── judge.py
+│       │   ├── export_gguf.py
 │       │   └── __main__.py
 │       ├── tests/
 │       │   ├── test_body_strip.py

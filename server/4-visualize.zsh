@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
-# Optional HTML report after stage 4 (not a substitute for 4-grade-*.cmd).
+# Optional HTML report after stage 3 (not a substitute for 4-grade-*.cmd).
 # Reads answers.jsonl and joins ticket text via the experiment's config.yaml.
-# Run after 4-grade-experiment-answers when you want report.html.
+# Run after 3-grade-experiment-answers when you want report.html.
 #
 # Usage: ./4-visualize.zsh <experiment-dir> [optional args for visualize-experiment...]
 # Example: ./4-visualize.zsh data/experiments/baseline-qwen35

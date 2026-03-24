@@ -1,14 +1,14 @@
 #!/usr/bin/env zsh
-# Stage 4 — LLM-assisted selection of the best agent answer per ticket.
+# Stage 3 — LLM-assisted selection of the best agent answer per ticket.
 # Runs after stage 2 (tickets.ndjson). See README and config/answer_selection.yaml.
 #
 # Usage:
-#   ./4-grade-experiment-answers.zsh
+#   ./3-grade-experiment-answers.zsh
 #       Full run; forwards all args (same as 4-grade-experiment-answers.cmd).
-#   ./4-grade-experiment-answers.zsh few [extra select-answers args...]
+#   ./3-grade-experiment-answers.zsh few [extra select-answers args...]
 #       Small batch only (same as 4-grade-experiment-answers-few.cmd): adds
-#       --limit N first, default N=5. Override: FEW_LIMIT=10 ./4-grade-experiment-answers.zsh few
-#   Or full runner with explicit cap: ./4-grade-experiment-answers.zsh --limit 10
+#       --limit N first, default N=5. Override: FEW_LIMIT=10 ./3-grade-experiment-answers.zsh few
+#   Or full runner with explicit cap: ./3-grade-experiment-answers.zsh --limit 10
 #
 # Prerequisite: data/processed/tickets.ndjson (e.g. 2-zendesk-to-ndjson).
 # Calls: python -m training.data select-answers

@@ -1,8 +1,8 @@
 #!/usr/bin/env zsh
-# Stage 5 — export SFT messages JSONL from an experiment (post–stage 4).
+# Stage 5 — export SFT messages JSONL from an experiment (post–stage 3).
 # Joins tickets NDJSON + answers.jsonl; writes train/val/test JSONL under <experiment-dir>/sft/.
 #
-# Prerequisite: stage 4 completed for the experiment (answers.jsonl).
+# Prerequisite: stage 3 completed for the experiment (answers.jsonl).
 # Calls: python -m training.data export-sft
 # Docs: README.md, docs/features/zendesk.md
 #

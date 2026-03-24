@@ -23,3 +23,15 @@ build/
 # Optional local model files / exports
 server/models/*
 !server/models/.gitkeep
+server/experiments/*/gguf/
+server/experiments/*/mlx/
+server/experiments/*/adapter/adapter_model.safetensors
+server/experiments/*/training_run.json
+server/experiments/*/training.html
+
+# Experiment checkpoints — large binaries, only needed to resume training
+server/experiments/*/checkpoints/*/adapter_model.safetensors
+server/experiments/*/checkpoints/*/optimizer.pt
+server/experiments/*/checkpoints/*/scheduler.pt
+server/experiments/*/checkpoints/*/rng_state.pth
+server/experiments/*/checkpoints/*/training_args.bin

@@ -57,13 +57,28 @@ def resolve_experiment_dir(artifacts: Path) -> Path:
 
 def load_export_manifest(experiment_dir: Path) -> dict[str, Any]:
     here = _here()
-    p = experiment_dir / "sft" / "export_manifest.json"
+
+    train_cfg = experiment_dir / "training_config.yaml"
+    if not train_cfg.is_file():
+        raise SystemExit(f"chat: missing {train_cfg}. Expected stage-6 experiment dir config.")
+
+    cfg = yaml.safe_load(train_cfg.read_text(encoding="utf-8"))
+    if not isinstance(cfg, dict):
+        raise SystemExit(f"chat: invalid training_config.yaml (not a YAML mapping): {train_cfg}")
+    raw_dataset_dir = cfg.get("dataset_dir")
+    if not isinstance(raw_dataset_dir, str) or not raw_dataset_dir.strip():
+        raise SystemExit(f"chat: training_config.yaml missing dataset_dir: {train_cfg}")
+
+    dataset_dir = raw_dataset_dir.strip()
+    dataset_path = (here / dataset_dir).resolve() if not Path(dataset_dir).is_absolute() else Path(dataset_dir).resolve()
+
+    p = dataset_path / "sft" / "export_manifest.json"
     if not p.is_file():
         try:
             show = experiment_dir.relative_to(here)
         except ValueError:
             show = experiment_dir
-        raise SystemExit(f"chat: missing {p}. Run stage 5: ./5-export-sft.zsh {show}")
+        raise SystemExit(f"chat: missing {p}. Run stage 5: ./5-export-sft.zsh {dataset_path}")
     data = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise SystemExit(f"chat: invalid manifest (not an object): {p}")

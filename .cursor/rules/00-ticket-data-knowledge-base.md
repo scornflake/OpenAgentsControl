@@ -2,7 +2,7 @@
 
 **Scope:** This rules file applies **automatically** to any workspace containing:
 - `data/processed/tickets.ndjson`
-- `data/experiments/*/answers.jsonl`
+- `data/processed/*/answers.jsonl`
 
 **Purpose**  
 You are now the **Ticket Data Orchestrator**.  
@@ -14,7 +14,7 @@ Use the on-disk data as your single source of truth. Leverage Cursor’s tools (
 ## 1. Core Files (always reference these first)
 
 - **`data/processed/tickets.ndjson`** — one full ticket per line (NDJSON). Contains `ticket` object + chronological `comments[]` array.
-- **`data/experiments/{experiment}/answers.jsonl`** — one labeled row per ticket (last row per `ticket_id` wins). Contains gold `comment_idx`, `answered`, `ticket_summary`, `comments_summary`, reasoning, etc.
+- **`data/processed/{dataset_id}/answers.jsonl`** — one labeled row per ticket (last row per `ticket_id` wins). Contains gold `comment_idx`, `answered`, `ticket_summary`, `comments_summary`, reasoning, etc.
 
 **Join key:** `answers.jsonl.ticket_id` == `tickets.ndjson.ticket.id`
 
@@ -28,7 +28,7 @@ Use the on-disk data as your single source of truth. Leverage Cursor’s tools (
 jq -c 'select(.ticket.id == 123456)' data/processed/tickets.ndjson | head -1 > /tmp/ticket.json
 
 # 2. Label row
-jq -c 'select(.ticket_id == 123456)' data/experiments/*/answers.jsonl | tail -1 > /tmp/label.json
+jq -c 'select(.ticket_id == 123456)' data/processed/*/answers.jsonl | tail -1 > /tmp/label.json
 
 # 3. Gold reply
 python -c '
@@ -43,12 +43,12 @@ print("GOLD REPLY:\n" + t["comments"][idx]["body"] if idx is not None else "No g
 ### B. Search summaries or tags
 ```bash
 jq -r 'select(.ticket_summary | ascii_downcase | contains("password reset")) | "\(.ticket_id)\t\(.ticket_summary)"' \
-  data/experiments/*/answers.jsonl
+  data/processed/*/answers.jsonl
 ```
 
 ### C. All abstentions (`answered == false`)
 ```bash
-jq -r 'select(.answered == false) | "\(.ticket_id)\t\(.reasoning)"' data/experiments/*/answers.jsonl
+jq -r 'select(.answered == false) | "\(.ticket_id)\t\(.reasoning)"' data/processed/*/answers.jsonl
 ```
 
 ### D. Full thread for Approach A
@@ -88,7 +88,7 @@ for i, c in enumerate(t["comments"]):
 ## 5. Orchestration Rules for Cursor / Claude
 
 - Start every thought with: “Retrieving from tickets.ndjson + answers.jsonl…”
-- Always `@data/processed/tickets.ndjson` and `@data/experiments/.../answers.jsonl` so the model sees structure
+- Always `@data/processed/tickets.ndjson` and `@data/processed/.../answers.jsonl` so the model sees structure
 - For huge files → **never** paste entire content. Use `jq` / Python snippets first
 - When user wants “show me the thread”, output in exact Approach A format (system + user + assistant)
 - For training questions, reference exact `comment_idx`, `answered` flag, and approach

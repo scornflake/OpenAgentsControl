@@ -1,6 +1,7 @@
 #!/usr/bin/env zsh
-# Stage 6 — LoRA SFT using an experiment’s export-sft JSONL (post–stage 5).
-# Wires --data / --eval-data to <experiment-dir>/sft/{train,val}.jsonl and a default --output.
+# Stage 6 — LoRA SFT using export-sft JSONL from a prepared dataset (post–stage 5).
+# Reads `training_config.yaml` from <experiment-dir>/ to locate `dataset_dir/sft/{train,val}.jsonl`,
+# then runs `training.train sft` with a default --output under <experiment-dir>/artifacts.
 # Loads HF_TOKEN from .env and runs huggingface_hub.login before training (gated models).
 #
 # Prerequisite: `5-export-sft.zsh` (or `python -m training.data export-sft`) so train/val.jsonl exist.
@@ -31,13 +32,35 @@ exp_dir="$1"
 shift
 [[ "$exp_dir" = /* ]] || exp_dir="$HERE/$exp_dir"
 
-train="$exp_dir/sft/train.jsonl"
-val="$exp_dir/sft/val.jsonl"
+train_cfg="$exp_dir/training_config.yaml"
+[[ -f "$train_cfg" ]] || {
+  echo "${0:t}: missing training config: $train_cfg" >&2
+  echo "  Expected: $train_cfg" >&2
+  exit 1
+}
+
+# training_config.yaml fields (minimal):
+# - dataset_dir: path to data/processed/<dataset_id> (relative to server/ is ok)
+# - base_model: Hugging Face model id passed to `training.train sft --model`
+# Optional knobs (passed through when present):
+# - epochs, batch, grad_accum, precision (4bit|bf16), rank, max_seq, eval_batch
+dataset_dir="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('dataset_dir',''))" "$train_cfg")"
+base_model="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('base_model',''))" "$train_cfg")"
+
+[[ -n "$dataset_dir" ]] || { echo "${0:t}: training_config.yaml missing dataset_dir" >&2; exit 1; }
+[[ -n "$base_model" ]] || { echo "${0:t}: training_config.yaml missing base_model" >&2; exit 1; }
+
+if [[ "$dataset_dir" != /* ]]; then
+  dataset_dir="$HERE/$dataset_dir"
+fi
+
+train="$dataset_dir/sft/train.jsonl"
+val="$dataset_dir/sft/val.jsonl"
 default_out="${exp_dir}/artifacts"
 
 if [[ ! -f "$train" ]]; then
   echo "${0:t}: training data not found: $train" >&2
-  echo "  Run export-sft first (stage 5), e.g. ./5-export-sft.zsh <same experiment-dir>" >&2
+  echo "  Run export-sft first (stage 5), e.g. ./5-export-sft.zsh ${dataset_dir}" >&2
   exit 1
 fi
 
@@ -63,7 +86,31 @@ login(token=token, add_to_git_credential=False)
 print('6-train-sft: Hugging Face hub login OK (HF_TOKEN from .env)', file=sys.stderr)
 "
 
-cmd_args=(--data "$train" --output "$default_out")
+cmd_args=(--data "$train" --model "$base_model" --output "$default_out")
+
+# Optional config defaults (only pass when present/non-empty).
+eval "$("$PY" -c "import yaml,sys,shlex; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); 
+def pr(k,v):
+  if v is None:
+    print(f'{k}=\"\"')
+  else:
+    print(f'{k}=' + shlex.quote(str(v)))
+pr('epochs', cfg.get('epochs'))
+pr('batch', cfg.get('batch'))
+pr('grad_accum', cfg.get('grad_accum'))
+pr('rank', cfg.get('rank'))
+pr('max_seq', cfg.get('max_seq'))
+pr('eval_batch', cfg.get('eval_batch'))
+pr('precision', cfg.get('precision'))" "$train_cfg")"
+
+if [[ -n "$epochs" ]]; then cmd_args+=(--epochs "$epochs"); fi
+if [[ -n "$batch" ]]; then cmd_args+=(--batch "$batch"); fi
+if [[ -n "$grad_accum" ]]; then cmd_args+=(--grad-accum "$grad_accum"); fi
+if [[ -n "$rank" ]]; then cmd_args+=(--rank "$rank"); fi
+if [[ -n "$max_seq" ]]; then cmd_args+=(--max-seq "$max_seq"); fi
+if [[ -n "$eval_batch" ]]; then cmd_args+=(--eval-batch "$eval_batch"); fi
+if [[ -n "$precision" ]]; then cmd_args+=(--precision "$precision"); fi
+
 if [[ -f "$val" ]]; then
   cmd_args+=(--eval-data "$val")
 fi

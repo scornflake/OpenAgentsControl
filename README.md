@@ -12,9 +12,9 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `docs/features/zendesk.md` | Zendesk extraction, incremental sync, dataset splits |
 | `server/training/train/` | LoRA SFT and eval: `python -m training.train {sft,continue-sft,generate-batch,judge,export-gguf}` |
 | `server/training/zendesk/` | Zendesk ingest: `pull` (API), `to-ndjson` (stage 2, local only) — [docs/features/zendesk.md](docs/features/zendesk.md) |
-| `server/training/data/` | Stage 4 (`select-answers`), **post–stage-4 SFT export** (`export-sft`), HTML reports — [docs/features/zendesk.md](docs/features/zendesk.md) |
+| `server/training/data/` | Stage 3 (`select-answers`), **post–stage-3 SFT export** (`export-sft`), HTML reports — [docs/features/zendesk.md](docs/features/zendesk.md) |
 | `server/config/sft_export.yaml` | Defaults for `export-sft` (system prompt path, `y_none`, body strip) |
-| `server/config/answer_selection.yaml` | Stage 4 answer-selection config: LLM provider, experiment name, paths |
+| `server/config/answer_selection.yaml` | Stage 3 answer-selection config: LLM provider, dataset name, paths |
 | `server/config/prompts/select_answer_system.txt` / `select_answer_user.txt` | Default system and user templates for answer selection (editable) |
 | `server/setup-venv.cmd` / `server/setup-venv.zsh` | Create `.venv` and install [server/requirements.txt](server/requirements.txt) (not numbered — not part of the extract pipeline) |
 | `server/activate-venv.cmd` / `server/activate-venv.ps1` / `server/activate-venv.zsh` | Activate the project venv in the **current** shell (see Setup) |
@@ -25,10 +25,10 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/4-grade-experiment-answers.cmd` | Windows: stage 4 — full answer-selection run (`python -m training.data select-answers`); forwards args |
 | `server/4-grade-experiment-answers-few.cmd` | Windows: stage 4 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
 | `server/4-visualize.cmd` | Windows: optional HTML report for an experiment (`report.html`); pass experiment dir (e.g. `data\experiments\baseline-qwen35`); not grading — uses `visualize-experiment` |
-| `server/3-grade-experiment-answers.zsh` | macOS/Linux: stage 4 — full answer-selection run (`python -m training.data select-answers`); forwards args |
-| `server/4-visualize.zsh` | macOS/Linux: optional HTML report for an experiment; pass experiment dir |
-| `server/5-export-sft.zsh` | macOS/Linux: stage 5 — messages JSONL under experiment/sft/ |
-| `server/6-train-sft.zsh` | macOS/Linux: stage 6 — LoRA SFT from `<experiment>/sft/train.jsonl` (and `val.jsonl` if present); see script header |
+| `server/3-grade-experiment-answers.zsh` | macOS/Linux: stage 3 — full answer-selection run (`python -m training.data select-answers`); forwards args |
+| `server/4-visualize.zsh` | macOS/Linux: optional HTML report for a processed dataset; pass dataset dir |
+| `server/5-export-sft.zsh` | macOS/Linux: stage 5 — messages JSONL under `processed/<dataset>/sft/` |
+| `server/6-train-sft.zsh` | macOS/Linux: stage 6 — LoRA SFT from `training_config.yaml` in `<experiment>/` (reads processed `<dataset>/sft/*.jsonl`); see script header |
 | `server/7-export-gguf.zsh` | macOS/Linux: stage 7 — merge LoRA adapter and export GGUF (or HF-sharded weights → `artifacts/hf-sharded/` if no `.gguf`) |
 | `server/8-export-merged.zsh` | macOS/Linux: stage 8 — merge LoRA into full HF model under `artifacts/merged-hf/` |
 | `server/9-chat.zsh` | macOS/Linux / WSL2: stage 9 — interactive terminal chat with `merged-hf/`, `hf-sharded/`, or `gguf/` + `llama-cli` |
@@ -39,11 +39,29 @@ Expected data locations (create as needed, all under `server/`):
 - `server/data/raw_zendesk/` — raw per-ticket JSON + `sync_state.json` (Zendesk pull; see feature doc)
 - `server/data/processed/tickets.ndjson` — stage 2 output (all tickets, projected NDJSON)
 - `server/data/processed/{train,val,test}.ndjson` — optional **manual** NDJSON shards (e.g. Windows `3-split-datasets.cmd`); **not** used by `export-sft`, which builds `sft/{train,val,test}.jsonl` from `tickets.ndjson` + `answers.jsonl`
-- `server/data/experiments/{experiment}/` — stage 3 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
-- `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` — **post–stage-4** `messages` JSONL from `python -m training.data export-sft` (manifest: `export_manifest.json`). Pass these paths explicitly to `python -m training.train` (see below).
-- `server/data/experiments/{experiment}/artifacts/` — stages 6–8 and eval: LoRA adapter, checkpoints, `training_run.json`, optional `gguf/` or `hf-sharded/`, `merged-hf/`, `generations/`, `eval_results.jsonl`, etc. (see [server/data/experiments/README.md](server/data/experiments/README.md)).
+- `server/data/processed/{dataset_id}/` — stage 3 answer-selection dataset bundle (answers.jsonl, parse_failures.jsonl, snapshots, summary)
+- `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl` — **post–stage-3** `messages` JSONL from `python -m training.data export-sft` (manifest: `export_manifest.json`). Pass these paths explicitly to `python -m training.train` (see below).
+- `server/data/experiments/{experiment}/` — stage 6–8 training outputs: `training_config.yaml` + `artifacts/` (LoRA adapter, checkpoints, `training_run.json`, optional `gguf/` or `hf-sharded/`, `merged-hf/`, `generations/`, `eval_results.jsonl`, etc.). See [server/data/experiments/README.md](server/data/experiments/README.md).
 - `server/data/replay_buffer.jsonl` — optional replay JSONL for `python -m training.train continue-sft --replay ...`
 - `server/models/<repo-name>/` — optional local weights / exports (gitignored except `server/models/.gitkeep`)
+
+## Migration: `data/processed/` vs `data/experiments/`
+
+Stage outputs are now split:
+
+1. **Stage 3 + Stage 5** write to `server/data/processed/<dataset_id>/` (`answers.jsonl`, frozen answer-selection YAML + prompt snapshots, and `sft/{train,val,test}.jsonl`).
+2. **Stage 6+** training outputs write to `server/data/experiments/<train_name>/` (`training_config.yaml` + `artifacts/`).
+
+If you have older runs created before this split:
+
+- Re-run stage 3 `select-answers` to regenerate `data/processed/<dataset_id>/` (recommended; older prompt/config snapshot naming doesn’t automatically carry over cleanly).
+- Create `data/experiments/<train_name>/training_config.yaml` with at least:
+  - `dataset_dir: data/processed/<dataset_id>` (path to the prepared dataset)
+  - `base_model: <HF model id>`
+- Run stage 5 export on the prepared dataset directory:
+  - `./5-export-sft.zsh data/processed/<dataset_id>`
+- Run stage 6 training on the training experiment directory:
+  - `./6-train-sft.zsh data/experiments/<train_name>`
 
 ## Setup
 
@@ -119,11 +137,11 @@ Default output: `data/processed/tickets.ndjson`. Override paths: `python -m trai
 
 ## Train / val / test for SFT
 
-**Labeled SFT splits** are produced by **`python -m training.data export-sft`** (hash or temporal split on ticket ids), which writes `data/experiments/<exp>/sft/{train,val,test}.jsonl`. The old `python -m training.data split` helper (separate NDJSON shards of all tickets) was removed as redundant with that flow.
+**Labeled SFT splits** are produced by **`python -m training.data export-sft`** (hash or temporal split on ticket ids), which writes `data/processed/<dataset_id>/sft/{train,val,test}.jsonl`. The old `python -m training.data split` helper (separate NDJSON shards of all tickets) was removed as redundant with that flow.
 
 If you still want **raw** NDJSON shards for other tooling, use **`3-split-datasets.cmd`** on Windows (local script; not part of the default pipeline).
 
-## Answer selection (stage 4)
+## Answer selection (stage 3)
 
 After `tickets.ndjson` exists, run stage 3 to identify the best agent reply per ticket. The LLM must return **JSON** constrained by a fixed schema (enforced by the API). Configure the backend via the `provider:` field in `config/answer_selection.yaml`:
 
@@ -156,29 +174,30 @@ openai_compat:
 
 **Windows:** from the `server/` directory, `4-grade-experiment-answers.cmd` runs a full pass (extra args forwarded). For a short test run, `4-grade-experiment-answers-few.cmd` adds `--limit 5` by default; set `FEW_LIMIT=10` before calling to change the cap, or use `4-grade-experiment-answers.cmd --limit 10`.
 
-To **browse** selections in a static HTML report (joins `answers.jsonl` with ticket text from the NDJSON path in the experiment snapshot), run `4-visualize.cmd data\experiments\<name>` or `python -m training.data visualize-experiment --experiment-dir ...` (writes `report.html` in the experiment folder).
+To **browse** selections in a static HTML report (joins `answers.jsonl` with ticket text from the NDJSON path in the dataset snapshot), run `4-visualize.cmd data\processed\<dataset-id>` or `python -m training.data visualize-experiment --dataset-dir ...` (writes `report.html` in the dataset folder).
 
-Each experiment creates a folder under `data/experiments/{experiment}/` containing:
-- `config.yaml` / `prompt_system.txt` / `prompt_user.txt` — frozen snapshots for reproducibility
+Each prepared dataset creates a folder under `data/processed/{dataset_id}/` containing:
+- `answer_selection.yaml` — frozen config snapshot (prompt file paths are rewritten to the local basenames)
+- `select_answer_system.txt` / `select_answer_user.txt` — frozen prompt templates
 - `answers.jsonl` — one entry per ticket with `comment_idx`, `confidence`, and `reasoning`
 - `parse_failures.jsonl` — if the LLM output cannot be validated (invalid JSON vs schema, or index out of range), one JSON object per line: `ticket_id`, `reason`, `system_prompt`, `user_prompt`, `llm_response`, `created_at`. Those tickets are **not retried** on later runs; delete a line or the file to force a retry.
 - `experiment_summary.md` — run stats including a confidence breakdown and the prompt used
 
 Re-runs of the same experiment only process unmapped tickets (append-only). To try a different prompt or model, change `experiment:` in the config and re-run for a fresh experiment folder.
 
-The default templates live at `config/prompts/select_answer_system.txt` and `config/prompts/select_answer_user.txt`. Override per-experiment by changing `system_prompt_file:` / `user_prompt_file:` in the config before the first run, or by placing `prompt_system.txt` and `prompt_user.txt` directly in the experiment folder.
+The default templates live at `config/prompts/select_answer_system.txt` and `config/prompts/select_answer_user.txt`. Override per-dataset by changing `system_prompt_file:` / `user_prompt_file:` in the config before the first run.
 
-## SFT dataset export (after stage 4)
+## SFT dataset export (after stage 3)
 
 Join `tickets.ndjson` with an experiment’s `answers.jsonl`, apply Approach **A** or **B**, and write train/val/test **`messages`** JSONL (hash or time-ordered split). From the `server/` directory:
 
 ```bash
-python -m training.data export-sft --experiment-dir data/experiments/my-exp --base-dir . --split temporal
+python -m training.data export-sft --dataset-dir data/processed/my-dataset --base-dir . --split temporal
 ```
 
-See `python -m training.data export-sft --help` (`--approach`, `--answered-only`, `--as-of`, `--config`, etc.). Outputs default to `data/experiments/{experiment}/sft/`.
+See `python -m training.data export-sft --help` (`--approach`, `--answered-only`, `--as-of`, `--config`, etc.). Outputs default to `data/processed/{dataset_id}/sft/`.
 
-**Stage 6 (zsh):** from `server/`, `./6-train-sft.zsh data/experiments/<name>` runs `python -m training.train sft` with `--data` / `--eval-data` under that experiment’s `sft/` folder and default `--output data/experiments/<name>/artifacts`. The script loads **`HF_TOKEN`** from `server/.env` and logs in to Hugging Face first (for gated base models). Pass extra args after the experiment dir (e.g. `--epochs 2 --output other/path/artifacts`).
+**Stage 6 (zsh):** from `server/`, `./6-train-sft.zsh data/experiments/<train-name>` runs `python -m training.train sft` and reads `training_config.yaml` from `<train-name>/` to locate the prepared dataset under `data/processed/<dataset_id>/sft/`. Default output is `data/experiments/<train-name>/artifacts/`. The script loads **`HF_TOKEN`** from `server/.env` and logs in to Hugging Face first (for gated base models). Pass extra args after the experiment dir (e.g. `--epochs 2 --output other/path/artifacts`).
 
 If you hit **CUDA out-of-memory** during validation or long-context runs, try `--eval-batch 1`, reduce `--batch` while increasing `--grad-accum`, or lower `--max-seq` (see the header of [`server/6-train-sft.zsh`](server/6-train-sft.zsh)).
 
@@ -187,7 +206,7 @@ If you hit **CUDA out-of-memory** during validation or long-context runs, try `-
 From the `server/` directory:
 
 ```bash
-python -m training.train sft --data data/experiments/my-exp/sft/train.jsonl --eval-data data/experiments/my-exp/sft/val.jsonl --output data/experiments/my-exp/artifacts
+python -m training.train sft --data data/processed/<dataset_id>/sft/train.jsonl --eval-data data/processed/<dataset_id>/sft/val.jsonl --output data/experiments/<train-name>/artifacts
 ```
 
 Adapter weights are written to `data/experiments/my-exp/artifacts/adapter/`.
@@ -199,7 +218,7 @@ Adapter weights are written to `data/experiments/my-exp/artifacts/adapter/`.
 From the `server/` directory:
 
 ```bash
-python -m training.train continue-sft --prev-adapter data/experiments/my-exp/artifacts/adapter --output data/experiments/my-exp/artifacts-run2 --new-data data/experiments/my-exp/sft/train.jsonl --eval-data data/experiments/my-exp/sft/val.jsonl
+python -m training.train continue-sft --prev-adapter data/experiments/my-exp/artifacts/adapter --output data/experiments/my-exp/artifacts-run2 --new-data data/processed/<dataset_id>/sft/train.jsonl --eval-data data/processed/<dataset_id>/sft/val.jsonl
 ```
 
 ## Evaluation (example)
@@ -207,7 +226,7 @@ python -m training.train continue-sft --prev-adapter data/experiments/my-exp/art
 Set **`OPENAI_API_KEY`** (and optionally **`OPENAI_BASE_URL`** for a local gateway), then from the `server/` directory:
 
 ```bash
-python -m training.train generate-batch --model gpt-4o-mini --test data/experiments/my-exp/sft/test.jsonl
+python -m training.train generate-batch --model gpt-4o-mini --test data/processed/<dataset_id>/sft/test.jsonl
 python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/experiments/my-exp
 ```
 

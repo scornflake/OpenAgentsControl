@@ -7,7 +7,7 @@ so prompt-path resolution logic is never duplicated.
 
 Frozen config contract
 ----------------------
-When ``init_experiment`` seeds a new folder it rewrites ``system_prompt_file``
+When ``init_prepared_dataset`` seeds a new folder it rewrites ``system_prompt_file``
 and ``user_prompt_file`` to bare basenames before writing the YAML snapshot.
 The experiment folder is therefore self-contained:
 
@@ -36,7 +36,6 @@ ANSWER_SELECTION_REQUIRED_KEYS: frozenset[str] = frozenset({
     "system_prompt_file",
     "user_prompt_file",
     "input",
-    "output_dir",
     "agent_ids_config",
 })
 
@@ -102,7 +101,7 @@ def resolve_prompt_paths(cfg: dict[str, Any], exp_dir: Path) -> tuple[Path, Path
 def rewrite_prompt_paths(cfg: dict[str, Any]) -> dict[str, Any]:
     """Return a shallow copy of *cfg* with prompt paths replaced by bare basenames.
 
-    Used by ``init_experiment`` before writing the frozen config snapshot so the
+    Used by ``init_prepared_dataset`` before writing the frozen config snapshot so the
     YAML only references files that sit alongside it in the experiment folder.
     """
     result = copy.copy(cfg)

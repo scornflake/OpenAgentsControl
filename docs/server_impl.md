@@ -3,7 +3,7 @@
 This document explores a **dynamic web stack** for reviewing experiment results and curating labels at dataset scale (on the order of **~6k rows** in `answers.jsonl` in the current labeled export). It treats only two **canonical inputs**:
 
 - **`server/data/processed/tickets.ndjson`** — one ticket record per line (`ticket`, `comments[]`, etc.).
-- **`server/data/experiments/<experiment>/answers.jsonl`** — one label row per `ticket_id` from the answer-selection run (`answered`, `comment_idx`, `comment_id`, summaries, confidence, etc.).
+- **`server/data/processed/<dataset_id>/answers.jsonl`** — one label row per `ticket_id` from the answer-selection run (`answered`, `comment_idx`, `comment_id`, summaries, confidence, etc.).
 
 Everything else (overrides, confirmed eval sets, exports) is **derived** from those files plus your curation.
 

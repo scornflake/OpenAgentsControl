@@ -13,7 +13,7 @@ Related: [DATA_FORMAT.md](../training/DATA_FORMAT.md) (processed tickets, labels
 | **Manager CLI** | `python -m training.zendesk` from **`server/`** directory | Subcommands `pull`, `to-ndjson` |
 | **Stage 1 — pull** | Time-based incremental ticket export + comments | `data/raw_zendesk/{ticket_id}.json` + `data/raw_zendesk/sync_state.json` |
 | **Stage 2 — raw → NDJSON** | YAML field projection + validation (optional `--full`) | `data/processed/tickets.ndjson` (default; override `--output`) |
-| **Stage 4 — answer selection** | LLM picks gold agent comment per ticket | `python -m training.data select-answers` |
+| **Stage 3 — answer selection** | LLM picks gold agent comment per ticket | `python -m training.data select-answers` |
 | **Stage 5 — SFT export** | Join NDJSON + `answers.jsonl` → train/val/test **`messages` JSONL** (hash or temporal split) | `python -m training.data export-sft` ([DATA_FORMAT.md](../training/DATA_FORMAT.md)) |
 
 ### Environment variables (stage 1)
@@ -97,7 +97,7 @@ python -m training.zendesk to-ndjson [--data-dir data/raw_zendesk] [--output dat
 ### Checklist
 
 - [ ] Define **split policy** (time-based holdout, ticket-id hash, stratification by category, etc.) — avoid leakage (same ticket or thread in both train and eval).
-- [ ] Reserve a **test** set used only for batch generation / API eval (e.g. `data/experiments/<exp>/sft/test.jsonl` from `export-sft`).
+- [ ] Reserve a **test** set used only for batch generation / API eval (e.g. `data/processed/<dataset_id>/sft/test.jsonl` from `export-sft`).
 - [ ] Reserve a **validation** set for tuning, early stopping, or human spot-checks (if not using test for that).
 - [ ] Build the **training** pool; **exclude** test/validation ticket ids strictly.
 - [x] Convert labeled data to training/eval JSONL per [DATA_FORMAT.md](../training/DATA_FORMAT.md): `python -m training.data export-sft` (join `tickets.ndjson` + experiment `answers.jsonl`; Approach A or B).

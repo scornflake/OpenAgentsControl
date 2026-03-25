@@ -4,8 +4,8 @@ For each ticket in tickets.ndjson, identify which comment is the best agent
 reply for use as a training target, or record ``answered: false`` when no agent
 message qualifies. The LLM returns **JSON** matching
 ``training.data.select_answer_schema.SELECT_ANSWER_JSON_SCHEMA`` (enforced by
-the API provider). Results are persisted per-experiment under
-``data/experiments/{experiment}/answers.jsonl`` with frozen config and prompt
+the API provider). Results are persisted per-prepared-dataset under
+``data/processed/{experiment}/answers.jsonl`` with frozen config and prompt
 snapshots so runs are reproducible.
 
 Each answer row includes ``answered`` (boolean): ``True`` when the chosen
@@ -69,8 +69,8 @@ def load_config(path: Path) -> dict[str, Any]:
 # Experiment folder initialisation (snapshots)
 # ---------------------------------------------------------------------------
 
-def init_experiment(cfg: dict[str, Any], cfg_path: Path) -> Path:
-    """Create or resume an experiment folder, returning its path.
+def init_prepared_dataset(cfg: dict[str, Any], cfg_path: Path) -> Path:
+    """Create or resume a prepared dataset folder, returning its path.
 
     On first run, copies prompt files with their original basenames and writes
     a frozen config snapshot with ``system_prompt_file`` / ``user_prompt_file``
@@ -84,7 +84,7 @@ def init_experiment(cfg: dict[str, Any], cfg_path: Path) -> Path:
         cfg["user_prompt_file"]             → <exp_dir>/<basename>
     """
     exp_name: str = cfg["experiment"]
-    out_dir = Path(cfg["output_dir"]) / exp_name
+    out_dir = Path("data/processed") / exp_name
     out_dir.mkdir(parents=True, exist_ok=True)
 
     frozen_cfg_path = out_dir / cfg_path.name
@@ -116,12 +116,12 @@ def init_experiment(cfg: dict[str, Any], cfg_path: Path) -> Path:
         frozen_cfg_path.write_text(
             yaml.dump(frozen, allow_unicode=True, sort_keys=False), encoding="utf-8"
         )
-        print(f"  Created experiment '{exp_name}'")
+        print(f"  Created prepared dataset '{exp_name}'")
         print(f"    Config:        {frozen_cfg_path.name}")
         print(f"    System prompt: {src_system.name}")
         print(f"    User prompt:   {src_user.name}")
     else:
-        print(f"  Resuming experiment '{exp_name}' (using existing config snapshot)")
+        print(f"  Resuming prepared dataset '{exp_name}' (using existing config snapshot)")
 
     return out_dir
 
@@ -508,7 +508,7 @@ def run_select_answers(
         print(f"select-answers: input not found: {input_path}", file=sys.stderr)
         return 1
 
-    exp_dir = init_experiment(cfg, config_path)
+    exp_dir = init_prepared_dataset(cfg, config_path)
     answers_path = exp_dir / "answers.jsonl"
     parse_failures_path = exp_dir / "parse_failures.jsonl"
 

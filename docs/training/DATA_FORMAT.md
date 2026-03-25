@@ -53,7 +53,7 @@ Bodies may contain HTML; **normalization** for training (strip HTML, collapse wh
 
 ## 2. `answers.jsonl` (per experiment)
 
-**Location:** `data/experiments/{experiment}/answers.jsonl`.
+**Location:** `data/processed/{dataset_id}/answers.jsonl`.
 
 **Format:** one JSON object per line, **append-only** across resumed runs; last row per `ticket_id` wins when deduplicating (see `select-answers` implementation).
 
@@ -78,7 +78,7 @@ Schema for successful LLM output is defined in [`select_answer_schema.py`](../..
 
 ### Parse-failure stub (`parse_failed: true`)
 
-When the model output cannot be validated, a stub row is still appended for debugging (and the same ticket is listed in `parse_failures.jsonl`). Stub rows include e.g. `parse_failed`, `parse_failure_reason`, `source: "llm_parse_fail"`, nullable `comment_idx` / `answered` / summaries, and raw `llm_response`. These rows **do not** count as mapped labels until a later successful row exists for the same `ticket_id` (see [`server/data/experiments/README.md`](../../server/data/experiments/README.md)).
+When the model output cannot be validated, a stub row is still appended for debugging (and the same ticket is listed in `parse_failures.jsonl`). Stub rows include e.g. `parse_failed`, `parse_failure_reason`, `source: "llm_parse_fail"`, nullable `comment_idx` / `answered` / summaries, and raw `llm_response`. These rows **do not** count as mapped labels until a later successful row exists for the same `ticket_id` (see [`server/data/processed/README.md`](../../server/data/processed/README.md)).
 
 ---
 
@@ -159,7 +159,7 @@ Illustrative only; field order and wording should stay consistent across train a
 }
 ```
 
-Default output: `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` from `python -m training.data export-sft` (see [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)). Point `python -m training.train sft` at `.../sft/train.jsonl` (and optionally `.../sft/val.jsonl` for eval).
+Default output: `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl` from `python -m training.data export-sft` (see [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)). Point `python -m training.train sft` at `.../sft/train.jsonl` (and optionally `.../sft/val.jsonl` for eval).
 
 ---
 

@@ -225,7 +225,7 @@ def assign_temporal_split(
 
 def run_export_sft(
     *,
-    experiment_dir: Path,
+    dataset_dir: Path,
     sft_config_path: Path | None,
     approach: ApproachName,
     answered_only: bool,
@@ -238,10 +238,10 @@ def run_export_sft(
     out_dir: Path | None,
     base_dir: Path | None,
 ) -> int:
-    """Build train/val/test JSONL under ``out_dir`` (default: experiment_dir/sft). Return exit code."""
+    """Build train/val/test JSONL under ``out_dir`` (default: dataset_dir/sft). Return exit code."""
     base = base_dir if base_dir is not None else Path.cwd()
-    exp_dir = experiment_dir.resolve()
-    exp_cfg = load_answer_selection_config(exp_dir)
+    ds_dir = dataset_dir.resolve()
+    exp_cfg = load_answer_selection_config(ds_dir)
 
     sft_path = sft_config_path.resolve() if sft_config_path else (base / "config/sft_export.yaml").resolve()
     sft_cfg = _load_yaml_mapping(sft_path)
@@ -259,7 +259,7 @@ def run_export_sft(
         return 1
     agent_path = (base / agent_rel).resolve() if not Path(agent_rel).is_absolute() else Path(agent_rel)
 
-    answers_path = exp_dir / "answers.jsonl"
+    answers_path = ds_dir / "answers.jsonl"
     if not answers_path.is_file():
         print(f"export-sft: answers.jsonl not found: {answers_path}", file=sys.stderr)
         return 1
@@ -284,9 +284,9 @@ def run_export_sft(
     elif "date_window" in exp_cfg and exp_cfg["date_window"] is not None:
         bounds = parse_date_window_from_config(exp_cfg)
 
-    experiment_name = exp_cfg.get("experiment", exp_dir.name)
+    experiment_name = exp_cfg.get("experiment", ds_dir.name)
     if not isinstance(experiment_name, str):
-        experiment_name = str(exp_dir.name)
+        experiment_name = str(ds_dir.name)
 
     agent_ids = _load_agent_ids(agent_path)
     ticket_index = _index_tickets(ndjson_path)
@@ -362,7 +362,7 @@ def run_export_sft(
             clean = {k: v for k, v in ex.items() if not k.startswith("__")}
             buckets[sp].append(clean)
 
-    out_root = out_dir.resolve() if out_dir else (exp_dir / "sft")
+    out_root = out_dir.resolve() if out_dir else (ds_dir / "sft")
     out_root.mkdir(parents=True, exist_ok=True)
 
     def _write_split(name: str, rows: list[dict[str, Any]]) -> None:
@@ -381,7 +381,7 @@ def run_export_sft(
 
     manifest: dict[str, Any] = {
         "schema_version": EXPORT_MANIFEST_SCHEMA_VERSION,
-        "experiment_dir": str(exp_dir),
+        "dataset_dir": str(ds_dir),
         "experiment_name": experiment_name,
         "answers_jsonl": str(answers_path),
         "answers_sha256": _sha256_file(answers_path),

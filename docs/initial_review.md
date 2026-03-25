@@ -10,8 +10,8 @@ Full detail, file layout, incremental sync, and sub-checklists: **[docs/features
 
 - [x] **1a — Extraction to local** — complete the [Extraction to local (1a)](features/zendesk.md#extraction-to-local-1a) checklist in the Zendesk doc.
 - [x] **1b — Filtering down to subset** — complete the [Separating into datasets (1b)](features/zendesk.md#separating-into-datasets-1b) checklist in the Zendesk doc.
-- [x] **1c — Answer selection (stage 4)** — LLM-assisted identification of the best agent answer per ticket. Config: `config/answer_selection.yaml`, prompts: `config/prompts/select_answer_system.txt` and `config/prompts/select_answer_user.txt`, output: `data/experiments/{experiment}/`. Run: `python -m training.data select-answers` (from `server/`).
-- [x] **1d — Extraction of datasets** — taking the answer mappings from stage 4 and producing training, test and validation **`messages`** JSONL via `export-sft` (hash or temporal split; no separate stage-3 NDJSON split required)
+- [x] **1c — Answer selection (stage 3)** — LLM-assisted identification of the best agent answer per ticket. Config: `config/answer_selection.yaml`, prompts: `config/prompts/select_answer_system.txt` and `config/prompts/select_answer_user.txt`, output: `data/processed/{dataset_id}/`. Run: `python -m training.data select-answers` (from `server/`).
+- [x] **1d — Extraction of datasets** — taking the answer mappings from stage 3 and producing training, test and validation **`messages`** JSONL via `export-sft` (hash or temporal split; no separate stage-3 NDJSON split required)
 
 ---
 
@@ -19,17 +19,17 @@ Full detail, file layout, incremental sync, and sub-checklists: **[docs/features
 
 - [ ] Pin Python and document CUDA/WSL2 for SFT (see `server/requirements.txt` and [`server/training/train/sft.py`](../server/training/train/sft.py)).
 - [ ] Add `config/base_config.yaml` (or equivalent) for shared hyperparameters and paths if you want one place to edit runs.
-- [ ] Run initial SFT with `python -m training.train sft --data data/experiments/<exp>/sft/train.jsonl ...`; store adapters under `data/experiments/<exp>/artifacts/adapter/`.
+- [ ] Run initial SFT with `python -m training.train sft --data data/processed/<dataset_id>/sft/train.jsonl ...`; store adapters under `data/experiments/<train_name>/artifacts/adapter/`.
 - [ ] Validate `python -m training.train continue-sft` (alias for `sft` with `--prev-adapter`) against Unsloth's recommended "resume LoRA / incremental data" flow; confirm checkpoint vs adapter semantics.
 
 ---
 
 ### 3. Evaluation
 
-- [ ] Run batch generation: `python -m training.train generate-batch --test data/experiments/<exp>/sft/test.jsonl --model ...` (API key / base URL).
+- [ ] Run batch generation: `python -m training.train generate-batch --test data/processed/<dataset_id>/sft/test.jsonl --model ...` (API key / base URL).
 - [ ] Run generations on the held-out test set; inspect failure modes.
 - [ ] Run `python -m training.train judge --judge-model ...` (OpenAI-compatible API); optionally `--parse-scores`.
-- [ ] Track results per experiment (e.g. under `data/experiments/<exp>/artifacts/generations/` and `artifacts/eval_results.jsonl`).
+- [ ] Track results per training experiment (e.g. under `data/experiments/<train_name>/artifacts/generations/` and `artifacts/eval_results.jsonl`).
 
 ---
 

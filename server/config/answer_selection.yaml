@@ -29,7 +29,6 @@ system_prompt_file: config/prompts/select_answer_system.txt
 user_prompt_file: config/prompts/select_answer_user.txt
 
 input: data/processed/tickets.ndjson
-output_dir: data/experiments
 
 agent_ids_config: config/zendesk_author_ids.yaml
 

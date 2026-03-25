@@ -483,7 +483,7 @@ def _report_script() -> str:
 
 def run_visualize_experiment(
     *,
-    experiment_dir: Path,
+    dataset_dir: Path,
     out_path: Path | None,
     tickets_path: Path | None,
     no_metadata: bool = False,
@@ -492,13 +492,13 @@ def run_visualize_experiment(
     zendesk_subdomain: str | None = None,
     last: str | None = None,
 ) -> int:
-    experiment_dir = experiment_dir.resolve()
-    answers_path = experiment_dir / "answers.jsonl"
+    dataset_dir = dataset_dir.resolve()
+    answers_path = dataset_dir / "answers.jsonl"
     if not answers_path.is_file():
         print(f"visualize-experiment: answers not found: {answers_path}", file=sys.stderr)
         return 1
 
-    cfg = _load_experiment_config(experiment_dir)
+    cfg = _load_experiment_config(dataset_dir)
     input_raw = cfg.get("input")
     if tickets_path is not None:
         ndjson_path = tickets_path
@@ -543,10 +543,10 @@ def run_visualize_experiment(
     else:
         date_bounds = parse_date_window_from_config(cfg)
 
-    out = out_path if out_path is not None else experiment_dir / "report.html"
+    out = out_path if out_path is not None else dataset_dir / "report.html"
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    exp_name = experiment_dir.name
+    exp_name = dataset_dir.name
 
     rows_out: list[dict[str, Any]] = []
     confidences_seen: set[str] = set()

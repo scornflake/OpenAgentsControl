@@ -3,11 +3,11 @@
 # Reads answers.jsonl and joins ticket text via the experiment's answer-selection config.
 # Run after 3-grade-experiment-answers when you want report.html.
 #
-# Usage: ./4-visualize.zsh <experiment-dir> [optional args for visualize-experiment...]
-# Example: ./4-visualize.zsh data/experiments/baseline-qwen35
-# Example: ./4-visualize.zsh data/experiments/baseline-qwen35 --no-metadata
+# Usage: ./4-visualize.zsh <dataset-dir> [optional args for visualize-experiment...]
+# Example: ./4-visualize.zsh data/processed/baseline-qwen35
+# Example: ./4-visualize.zsh data/processed/baseline-qwen35 --no-metadata
 #
-# Calls: python -m training.data visualize-experiment --experiment-dir ...
+# Calls: python -m training.data visualize-experiment --dataset-dir ...
 set -euo pipefail
 cd "$(dirname "$0")" || exit 1
 HERE="$(pwd -P 2>/dev/null || pwd)"
@@ -15,11 +15,11 @@ PY="${HERE}/.venv/bin/python"
 [[ -x "$PY" ]] || PY=python3
 
 if [[ -z "${1:-}" ]]; then
-  echo "Usage: ${0:t} <experiment-dir> [optional args...]" >&2
-  echo "Example: ${0:t} data/experiments/baseline-qwen35" >&2
+  echo "Usage: ${0:t} <dataset-dir> [optional args...]" >&2
+  echo "Example: ${0:t} data/processed/baseline-qwen35" >&2
   exit 1
 fi
 
-exp_dir="$1"
+ds_dir="$1"
 shift
-exec "$PY" -m training.data visualize-experiment --experiment-dir "$exp_dir" "$@"
+exec "$PY" -m training.data visualize-experiment --dataset-dir "$ds_dir" "$@"

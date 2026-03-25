@@ -58,10 +58,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Render answers.jsonl + tickets NDJSON as a static Tailwind HTML report",
     )
     ve.add_argument(
-        "--experiment-dir",
+        "--dataset-dir",
         type=Path,
         required=True,
-        help="Experiment folder containing answers.jsonl and answer-selection config YAML (e.g. data/experiments/baseline-qwen35)",
+        help="Processed dataset folder containing answers.jsonl and answer-selection config YAML (e.g. data/processed/<dataset-id>)",
     )
     ve.add_argument(
         "--out",
@@ -116,10 +116,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="After stage 3: join tickets + answers.jsonl → train/val/test messages JSONL (Approach A or B)",
     )
     ex.add_argument(
-        "--experiment-dir",
+        "--dataset-dir",
         type=Path,
         required=True,
-        help="Experiment folder with answers.jsonl and answer-selection config YAML (e.g. data/experiments/baseline-qwen35-s)",
+        help="Processed dataset folder with answers.jsonl and answer-selection config YAML (e.g. data/processed/<dataset-id>)",
     )
     ex.add_argument(
         "--config",
@@ -203,7 +203,7 @@ def _run_select_answers(args: argparse.Namespace) -> int:
 
 def _run_visualize_experiment_cli(args: argparse.Namespace) -> int:
     return run_visualize_experiment(
-        experiment_dir=args.experiment_dir,
+        dataset_dir=args.dataset_dir,
         out_path=args.out,
         tickets_path=args.tickets,
         no_metadata=args.no_metadata,
@@ -217,7 +217,7 @@ def _run_visualize_experiment_cli(args: argparse.Namespace) -> int:
 def _run_export_sft(args: argparse.Namespace) -> int:
     as_of = parse_as_of_cli(args.as_of)
     return run_export_sft(
-        experiment_dir=args.experiment_dir,
+        dataset_dir=args.dataset_dir,
         sft_config_path=args.config,
         approach=args.approach,
         answered_only=args.answered_only,

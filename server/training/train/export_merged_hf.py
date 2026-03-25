@@ -6,11 +6,9 @@ CLI: ``python -m training.train export-merged-hf --adapter <path> --output <dir>
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 from pathlib import Path
 
-from training.train.unsloth_compat import fast_language_model
+from training.train.sft_common import load_adapter_for_export
 
 
 def main() -> None:
@@ -37,37 +35,14 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    adapter_path = Path(args.adapter).resolve()
-    if not (adapter_path / "adapter_config.json").is_file():
-        print(
-            f"export-merged-hf: adapter_config.json not found in: {adapter_path}",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    max_seq = args.max_seq
-    if max_seq is None:
-        run_json = adapter_path.parent / "training_run.json"
-        if run_json.is_file():
-            try:
-                max_seq = int(json.loads(run_json.read_text(encoding="utf-8")).get("max_seq", 2048))
-            except Exception:
-                max_seq = 2048
-        else:
-            max_seq = 2048
-
+    adapter_path = Path(args.adapter)
     output_dir = Path(args.output).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    FastLanguageModel = fast_language_model()
-
-    print(f"Loading adapter: {adapter_path}  (max_seq={max_seq})")
-    model, tokenizer = FastLanguageModel.from_pretrained(
-        model_name=str(adapter_path),
-        max_seq_length=max_seq,
-        dtype=None,
-        load_in_4bit=True,
+    model, tokenizer, max_seq = load_adapter_for_export(
+        adapter_path, args.max_seq, label="export-merged-hf"
     )
+    print(f"Loaded adapter: {adapter_path.resolve()}  (max_seq={max_seq})")
 
     # Prefer Unsloth merged export when available.
     save_merged = getattr(model, "save_pretrained_merged", None)

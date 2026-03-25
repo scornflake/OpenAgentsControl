@@ -1,4 +1,4 @@
-"""Tests for SFT export (split + helpers)."""
+"""Tests for SFT export helpers (temporal split, as-of parsing)."""
 
 from __future__ import annotations
 

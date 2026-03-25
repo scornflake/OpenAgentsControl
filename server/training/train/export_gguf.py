@@ -1,5 +1,5 @@
 """Merge a LoRA adapter into its base model and export (GGUF or HF sharded weights).
-w
+
 The runtime may write ``*.gguf`` files, or only Hugging Face–sharded weights. If the
 output directory was named ``gguf`` but contains no ``*.gguf`` files, it is renamed to
 ``hf-sharded`` so paths match on-disk content.
@@ -10,9 +10,10 @@ CLI: ``python -m training.train export-gguf --adapter <path> --output <dir> [--q
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
+
+from training.train.sft_common import load_adapter_for_export
 
 _QUANT_CHOICES = ["q4_k_m", "q5_k_m", "q8_0", "f16", "bf16", "q2_k", "q3_k_m"]
 _QUANT_DEFAULT = "q8_0"
@@ -49,41 +50,14 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    adapter_path = Path(args.adapter).resolve()
-    if not (adapter_path / "adapter_config.json").is_file():
-        print(
-            f"export-gguf: adapter_config.json not found in: {adapter_path}",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    # Read max_seq from the adjacent training_run.json if not supplied explicitly.
-    max_seq = args.max_seq
-    if max_seq is None:
-        run_json = adapter_path.parent / "training_run.json"
-        if run_json.is_file():
-            try:
-                max_seq = int(json.loads(run_json.read_text(encoding="utf-8")).get("max_seq", 2048))
-            except Exception:
-                max_seq = 2048
-        else:
-            max_seq = 2048
-
+    adapter_path = Path(args.adapter)
     output_dir = Path(args.output).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    from training.train.unsloth_compat import fast_language_model
-
-    FastLanguageModel = fast_language_model()
-
-    print(f"Loading adapter: {adapter_path}  (max_seq={max_seq})")
-    model, tokenizer = FastLanguageModel.from_pretrained(
-        model_name=str(adapter_path),
-        max_seq_length=max_seq,
-        dtype=None,  # auto
-        load_in_4bit=True,
+    model, tokenizer, max_seq = load_adapter_for_export(
+        adapter_path, args.max_seq, label="export-gguf"
     )
-
+    print(f"Loaded adapter: {adapter_path.resolve()}  (max_seq={max_seq})")
     print(f"Exporting GGUF  quant={args.quant}  →  {output_dir}")
     model.save_pretrained_gguf(str(output_dir), tokenizer, quantization_method=args.quant)
 

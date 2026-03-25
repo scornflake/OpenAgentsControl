@@ -1,14 +1,21 @@
-"""Shared pieces for ``sft`` and ``continue_sft`` CLIs (Unsloth + TRL)."""
+"""Shared pieces for SFT training and export (Unsloth + TRL)."""
 
 from __future__ import annotations
 
 import inspect
+import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from training.train.trl_compat import build_sft_trainer
-from training.train.unsloth_compat import ensure_hf_tokenizer
+from training.train.unsloth_compat import (
+    LoadPrecision,
+    ensure_hf_tokenizer,
+    fast_language_model,
+    unsloth_load_kwargs,
+)
 
 
 @dataclass(frozen=True)
@@ -93,3 +100,48 @@ def train_and_save_adapter(
     model.save_pretrained(str(adapter))
     ensure_hf_tokenizer(model_name_for_tokenizer, tokenizer).save_pretrained(str(adapter))
     return trainer
+
+
+def load_adapter_for_export(
+    adapter_path: Path,
+    max_seq_override: int | None,
+    *,
+    label: str = "export",
+) -> tuple[Any, Any, int]:
+    """Load Unsloth model+tokenizer from an adapter dir; resolve ``max_seq`` from ``training_run.json`` if omitted."""
+    adapter_path = adapter_path.resolve()
+    if not (adapter_path / "adapter_config.json").is_file():
+        print(
+            f"{label}: adapter_config.json not found in: {adapter_path}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+
+    max_seq = max_seq_override
+    load_precision: LoadPrecision = "4bit"
+    run_json = adapter_path.parent / "training_run.json"
+    if run_json.is_file():
+        try:
+            data = json.loads(run_json.read_text(encoding="utf-8"))
+            if max_seq is None:
+                max_seq = int(data.get("max_seq", 2048))
+            lp = data.get("load_precision")
+            if lp == "4bit" or lp == "bf16":
+                load_precision = lp
+        except Exception:
+            if max_seq is None:
+                max_seq = 2048
+    elif max_seq is None:
+        max_seq = 2048
+
+    load_kw = unsloth_load_kwargs(load_precision)
+    print(f"{label}: load_precision={load_precision}")
+
+    FastLanguageModel = fast_language_model()
+    model, tokenizer = FastLanguageModel.from_pretrained(
+        model_name=str(adapter_path),
+        max_seq_length=max_seq,
+        dtype=None,
+        **load_kw,
+    )
+    return model, tokenizer, max_seq

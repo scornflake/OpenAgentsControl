@@ -7,7 +7,7 @@ This document explores a **dynamic web stack** for reviewing experiment results 
 
 Everything else (overrides, confirmed eval sets, exports) is **derived** from those files plus your curation.
 
-**Training objectives, splits, and recipe options (Approaches A–C, abstention, \(y_{\mathrm{none}}\), summary caveats)** are documented in [training_function2.md](training/training_function2.md). This file does not repeat that methodology; it only connects **UI and data plumbing** to it.
+**Training objectives, splits, and recipe options (Approaches A–C, abstention, \(y_{\mathrm{none}}\), summary caveats)** are documented in [ticket_answering_methodology.md](training/ticket_answering_methodology.md). This file does not repeat that methodology; it only connects **UI and data plumbing** to it.
 
 **Design constraints:** paginated (or cursor-based) row lists, load full `comments[]` on demand, server-side search/filter (`ticket_id`, date, `answered`, confidence, override state, confirmed-eval membership), and persistent overrides without mutating `answers.jsonl`.
 
@@ -19,11 +19,11 @@ Everything else (overrides, confirmed eval sets, exports) is **derived** from th
 
 Canonical conversation export. Each line has `ticket` (e.g. `id`, `subject`, `description`, timestamps, tags) and **`comments[]`** in chronological order (`id`, `author_id`, `body`, `public`, `created_at`, attachments metadata).
 
-**Size relationship:** the full NDJSON can be **larger** than the labeled set (e.g. on the order of **~11k** tickets vs **~6k** labeled rows in a recent snapshot—see [training_function2.md §6](training/training_function2.md#6-quick-empirical-notes-this-export-only)). Not every ticket has a row in `answers.jsonl`.
+**Size relationship:** the full NDJSON can be **larger** than the labeled set (e.g. on the order of **~11k** tickets vs **~6k** labeled rows in a recent snapshot—see [ticket_answering_methodology.md §6](training/ticket_answering_methodology.md#6-quick-empirical-notes-this-export-only)). Not every ticket has a row in `answers.jsonl`.
 
 ### 1.2 `answers.jsonl` (per experiment)
 
-Immutable **machine output** for a given run (model, prompts, run metadata). Fields relevant to review and to downstream joins include at least **`ticket_id`**, **`answered`**, **`comment_idx`**, **`comment_id`**, **`confidence`**, and the LLM-written **`ticket_summary`** / **`comments_summary`** (treat as **noisy** auxiliary text per [training_function2.md §1.2](training/training_function2.md#12-answersjsonl-derived-labels)).
+Immutable **machine output** for a given run (model, prompts, run metadata). Fields relevant to review and to downstream joins include at least **`ticket_id`**, **`answered`**, **`comment_idx`**, **`comment_id`**, **`confidence`**, and the LLM-written **`ticket_summary`** / **`comments_summary`** (treat as **noisy** auxiliary text per [ticket_answering_methodology.md §1.2](training/ticket_answering_methodology.md#12-answersjsonl-derived-labels)).
 
 Treat the file as **read-only** in the UI; corrections go in overrides.
 
@@ -50,17 +50,17 @@ A practical pattern is **SQLite for the app** plus optional **export to JSONL** 
 
 ### 1.4 Human-confirmed eval / audit set (new)
 
-Separate from fixing bad labels: a **fixed set of `ticket_id`s** (e.g. on the order of **100**) that you mark as **reviewed** for offline evaluation, regression checks, or calibration of “false automation” vs “false abstention” (see [training_function2.md §2](training/training_function2.md#2-train--test-methodology-shared-concerns)).
+Separate from fixing bad labels: a **fixed set of `ticket_id`s** (e.g. on the order of **100**) that you mark as **reviewed** for offline evaluation, regression checks, or calibration of “false automation” vs “false abstention” (see [ticket_answering_methodology.md §2](training/ticket_answering_methodology.md#2-train--test-methodology-shared-concerns)).
 
 Persist as e.g. `eval_confirmed.json` with `ticket_ids`, purpose string, and optional link to a dataset bundle id.
 
-Downstream **joins** (for any training approach in [training_function2.md](training/training_function2.md)) should use:
+Downstream **joins** (for any training approach in [ticket_answering_methodology.md](training/ticket_answering_methodology.md)) should use:
 
 1. `tickets.ndjson` (filter to the ticket ids you need),
 2. **merged** labels (answers + overrides),
-3. A **split policy** aligned with [training_function2.md §2](training/training_function2.md#2-train--test-methodology-shared-concerns) — **ticket-level** splits, preferably **time-based** for deployment realism, **ticket-disjoint** train/test.
+3. A **split policy** aligned with [ticket_answering_methodology.md §2](training/ticket_answering_methodology.md#2-train--test-methodology-shared-concerns) — **ticket-level** splits, preferably **time-based** for deployment realism, **ticket-disjoint** train/test.
 
-The server does not need to implement SFT losses or \(y_{\mathrm{none}}\) text; it needs to **serve consistent ids and merged labels** so export scripts can build Approach A / B / C datasets as described in [training_function2.md](training/training_function2.md).
+The server does not need to implement SFT losses or \(y_{\mathrm{none}}\) text; it needs to **serve consistent ids and merged labels** so export scripts can build Approach A / B / C datasets as described in [ticket_answering_methodology.md](training/ticket_answering_methodology.md).
 
 ---
 
@@ -132,14 +132,14 @@ Same API role as B with a smaller, non-Next front-end bundle.
 | `GET /datasets/{id}/tickets/{ticket_id}` | Thread from NDJSON + merged label + override metadata. |
 | `PATCH /datasets/{id}/overrides/{ticket_id}` | Upsert override fields. |
 | `POST /datasets/{id}/eval-confirm` | Add/remove `ticket_id` from the confirmed eval set. |
-| `POST /datasets/{id}/export` | Run a repo script that joins NDJSON + merged labels into **recipe-specific** artifacts (per [training_function2.md](training/training_function2.md)); write to a run directory with manifest (paths, git hash, answers hash). |
+| `POST /datasets/{id}/export` | Run a repo script that joins NDJSON + merged labels into **recipe-specific** artifacts (per [ticket_answering_methodology.md](training/ticket_answering_methodology.md)); write to a run directory with manifest (paths, git hash, answers hash). |
 | `POST /datasets/{id}/train` (optional) | Subprocess or job runner invoking your training entrypoint with a frozen config—**loose** requirement; see below. |
 
 ---
 
 ## 5. Training kickoff (loose requirement)
 
-Training **recipes** (full-thread vs summary-conditioned vs two-stage) and **metrics** live in [training_function2.md](training/training_function2.md). For this server:
+Training **recipes** (full-thread vs summary-conditioned vs two-stage) and **metrics** live in [ticket_answering_methodology.md](training/ticket_answering_methodology.md). For this server:
 
 - **Minimal:** button or CLI runs a **subprocess** with env and paths pinned; capture logs to a file.
 - **Heavier:** queue workers only if multiple concurrent jobs or isolation matters.
@@ -167,4 +167,4 @@ Contract: **immutable inputs** for a run (exported bundle + config + data hashes
 | Dynamic server | Pagination, lazy detail, server-side filters |
 | **Option A** | Best cost/benefit to validate the workflow |
 
-This keeps **only those two file types** as the ground-truth inputs, makes **curation** explicit, and stays aligned with the **data-only training discussion** in [training_function2.md](training/training_function2.md).
+This keeps **only those two file types** as the ground-truth inputs, makes **curation** explicit, and stays aligned with the **data-only training discussion** in [ticket_answering_methodology.md](training/ticket_answering_methodology.md).

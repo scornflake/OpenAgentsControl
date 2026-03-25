@@ -1,13 +1,13 @@
 # Data formats (processed tickets, labels, and SFT export)
 
-This document is the **field-level** reference for on-disk artifacts used to build training and evaluation data. **Training methodology** (temporal cut, abstention target \(y_{\mathrm{none}}\), splits, metrics) lives in [training_function2.md](training_function2.md).
+This document is the **field-level** reference for on-disk artifacts used to build training and evaluation data. **Training methodology** (temporal cut, abstention target \(y_{\mathrm{none}}\), splits, metrics) lives in [ticket_answering_methodology.md](ticket_answering_methodology.md).
 
 **Layout:**
 
 1. [`tickets.ndjson`](#1-ticketsndjson) — stage 2: one Zendesk ticket per line (projected fields).
 2. [`answers.jsonl`](#2-answersjsonl-per-experiment) — stage 4: one labeled row per ticket (subset of tickets), keyed by `ticket_id`.
 3. [Join and label use](#3-join-and-how-labels-map-to-the-thread) — how `comment_idx` relates to `comments[]`.
-4. [Approach A vs B](#4-approach-a-full-thread-vs-approach-b-summary-conditioned) — what differs when you build prompts (see training_function2 for full detail).
+4. [Approach A vs B](#4-approach-a-full-thread-vs-approach-b-summary-conditioned) — what differs when you build prompts (see [ticket_answering_methodology.md](ticket_answering_methodology.md) for full detail).
 5. [Derived `messages` JSONL](#5-derived-messages-jsonl-sft--trl) — chat JSONL for TRL / Unsloth (`train.jsonl`, eval files).
 
 Paths below are relative to the **`server/`** directory unless stated otherwise.
@@ -66,7 +66,7 @@ Schema for successful LLM output is defined in [`select_answer_schema.py`](../..
 | `ticket_id` | int | Join key: `ticket.id` in `tickets.ndjson`. |
 | `comment_id` | int \| null | Zendesk id of `comments[comment_idx]` when present. |
 | `comment_idx` | int | 0-based index into that ticket’s `comments[]`. |
-| `answered` | bool | Whether the chosen agent comment qualifies as gold training text; `false` means no satisfactory resolution (see training_function2). |
+| `answered` | bool | Whether the chosen agent comment qualifies as gold training text; `false` means no satisfactory resolution (see [ticket_answering_methodology.md](ticket_answering_methodology.md)). |
 | `llm_response` | string | Raw model text (includes JSON as returned by the model). |
 | `confidence` | string | Labeler self-assessment: `high` \| `medium` \| `low` (schema enum). **Not** used as a default training weight — see [confidence_refactor.md](confidence_refactor.md). |
 | `source` | string | e.g. `"llm"`. |
@@ -86,7 +86,7 @@ When the model output cannot be validated, a stub row is still appended for debu
 
 - **Join:** `answers.jsonl.ticket_id` = `tickets.ndjson` line’s `ticket.id`.
 - **Gold text:** For a valid row, the reference agent message is `comments[comment_idx].body` on the matching ticket record.
-- **Temporal cut for training:** The prompt must include only context **before** the gold reply (indices `0 .. comment_idx-1`) plus ticket metadata; including the gold body in the prompt causes **leakage**. Full procedure: [training_function2.md §3 Approach A](training_function2.md#approach-a--full-thread-supervised-fine-tuning-gold-agent-reply).
+- **Temporal cut for training:** The prompt must include only context **before** the gold reply (indices `0 .. comment_idx-1`) plus ticket metadata; including the gold body in the prompt causes **leakage**. Full procedure: [ticket_answering_methodology.md §3 Approach A](ticket_answering_methodology.md#approach-a--full-thread-supervised-fine-tuning-gold-agent-reply).
 
 Not every ticket in `tickets.ndjson` has a row in `answers.jsonl` (labeled subset is smaller).
 
@@ -102,7 +102,7 @@ Both use the same **`answers.jsonl`** labels; they differ in **what goes into th
 | **Target** | Normalized `comments[comment_idx].body`, or a canonical abstention string when `answered == false`. | Same targets. |
 | **Tradeoff** | Richest context; best for nuanced threads. | Cheaper inference; **summaries are LLM-generated** — distribution shift if the summarizer changes. |
 
-Details, loss, and evaluation: [training_function2.md §3](training_function2.md#3-three-possible-training--testing-approaches).
+Details, loss, and evaluation: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3-three-possible-training--testing-approaches).
 
 ---
 
@@ -165,4 +165,4 @@ Default output: `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl
 
 ## Snapshot counts (optional)
 
-Labeled export size and class balance drift over time. For one snapshot, see [training_function2.md §6](training_function2.md#6-quick-empirical-notes-this-export-only). Re-count from `answers.jsonl` when reporting results.
+Labeled export size and class balance drift over time. For one snapshot, see [ticket_answering_methodology.md §6](ticket_answering_methodology.md#6-quick-empirical-notes-this-export-only). Re-count from `answers.jsonl` when reporting results.

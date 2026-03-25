@@ -1,18 +1,58 @@
 # training/train/sft.py — LoRA SFT via Unsloth + TRL (CUDA).
+from __future__ import annotations
+
 import argparse
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 
+def _is_continue_subcommand() -> bool:
+    """True when invoked as ``python -m training.train continue-sft``."""
+    a0 = sys.argv[0] if sys.argv else ""
+    return "continue-sft" in a0
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Supervised fine-tuning (LoRA) on messages JSONL.")
+    cont = _is_continue_subcommand()
+    parser = argparse.ArgumentParser(
+        description=(
+            "Continue LoRA SFT from a previous adapter."
+            if cont
+            else "Supervised fine-tuning (LoRA) on messages JSONL."
+        ),
+    )
     parser.add_argument("--model", default="meta-llama/Llama-3.1-8B-Instruct", type=str)
     parser.add_argument(
+        "--base-model",
+        default=None,
+        type=str,
+        help="Alias for --model (continue-sft compatibility).",
+    )
+    parser.add_argument(
+        "--prev-adapter",
+        default=None,
+        type=str,
+        help="Path to previous adapter folder; enables continue-SFT (load base then adapter).",
+    )
+    parser.add_argument(
         "--data",
-        required=True,
+        required=not cont,
         type=str,
         help="Training JSONL (messages field), e.g. data/experiments/<exp>/sft/train.jsonl",
+    )
+    parser.add_argument(
+        "--new-data",
+        default=None,
+        type=str,
+        help="Alias for --data (continue-sft compatibility).",
+    )
+    parser.add_argument(
+        "--replay",
+        default=None,
+        type=str,
+        help="Optional second JSONL concatenated with --data when this path exists (replay buffer).",
     )
     parser.add_argument(
         "--eval-data",
@@ -22,13 +62,13 @@ def main() -> None:
     )
     parser.add_argument(
         "--output",
-        default="data/experiments/my-exp/artifacts",
+        default=None,
         type=str,
-        help="Run directory (adapter/, checkpoints/, training_run.json). Use e.g. data/experiments/<exp>/artifacts.",
+        help="Run directory (adapter/, checkpoints/, training_run.json). Required for continue-sft.",
     )
     parser.add_argument("--rank", default=32, type=int)
+    parser.add_argument("--lr", default=None, type=float)
     parser.add_argument("--epochs", default=1, type=int)
-    parser.add_argument("--lr", default=2e-4, type=float)
     parser.add_argument("--batch", default=4, type=int)
     parser.add_argument(
         "--grad-accum",
@@ -43,43 +83,117 @@ def main() -> None:
         help="Microbatch size for validation only; defaults to --batch. Lower if eval OOMs.",
     )
     parser.add_argument("--max-seq", default=8192, type=int)
+    parser.add_argument(
+        "--precision",
+        default=None,
+        choices=("4bit", "bf16"),
+        metavar="MODE",
+        help="Weight load: 4-bit QLoRA vs bf16 LoRA. Omit to infer (Qwen3.5 → bf16; else 4-bit; continue may use prior training_run.json).",
+    )
     args = parser.parse_args()
 
-    from datasets import load_dataset
+    if cont and not args.prev_adapter:
+        parser.error("--prev-adapter is required for continue-sft")
+
+    base_model = args.base_model if args.base_model else args.model
+    data_path = args.new_data if args.new_data else args.data
+    if not data_path:
+        parser.error("--data (or --new-data) is required")
+    if cont and args.output is None:
+        parser.error("--output is required for continue-sft")
+    output_dir = Path(args.output) if args.output else Path("data/experiments/my-exp/artifacts")
+
+    lr = args.lr
+    if lr is None:
+        lr = 5e-5 if args.prev_adapter else 2e-4
+
+    from datasets import concatenate_datasets, load_dataset
 
     from training.train.sft_common import SftScheduleConfig, train_and_save_adapter, training_args_kwargs
     from training.train.unsloth_compat import (
         config_use_bfloat16,
-        ensure_hf_like_model_config,
         fast_language_model,
+        is_qwen35_model_id,
+        resolve_load_precision,
+        unsloth_load_kwargs,
     )
+
+    if args.precision == "4bit" and is_qwen35_model_id(base_model):
+        parser.error(
+            "Qwen3.5 does not support 4-bit training; omit --precision for bf16 (default) or pass --precision bf16"
+        )
 
     FastLanguageModel = fast_language_model()
 
-    output_dir = Path(args.output)
     output_dir.mkdir(parents=True, exist_ok=True)
+    prev = Path(args.prev_adapter).resolve() if args.prev_adapter else None
 
-    print(f"Loading model: {args.model}")
-    model, tokenizer = FastLanguageModel.from_pretrained(
-        model_name=args.model,
-        max_seq_length=args.max_seq,
-        dtype=None,  # auto
-        load_in_4bit=True,
+    load_precision = resolve_load_precision(
+        args.precision,
+        base_model=base_model,
+        prev_adapter_dir=prev,
     )
+    load_kw = unsloth_load_kwargs(load_precision)
+    print(f"Load precision: {load_precision} ({'explicit' if args.precision else 'resolved'})")
 
-    model = FastLanguageModel.get_peft_model(
-        model,
-        r=args.rank,
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
-        lora_alpha=args.rank,
-        lora_dropout=0.05,
-        bias="none",
-        use_gradient_checkpointing="unsloth",
-    )
-
-    ensure_hf_like_model_config(model)
-
-    dataset = load_dataset("json", data_files=args.data, split="train")
+    if prev is not None:
+        print(f"Loading base model: {base_model}")
+        model, tokenizer = FastLanguageModel.from_pretrained(
+            model_name=base_model,
+            max_seq_length=args.max_seq,
+            dtype=None,
+            **load_kw,
+        )
+        print(f"Loading previous adapter: {prev}")
+        model = FastLanguageModel.from_pretrained(
+            model_name=str(prev),
+            max_seq_length=args.max_seq,
+            dtype=None,
+            is_trainable=True,
+            **load_kw,
+        )
+        model = FastLanguageModel.get_peft_model(
+            model,
+            r=args.rank,
+            target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+            lora_alpha=args.rank,
+            lora_dropout=0,
+            bias="none",
+        )
+        model_name_for_tokenizer = base_model
+        resume_from_checkpoint = True
+        ds_new = load_dataset("json", data_files=data_path, split="train")
+        replay_path = Path(args.replay) if args.replay else None
+        ds_replay = (
+            load_dataset("json", data_files=str(replay_path), split="train")
+            if replay_path is not None and replay_path.is_file()
+            else None
+        )
+        if ds_replay:
+            dataset = concatenate_datasets([ds_new, ds_replay]).shuffle(seed=42)
+        else:
+            dataset = ds_new
+        schedule = SftScheduleConfig(warmup_steps=5, logging_steps=10)
+    else:
+        print(f"Loading model: {base_model}")
+        model, tokenizer = FastLanguageModel.from_pretrained(
+            model_name=base_model,
+            max_seq_length=args.max_seq,
+            dtype=None,
+            **load_kw,
+        )
+        model = FastLanguageModel.get_peft_model(
+            model,
+            r=args.rank,
+            target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+            lora_alpha=args.rank,
+            lora_dropout=0,
+            bias="none",
+            use_gradient_checkpointing="unsloth",
+        )
+        model_name_for_tokenizer = base_model
+        resume_from_checkpoint = False
+        dataset = load_dataset("json", data_files=data_path, split="train")
 
     eval_ds = None
     eval_path = args.eval_data
@@ -91,19 +205,21 @@ def main() -> None:
         else:
             print(f"Warning: --eval-data not found, skipping eval: {ep}")
 
+    if prev is None:
+        schedule = SftScheduleConfig(
+            warmup_steps=10,
+            logging_steps=20,
+            weight_decay=0.01,
+            lr_scheduler_type="linear",
+            load_best_model_at_end=False if eval_ds is not None else None,
+        )
+
     use_bf16 = config_use_bfloat16(model.config)
-    schedule = SftScheduleConfig(
-        warmup_steps=10,
-        logging_steps=20,
-        weight_decay=0.01,
-        lr_scheduler_type="linear",
-        load_best_model_at_end=False if eval_ds is not None else None,
-    )
     ta = training_args_kwargs(
         batch=args.batch,
         grad_accum=args.grad_accum,
         epochs=args.epochs,
-        lr=args.lr,
+        lr=lr,
         use_bf16=use_bf16,
         checkpoints_dir=output_dir / "checkpoints",
         schedule=schedule,
@@ -114,22 +230,23 @@ def main() -> None:
     train_and_save_adapter(
         model=model,
         tokenizer=tokenizer,
-        model_name_for_tokenizer=args.model,
+        model_name_for_tokenizer=model_name_for_tokenizer,
         train_dataset=dataset,
         eval_dataset=eval_ds,
         training_args_kwargs_dict=ta,
         max_seq_length=args.max_seq,
         output_dir=output_dir,
-        resume_from_checkpoint=False,
+        resume_from_checkpoint=resume_from_checkpoint,
     )
 
-    manifest = {
-        "model": args.model,
-        "data": args.data,
+    manifest: dict = {
+        "model": base_model,
+        "load_precision": load_precision,
+        "data": data_path,
         "eval_data": args.eval_data,
         "output": str(output_dir.resolve()),
         "epochs": args.epochs,
-        "lr": args.lr,
+        "lr": lr,
         "batch": args.batch,
         "grad_accum": args.grad_accum,
         "eval_batch": args.eval_batch,
@@ -137,12 +254,18 @@ def main() -> None:
         "max_seq": args.max_seq,
         "finished_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    if prev is not None:
+        manifest["prev_adapter"] = str(prev)
+        manifest["replay"] = args.replay
     (output_dir / "training_run.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
 
-    print(f"Done. Adapter saved to: {output_dir}/adapter")
+    if prev is not None:
+        print(f"Continued training saved to: {output_dir}/adapter")
+    else:
+        print(f"Done. Adapter saved to: {output_dir}/adapter")
 
 
 if __name__ == "__main__":

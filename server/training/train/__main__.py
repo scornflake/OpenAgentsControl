@@ -2,7 +2,20 @@
 
 from __future__ import annotations
 
+import importlib
 import sys
+
+# Lazy-loaded subcommand modules (module path -> main).
+_COMMANDS: dict[str, str] = {
+    "sft": "training.train.sft",
+    "continue-sft": "training.train.sft",
+    "generate-batch": "training.train.generate_batch",
+    "judge": "training.train.judge",
+    "training-report": "training.train.training_report_html",
+    "export-gguf": "training.train.export_gguf",
+    "export-merged-hf": "training.train.export_merged_hf",
+    "chat": "training.train.chat_local",
+}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -11,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "usage: python -m training.train {sft|continue-sft|generate-batch|judge|training-report|export-gguf|export-merged-hf|chat} ...\n"
             "  sft               LoRA SFT (messages JSONL)\n"
-            "  continue-sft    Resume from adapter\n"
+            "  continue-sft    Continue from previous adapter (--prev-adapter, --new-data)\n"
             "  generate-batch  OpenAI-compatible batch inference\n"
             "  judge           LLM-as-judge over generations\n"
             "  training-report Build training.html from a run dir (checkpoints + training_run.json)\n"
@@ -24,48 +37,13 @@ def main(argv: list[str] | None = None) -> int:
     cmd = argv[0]
     rest = argv[1:]
     sys.argv = [f"training.train {cmd}"] + rest
-    if cmd == "sft":
-        from training.train.sft import main as run
-
-        run()
-        return 0
-    if cmd == "continue-sft":
-        from training.train.continue_sft import main as run
-
-        run()
-        return 0
-    if cmd == "generate-batch":
-        from training.train.generate_batch import main as run
-
-        run()
-        return 0
-    if cmd == "judge":
-        from training.train.judge import main as run
-
-        run()
-        return 0
-    if cmd == "training-report":
-        from training.train.training_report_html import main as run
-
-        run()
-        return 0
-    if cmd == "export-gguf":
-        from training.train.export_gguf import main as run
-
-        run()
-        return 0
-    if cmd == "export-merged-hf":
-        from training.train.export_merged_hf import main as run
-
-        run()
-        return 0
-    if cmd == "chat":
-        from training.train.chat_local import main as run
-
-        run()
-        return 0
-    print(f"unknown subcommand: {cmd!r}", file=sys.stderr)
-    return 2
+    mod_path = _COMMANDS.get(cmd)
+    if mod_path is None:
+        print(f"unknown subcommand: {cmd!r}", file=sys.stderr)
+        return 2
+    mod = importlib.import_module(mod_path)
+    getattr(mod, "main")()
+    return 0
 
 
 if __name__ == "__main__":

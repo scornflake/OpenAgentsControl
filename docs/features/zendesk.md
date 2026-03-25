@@ -13,8 +13,8 @@ Related: [DATA_FORMAT.md](../training/DATA_FORMAT.md) (processed tickets, labels
 | **Manager CLI** | `python -m training.zendesk` from **`server/`** directory | Subcommands `pull`, `to-ndjson` |
 | **Stage 1 — pull** | Time-based incremental ticket export + comments | `data/raw_zendesk/{ticket_id}.json` + `data/raw_zendesk/sync_state.json` |
 | **Stage 2 — raw → NDJSON** | YAML field projection + validation (optional `--full`) | `data/processed/tickets.ndjson` (default; override `--output`) |
-| **Stage 3 — splits** | Optional train / val / test **NDJSON** of all tickets (hash by ticket id) | `python -m training.data split`; not used for labeled SFT |
-| **Stage 5 — SFT export** | After stage 4: join NDJSON + `answers.jsonl` → train/val/test **`messages` JSONL** | `python -m training.data export-sft` ([DATA_FORMAT.md](../training/DATA_FORMAT.md)) |
+| **Stage 4 — answer selection** | LLM picks gold agent comment per ticket | `python -m training.data select-answers` |
+| **Stage 5 — SFT export** | Join NDJSON + `answers.jsonl` → train/val/test **`messages` JSONL** (hash or temporal split) | `python -m training.data export-sft` ([DATA_FORMAT.md](../training/DATA_FORMAT.md)) |
 
 ### Environment variables (stage 1)
 
@@ -31,7 +31,7 @@ You can set these in the shell or in a **`.env`** file in the `server/` director
 
 Run from the `server/` directory so `python -m training.zendesk` resolves (`training` is a package) and the loader finds `.env`.
 
-On **Windows**, from the `server/` directory you can run **`1-extract-next.cmd`** (same as `pull --next-one`), or **`1-extract-n.cmd N`** for **`pull --limit N`** (progress bar on by default). Extra args are forwarded (e.g. `1-extract-n.cmd 20 --data-dir data/raw_zendesk`). For **stage 2** anytime (no API), run **`2-zendesk-to-ndjson.cmd`** (same as `to-ndjson`; optional args forwarded, e.g. `--output data/processed/tickets.ndjson`). For **stage 3** splits on Windows, run **`3-split-datasets.cmd`** after `tickets.ndjson` exists (see comments in that script; optional args forwarded). After **stage 4** answer selection (`4-grade-experiment-answers*.cmd`), you can generate a static HTML report with **`4-visualize.cmd`** (or `python -m training.data visualize-experiment`).
+On **Windows**, from the `server/` directory you can run **`1-extract-next.cmd`** (same as `pull --next-one`), or **`1-extract-n.cmd N`** for **`pull --limit N`** (progress bar on by default). Extra args are forwarded (e.g. `1-extract-n.cmd 20 --data-dir data/raw_zendesk`). For **stage 2** anytime (no API), run **`2-zendesk-to-ndjson.cmd`** (same as `to-ndjson`; optional args forwarded, e.g. `--output data/processed/tickets.ndjson`). Optionally, **`3-split-datasets.cmd`** can shard raw `tickets.ndjson` into NDJSON train/val/test files for **non-SFT** workflows (SFT splits are produced by **`export-sft`**, not this script). After **stage 4** answer selection (`4-grade-experiment-answers*.cmd`), you can generate a static HTML report with **`4-visualize.cmd`** (or `python -m training.data visualize-experiment`).
 
 ### Commands
 

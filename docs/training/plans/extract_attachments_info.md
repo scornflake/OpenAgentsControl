@@ -2,7 +2,7 @@
 
 This plan is **design-only**: it describes how to surface **attachment-related metadata** during **ticket grading** (referred to here as **stage 4** in the experiment pipeline) and in the **experiment report**, so analyses can relate model behavior to **images/files** the reply model does not see as pixels.
 
-**Context:** Gold agent replies in `comments[].body` often say “see attached screenshot” while the actual image lives in `comments[].attachments`. [training_function2.md §4–5](../training_function2.md) notes that **abstention** is appropriate when evidence is missing from text; attachment stats help **measure** how often that situation occurs.
+**Context:** Gold agent replies in `comments[].body` often say “see attached screenshot” while the actual image lives in `comments[].attachments`. [ticket_answering_methodology.md §4–5](../ticket_answering_methodology.md) notes that **abstention** is appropriate when evidence is missing from text; attachment stats help **measure** how often that situation occurs.
 
 ---
 
@@ -89,5 +89,5 @@ If grading is **batch-only** (no UI), write the same fields as **columns** in a 
 
 ## References
 
-- [training_function2.md §4–6](../training_function2.md) — abstention, attachments question, empirical notes.
+- [ticket_answering_methodology.md §4–6](../ticket_answering_methodology.md) — abstention, attachments question, empirical notes.
 - Zendesk comment object: `attachments[]` with `content_type`, `file_name`, `url`, etc., in processed `tickets.ndjson`.

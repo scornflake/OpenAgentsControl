@@ -176,7 +176,7 @@ Deterministic cleanup applied to raw Zendesk `body` (and sometimes metadata) bef
 
 ## Data leakage (train/test leakage)
 
-**Leakage** means information from **test** (or future) data influences **training**, so reported metrics are optimistic. Examples: putting the target reply inside the prompt; overlapping `ticket_id` in train and test; duplicating the same customer’s near-identical tickets across splits when evaluating user-level generalization. [Temporal splits](training_function2.md) reduce time-order leakage.
+**Leakage** means information from **test** (or future) data influences **training**, so reported metrics are optimistic. Examples: putting the target reply inside the prompt; overlapping `ticket_id` in train and test; duplicating the same customer’s near-identical tickets across splits when evaluating user-level generalization. [Temporal splits](ticket_answering_methodology.md) reduce time-order leakage.
 
 **Intuition:** The model **peeked at the exam key** (or next week’s tickets) while studying. Grades look great but **real** performance on unseen problems drops. Another flavor: putting the **correct reply** inside the **prompt** — the task becomes “repeat what you see,” not “solve the ticket.”
 
@@ -187,4 +187,4 @@ Deterministic cleanup applied to raw Zendesk `body` (and sometimes metadata) bef
 - **RLHF / DPO**: preference-based training; uses different losses than plain CE on a single gold string. **Intuition:** Instead of one “right answer,” humans pick **which of two drafts** they prefer; the model learns **taste**, not just copying a single template.
 - **Conformal prediction**: statistical method to produce **prediction sets** with valid coverage; related to uncertainty quantification. **Intuition:** Instead of one guess, output a **small list** of plausible answers guaranteed to contain the truth often enough — like “the answer is one of these three” when you’re honestly unsure.
 
-More training-data terms used in [training_function2.md](training_function2.md): [gold target](#gold--reference-target), [canonical abstention](#canonical-abstention--escalation-string-y_none), [teacher forcing](#teacher-forcing), [prompt/completion](#prompt-and-completion), [normalization](#text-normalization-for-training), [masking](#loss-masking-label-masking).
+More training-data terms used in [ticket_answering_methodology.md](ticket_answering_methodology.md): [gold target](#gold--reference-target), [canonical abstention](#canonical-abstention--escalation-string-y_none), [teacher forcing](#teacher-forcing), [prompt/completion](#prompt-and-completion), [normalization](#text-normalization-for-training), [masking](#loss-masking-label-masking).

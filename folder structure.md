@@ -16,7 +16,7 @@ support-trainer/
 │       ├── confidence_refactor.md
 │       ├── terms.md
 │       ├── training_function.md
-│       ├── training_function2.md
+│       ├── ticket_answering_methodology.md
 │       └── plans/
 │           └── extract_attachments_info.md
 ├── server/                         ← all Python / backend work
@@ -65,7 +65,6 @@ support-trainer/
 │       ├── __init__.py
 │       ├── train/                  ← `python -m training.train` (sft, …, export-merged-hf, chat)
 │       │   ├── sft.py
-│       │   ├── continue_sft.py
 │       │   ├── generate_batch.py
 │       │   ├── judge.py
 │       │   ├── export_gguf.py
@@ -80,7 +79,7 @@ support-trainer/
 │       │   ├── cli.py
 │       │   ├── select_answers.py
 │       │   ├── select_answer_schema.py
-│       │   ├── split_ndjson.py
+│       │   ├── split_ndjson.py     ← assign_split() for export-sft (hash split)
 │       │   ├── export_sft.py
 │       │   ├── date_window.py
 │       │   └── visualize_experiment.py

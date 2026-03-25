@@ -1,12 +1,17 @@
 # Training with Qwen3.5 models
 
+## Training stack
+
+Fine-tuning uses **CUDA + Unsloth + TRL** in the project venv (see repo `README.md` for setup). There is **no** Apple Silicon MLX training path in this repository—use **WSL2** (Windows) or Linux with an NVIDIA GPU.
+
+---
+
 This document covers using Qwen3.5 as a base model instead of the default `meta-llama/Llama-3.1-8B-Instruct`, including VRAM requirements, recommended settings for a 24GB GPU (e.g. RTX 3090), and why Qwen3.5 is a strong choice for this task.
 
 Related:
 
 - Stage 6 wrapper: [`server/6-train-sft.zsh`](../../server/6-train-sft.zsh)
 - CLI entry point: [`server/training/train/sft.py`](../../server/training/train/sft.py)
-- Training hardware (CUDA / WSL2): [mlx_memory.md](mlx_memory.md)
 
 ---
 
@@ -67,8 +72,8 @@ Default batch settings work fine. You could push `--batch 8` if you want higher 
 
 ---
 
-## 4. No code changes required
+## 4. Base model and load precision
 
-Training uses Unsloth + TRL (`SFTConfig` + `processing_class` in [`server/training/train/trl_compat.py`](../../server/training/train/trl_compat.py)). Passing `--model Qwen/Qwen3.5-9B-Instruct` is the only change needed from the standard stage 6 invocation.
+Training uses Unsloth + TRL (`SFTConfig` + `processing_class` in [`server/training/train/trl_compat.py`](../../server/training/train/trl_compat.py)). Pass `--model` with a Qwen3.5 Hugging Face id (e.g. `Qwen/Qwen3.5-9B-Instruct`) like in the commands above.
 
-The `training_run.json` manifest written at the end of training records the model name for reproducibility.
+**Load precision:** [`server/training/train/sft.py`](../../server/training/train/sft.py) supports `--precision {4bit,bf16}`. If you omit it, **Qwen3.5 defaults to bf16** (aligned with Unsloth’s bf16 LoRA guidance and the VRAM table in §2). Other bases default to 4-bit. **Explicit `--precision 4bit` is rejected for Qwen3.5** (QLoRA is not recommended on that family). The manifest `training_run.json` records `load_precision` so export steps reload the adapter consistently.

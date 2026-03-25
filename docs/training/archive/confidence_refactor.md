@@ -8,7 +8,7 @@ This note asks whether **confidence** (as in `answers.jsonl`) is worth using in 
 
 Each labeled ticket carries **`confidence`** ∈ {`high`, `med`, `low`} (plus rare nulls), intended to reflect trust in the joint choice of **`answered`** and **`comment_idx`**.
 
-In the current export, the distribution is effectively **degenerate**: almost every row is `high`, with only a trivial number of `low` or missing values. Weighting [CE](terms.md#ce--cross-entropy-loss) by these buckets would therefore be **nearly uniform** and is **not used** in [training_function2.md](training_function2.md) (see **§2** there).
+In the current export, the distribution is effectively **degenerate**: almost every row is `high`, with only a trivial number of `low` or missing values. Weighting [CE](terms.md#ce--cross-entropy-loss) by these buckets would therefore be **nearly uniform** and is **not used** in [ticket_answering_methodology.md](ticket_answering_methodology.md) (see **§2** there).
 
 So the problem is not only “how to weight CE” but whether **this field** carries enough **information** to be worth the complexity.
 
@@ -38,7 +38,7 @@ Treat **“confidence is useful”** as an **empirical hypothesis**, not a given
 2. On a **held-out** ticket set, check whether bucketed confidence correlates with **agreement** between your trained model and the reference reply, or with human ratings.
 3. Only then consider **weighted [CE](terms.md#ce--cross-entropy-loss)** or auxiliary objectives driven by a **validated** signal—not the raw `confidence` column as it exists today.
 
-**Decision (training recipes):** [training_function2.md](training_function2.md) **does not** use the `confidence` field in any loss. Training uses **uniform** per-example weighting on [CE](terms.md#ce--cross-entropy-loss), and (in Approach C only) optional **class-frequency** weights for imbalanced `answered` classes—which are **not** the same as label `confidence`. Until better **measurement** exists (§3), prefer **better labels and uniform CE** over reweighting a nearly constant field.
+**Decision (training recipes):** [ticket_answering_methodology.md](ticket_answering_methodology.md) **does not** use the `confidence` field in any loss. Training uses **uniform** per-example weighting on [CE](terms.md#ce--cross-entropy-loss), and (in Approach C only) optional **class-frequency** weights for imbalanced `answered` classes—which are **not** the same as label `confidence`. Until better **measurement** exists (§3), prefer **better labels and uniform CE** over reweighting a nearly constant field.
 
 ---
 

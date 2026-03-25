@@ -7,25 +7,25 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | Path | Purpose |
 |------|---------|
 | `docs/training/DATA_FORMAT.md` | Schemas for `tickets.ndjson`, experiment `answers.jsonl`, and derived SFT `messages` JSONL |
-| `docs/training/mlx_memory.md` | Training hardware: SFT uses CUDA Unsloth (WSL2 on Windows); no local MLX path |
+| `docs/training/qwen_models.md` | Training stack (CUDA/Unsloth, WSL2), VRAM notes, and optional Qwen3.5 base models |
 | `docs/initial_review.md` | Checklist for data, training, eval, and follow-ups |
 | `docs/features/zendesk.md` | Zendesk extraction, incremental sync, dataset splits |
 | `server/training/train/` | LoRA SFT and eval: `python -m training.train {sft,continue-sft,generate-batch,judge,export-gguf}` |
 | `server/training/zendesk/` | Zendesk ingest: `pull` (API), `to-ndjson` (stage 2, local only) — [docs/features/zendesk.md](docs/features/zendesk.md) |
-| `server/training/data/` | Stage 3 (`select-answers`), **post–stage-3 SFT export** (`export-sft`), HTML reports — [docs/features/zendesk.md](docs/features/zendesk.md) |
+| `server/training/data/` | Stage 4 (`select-answers`), **post–stage-4 SFT export** (`export-sft`), HTML reports — [docs/features/zendesk.md](docs/features/zendesk.md) |
 | `server/config/sft_export.yaml` | Defaults for `export-sft` (system prompt path, `y_none`, body strip) |
-| `server/config/answer_selection.yaml` | Stage 3 config: LLM provider, experiment name, paths |
+| `server/config/answer_selection.yaml` | Stage 4 answer-selection config: LLM provider, experiment name, paths |
 | `server/config/prompts/select_answer_system.txt` / `select_answer_user.txt` | Default system and user templates for answer selection (editable) |
 | `server/setup-venv.cmd` / `server/setup-venv.zsh` | Create `.venv` and install [server/requirements.txt](server/requirements.txt) (not numbered — not part of the extract pipeline) |
 | `server/activate-venv.cmd` / `server/activate-venv.ps1` / `server/activate-venv.zsh` | Activate the project venv in the **current** shell (see Setup) |
 | `server/1-extract-next.cmd` | Windows: one sample ticket (`pull --next-one`); uses `.venv` Python if present |
 | `server/1-extract-n.cmd` | Windows: `1-extract-n.cmd N` runs `pull --limit N` with a progress bar |
 | `server/2-zendesk-to-ndjson.cmd` | Windows: stage 2 — `raw_zendesk` → `data/processed/tickets.ndjson`; uses `.venv` if present |
-| `server/3-split-datasets.cmd` | Windows: stage 3 — `tickets.ndjson` → train/val/test NDJSON (editable defaults in script); uses `.venv` if present |
+| `server/3-split-datasets.cmd` | Windows: **optional** — `tickets.ndjson` → train/val/test NDJSON (local script; not required; SFT splits come from `export-sft`) |
 | `server/4-grade-experiment-answers.cmd` | Windows: stage 4 — full answer-selection run (`python -m training.data select-answers`); forwards args |
 | `server/4-grade-experiment-answers-few.cmd` | Windows: stage 4 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
 | `server/4-visualize.cmd` | Windows: optional HTML report for an experiment (`report.html`); pass experiment dir (e.g. `data\experiments\baseline-qwen35`); not grading — uses `visualize-experiment` |
-| `server/3-grade-experiment-answers.zsh` | macOS/Linux: stage 3 — full answer-selection run (`python -m training.data select-answers`); forwards args |
+| `server/3-grade-experiment-answers.zsh` | macOS/Linux: stage 4 — full answer-selection run (`python -m training.data select-answers`); forwards args |
 | `server/4-visualize.zsh` | macOS/Linux: optional HTML report for an experiment; pass experiment dir |
 | `server/5-export-sft.zsh` | macOS/Linux: stage 5 — messages JSONL under experiment/sft/ |
 | `server/6-train-sft.zsh` | macOS/Linux: stage 6 — LoRA SFT from `<experiment>/sft/train.jsonl` (and `val.jsonl` if present); see script header |
@@ -38,9 +38,9 @@ Expected data locations (create as needed, all under `server/`):
 
 - `server/data/raw_zendesk/` — raw per-ticket JSON + `sync_state.json` (Zendesk pull; see feature doc)
 - `server/data/processed/tickets.ndjson` — stage 2 output (all tickets, projected NDJSON)
-- `server/data/processed/{train,val,test}.ndjson` — optional splits
+- `server/data/processed/{train,val,test}.ndjson` — optional **manual** NDJSON shards (e.g. Windows `3-split-datasets.cmd`); **not** used by `export-sft`, which builds `sft/{train,val,test}.jsonl` from `tickets.ndjson` + `answers.jsonl`
 - `server/data/experiments/{experiment}/` — stage 3 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
-- `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` — **post–stage-3** `messages` JSONL from `python -m training.data export-sft` (manifest: `export_manifest.json`). Pass these paths explicitly to `python -m training.train` (see below).
+- `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` — **post–stage-4** `messages` JSONL from `python -m training.data export-sft` (manifest: `export_manifest.json`). Pass these paths explicitly to `python -m training.train` (see below).
 - `server/data/experiments/{experiment}/artifacts/` — stages 6–8 and eval: LoRA adapter, checkpoints, `training_run.json`, optional `gguf/` or `hf-sharded/`, `merged-hf/`, `generations/`, `eval_results.jsonl`, etc. (see [server/data/experiments/README.md](server/data/experiments/README.md)).
 - `server/data/replay_buffer.jsonl` — optional replay JSONL for `python -m training.train continue-sft --replay ...`
 - `server/models/<repo-name>/` — optional local weights / exports (gitignored except `server/models/.gitkeep`)
@@ -117,17 +117,13 @@ Default output: `data/processed/tickets.ndjson`. Override paths: `python -m trai
 
 **Windows:** `2-zendesk-to-ndjson.cmd` from the `server/` directory (uses `.venv` when present). Extra args are forwarded, e.g. `2-zendesk-to-ndjson.cmd --output data/processed/my.ndjson`.
 
-## Dataset splits (stage 3)
+## Train / val / test for SFT
 
-After `tickets.ndjson` exists, split into train / val / test NDJSON (defaults **0.85 / 0.10 / 0.05**, seed `support-trainer`; edit variables at the top of the script). From the `server/` directory:
+**Labeled SFT splits** are produced by **`python -m training.data export-sft`** (hash or temporal split on ticket ids), which writes `data/experiments/<exp>/sft/{train,val,test}.jsonl`. The old `python -m training.data split` helper (separate NDJSON shards of all tickets) was removed as redundant with that flow.
 
-```bash
-python -m training.data split --input data/processed/tickets.ndjson --seed support-trainer --train-ratio 0.85 --val-ratio 0.10 --test-ratio 0.05
-```
+If you still want **raw** NDJSON shards for other tooling, use **`3-split-datasets.cmd`** on Windows (local script; not part of the default pipeline).
 
-**Windows:** `3-split-datasets.cmd` from the `server/` directory (uses `.venv` when present). Append extra CLI args if needed, e.g. `3-split-datasets.cmd --help`.
-
-## Answer selection (stage 3)
+## Answer selection (stage 4)
 
 After `tickets.ndjson` exists, run stage 3 to identify the best agent reply per ticket. The LLM must return **JSON** constrained by a fixed schema (enforced by the API). Configure the backend via the `provider:` field in `config/answer_selection.yaml`:
 
@@ -172,7 +168,7 @@ Re-runs of the same experiment only process unmapped tickets (append-only). To t
 
 The default templates live at `config/prompts/select_answer_system.txt` and `config/prompts/select_answer_user.txt`. Override per-experiment by changing `system_prompt_file:` / `user_prompt_file:` in the config before the first run, or by placing `prompt_system.txt` and `prompt_user.txt` directly in the experiment folder.
 
-## SFT dataset export (after stage 3)
+## SFT dataset export (after stage 4)
 
 Join `tickets.ndjson` with an experiment’s `answers.jsonl`, apply Approach **A** or **B**, and write train/val/test **`messages`** JSONL (hash or time-ordered split). From the `server/` directory:
 
@@ -198,6 +194,8 @@ Adapter weights are written to `data/experiments/my-exp/artifacts/adapter/`.
 
 ## Continued training (example)
 
+`continue-sft` is an alias for the same `sft` module (loads a base model, then your previous adapter, then trains further). Equivalent flags on **`python -m training.train sft`**: `--prev-adapter`, `--replay`, `--data` / `--new-data`.
+
 From the `server/` directory:
 
 ```bash
@@ -218,4 +216,4 @@ python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/e
 - **Checklist:** [docs/initial_review.md](docs/initial_review.md)
 - **Zendesk ingest & splits:** [docs/features/zendesk.md](docs/features/zendesk.md)
 - **Data formats:** [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md)
-- **Training hardware (CUDA / WSL2):** [docs/training/mlx_memory.md](docs/training/mlx_memory.md)
+- **Training stack & VRAM (CUDA / WSL2):** [docs/training/qwen_models.md](docs/training/qwen_models.md)

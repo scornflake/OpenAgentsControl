@@ -5,7 +5,7 @@
 #
 # Prerequisite: `5-export-sft.zsh` (or `python -m training.data export-sft`) so train/val.jsonl exist.
 # Calls: python -m training.train sft
-# Docs: README.md, docs/training/original_training_function.md
+# Docs: README.md, docs/training/DATA_FORMAT.md, docs/training/ticket_answering_methodology.md, docs/training/qwen_models.md
 #
 # Usage: ./6-train-sft.zsh <experiment-dir> [extra sft args...]
 # Example: ./6-train-sft.zsh data/experiments/baseline-qwen35-s --epochs 2 --batch 2

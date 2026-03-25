@@ -11,7 +11,7 @@ Full detail, file layout, incremental sync, and sub-checklists: **[docs/features
 - [x] **1a — Extraction to local** — complete the [Extraction to local (1a)](features/zendesk.md#extraction-to-local-1a) checklist in the Zendesk doc.
 - [x] **1b — Filtering down to subset** — complete the [Separating into datasets (1b)](features/zendesk.md#separating-into-datasets-1b) checklist in the Zendesk doc.
 - [x] **1c — Answer selection (stage 4)** — LLM-assisted identification of the best agent answer per ticket. Config: `config/answer_selection.yaml`, prompts: `config/prompts/select_answer_system.txt` and `config/prompts/select_answer_user.txt`, output: `data/experiments/{experiment}/`. Run: `python -m training.data select-answers` (from `server/`).
-- [x] **1d — Extraction of datasets** — taking the answer mappings from stage 4 plus splits from stage 3 and producing training, test and validation datasets in messages JSONL format
+- [x] **1d — Extraction of datasets** — taking the answer mappings from stage 4 and producing training, test and validation **`messages`** JSONL via `export-sft` (hash or temporal split; no separate stage-3 NDJSON split required)
 
 ---
 
@@ -20,7 +20,7 @@ Full detail, file layout, incremental sync, and sub-checklists: **[docs/features
 - [ ] Pin Python and document CUDA/WSL2 for SFT (see `server/requirements.txt` and [`server/training/train/sft.py`](../server/training/train/sft.py)).
 - [ ] Add `config/base_config.yaml` (or equivalent) for shared hyperparameters and paths if you want one place to edit runs.
 - [ ] Run initial SFT with `python -m training.train sft --data data/experiments/<exp>/sft/train.jsonl ...`; store adapters under `data/experiments/<exp>/artifacts/adapter/`.
-- [ ] Validate `python -m training.train continue-sft` against Unsloth's recommended "resume LoRA / incremental data" flow; confirm checkpoint vs adapter semantics.
+- [ ] Validate `python -m training.train continue-sft` (alias for `sft` with `--prev-adapter`) against Unsloth's recommended "resume LoRA / incremental data" flow; confirm checkpoint vs adapter semantics.
 
 ---
 

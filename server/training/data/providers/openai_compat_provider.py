@@ -7,6 +7,48 @@ from typing import Any
 from training.data.select_answer_schema import SELECT_ANSWER_JSON_SCHEMA
 
 
+def _openai_compat_error_hints(exc: BaseException) -> str:
+    """Append context for common LM Studio / local OpenAI-compat failures."""
+    text = f"{type(exc).__name__}: {exc}".lower()
+    hints: list[str] = []
+    if any(
+        s in text
+        for s in (
+            "connection refused",
+            "failed to establish",
+            "name or service not known",
+            "nodename nor servname",
+            "timed out",
+            "timeout",
+            "unreachable",
+            "no route to host",
+            "network is unreachable",
+        )
+    ):
+        hints.append(
+            "If LM Studio runs on Windows and you run select-answers from WSL2, "
+            "`http://localhost:1234` targets Linux, not the Windows host. "
+            "Set `openai_compat.base_url` to `http://<windows-host-ip>:1234/v1` "
+            "(often the `nameserver` line in `/etc/resolv.conf`; or enable WSL mirrored networking)."
+        )
+    if "401" in text or "403" in text or "invalid api key" in text or "incorrect api key" in text:
+        hints.append("Check `openai_compat.api_key` matches what the server expects (LM Studio often accepts any non-empty string).")
+    if "404" in text or "model" in text and ("not found" in text or "does not exist" in text):
+        hints.append(
+            "Check `openai_compat.model` matches a model id from `GET <base_url>/models` exactly "
+            "(LM Studio: load the model and copy the id from the UI or /v1/models)."
+        )
+    if "json_schema" in text or "response_format" in text or "structured" in text:
+        hints.append(
+            "This client uses OpenAI-style `response_format.type=json_schema` (strict). "
+            "LM Studio needs a model that supports structured output; start the local server from the Developer tab. "
+            "See https://lmstudio.ai/docs/developer/openai-compat/structured-output"
+        )
+    if not hints:
+        return ""
+    return "\n  " + "\n  ".join(hints)
+
+
 class OpenAICompatProvider:
     """Call any server that exposes OpenAI-compatible ``/v1/chat/completions`` with JSON schema output."""
 
@@ -68,8 +110,9 @@ class OpenAICompatProvider:
                 response_format=self._response_format(),
             )
         except Exception as e:
+            extra = _openai_compat_error_hints(e)
             raise RuntimeError(
-                f"OpenAI-compatible probe failed: {e}"
+                f"OpenAI-compatible probe failed: {e}{extra}"
             ) from e
 
         if not resp.choices:

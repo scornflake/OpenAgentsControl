@@ -25,7 +25,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/4-grade-experiment-answers.cmd` | Windows: stage 4 — full answer-selection run (`python -m training.data select-answers`); forwards args |
 | `server/4-grade-experiment-answers-few.cmd` | Windows: stage 4 sample run — `--limit` (default 5, override with `FEW_LIMIT`); forwards args (e.g. `--dry-run`) |
 | `server/4-visualize.cmd` | Windows: optional HTML report for an experiment (`report.html`); pass experiment dir (e.g. `data\experiments\baseline-qwen35`); not grading — uses `visualize-experiment` |
-| `server/3-grade-experiment-answers.zsh` | macOS/Linux: stage 3 — full answer-selection run (`python -m training.data select-answers`); forwards args |
+| `server/3-grade-experiment-answers.zsh` | macOS/Linux: stage 3 — **`select-answers`**; **first argument must be** the answer-selection YAML path (passed as `--config`). Optional `few` before the config adds `--limit` (default 5, override `FEW_LIMIT`). No-args invocation exits with an error |
 | `server/4-visualize.zsh` | macOS/Linux: optional HTML report for a processed dataset; pass dataset dir |
 | `server/5-export-sft.zsh` | macOS/Linux: stage 5 — messages JSONL under `processed/<dataset>/sft/` |
 | `server/6-train-sft.zsh` | macOS/Linux: stage 6 — LoRA SFT from `training_config.yaml` in `<experiment>/` (reads processed `<dataset>/sft/*.jsonl`); see script header |
@@ -155,6 +155,8 @@ Edit the config, then from the `server/` directory:
 ```bash
 python -m training.data select-answers
 ```
+
+**macOS / Linux (zsh):** [`server/3-grade-experiment-answers.zsh`](server/3-grade-experiment-answers.zsh) wraps the same command but **requires** the answer-selection YAML as the **first** argument (e.g. `./3-grade-experiment-answers.zsh config/answer_selection.yaml`). Use `./3-grade-experiment-answers.zsh few <config.yaml>` for a short `--limit` run (default 5; override with `FEW_LIMIT`).
 
 Use `--dry-run` to see ticket counts without loading the LLM. Use `--config path/to/config.yaml` to override the default config. Use `--limit N` to process at most **N** unmapped tickets in this run (handy for manual testing). While processing, a **tqdm** progress bar shows position and running counts (`auto` / `llm` / `skip` / `fail`); use **`--no-progress`** to disable it (e.g. logs only).
 

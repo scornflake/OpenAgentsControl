@@ -1,4 +1,4 @@
-"""Stage 4: LLM-assisted answer selection.
+"""Stage 3: LLM-assisted answer selection.
 
 For each ticket in tickets.ndjson, identify which comment is the best agent
 reply for use as a training target, or record ``answered: false`` when no agent
@@ -40,6 +40,11 @@ from training.data.date_window import (
     format_date_window_header,
     parse_date_window_from_config,
 )
+from training.data.data_preparation_layout import (
+    ANSWER_SELECTION_REQUIRED_KEYS,
+    resolve_prompt_paths,
+    rewrite_prompt_paths,
+)
 from training.data.providers import get_provider
 from training.data.select_answer_schema import parse_select_answer_json
 from training.zendesk.authors_config import load_author_map
@@ -48,24 +53,13 @@ from training.zendesk.authors_config import load_author_map
 # Config loading
 # ---------------------------------------------------------------------------
 
-_REQUIRED_TOP_KEYS = {
-    "experiment",
-    "provider",
-    "generation",
-    "system_prompt_file",
-    "user_prompt_file",
-    "input",
-    "output_dir",
-    "agent_ids_config",
-}
-
 
 def load_config(path: Path) -> dict[str, Any]:
     text = path.read_text(encoding="utf-8")
     cfg = yaml.safe_load(text)
     if not isinstance(cfg, dict):
         raise SystemExit(f"select-answers: config {path} root must be a YAML mapping")
-    missing = _REQUIRED_TOP_KEYS - cfg.keys()
+    missing = ANSWER_SELECTION_REQUIRED_KEYS - cfg.keys()
     if missing:
         raise SystemExit(f"select-answers: config {path} missing keys: {', '.join(sorted(missing))}")
     return cfg
@@ -76,28 +70,29 @@ def load_config(path: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 def init_experiment(cfg: dict[str, Any], cfg_path: Path) -> Path:
-    """Create or resume an experiment folder, returning its path."""
+    """Create or resume an experiment folder, returning its path.
+
+    On first run, copies prompt files with their original basenames and writes
+    a frozen config snapshot with ``system_prompt_file`` / ``user_prompt_file``
+    rewritten to those bare basenames — making the folder self-contained.
+    On resume, the existing frozen config (and its sibling prompt files) are used
+    as-is.
+
+    Source → destination:
+        <cfg_path>                          → <exp_dir>/<cfg_path.name>
+        cfg["system_prompt_file"]           → <exp_dir>/<basename>
+        cfg["user_prompt_file"]             → <exp_dir>/<basename>
+    """
     exp_name: str = cfg["experiment"]
     out_dir = Path(cfg["output_dir"]) / exp_name
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    snap_cfg = out_dir / "config.yaml"
-    snap_system = out_dir / "prompt_system.txt"
-    snap_user = out_dir / "prompt_user.txt"
+    frozen_cfg_path = out_dir / cfg_path.name
 
-    if not snap_cfg.exists():
-        shutil.copy2(cfg_path, snap_cfg)
-    else:
-        print(f"  Resuming experiment '{exp_name}' (using existing config snapshot)")
+    if not frozen_cfg_path.exists():
+        src_system = Path(cfg["system_prompt_file"])
+        src_user = Path(cfg["user_prompt_file"])
 
-    src_system = Path(cfg["system_prompt_file"])
-    src_user = Path(cfg["user_prompt_file"])
-    if snap_system.exists() != snap_user.exists():
-        raise SystemExit(
-            f"select-answers: experiment folder {out_dir} has incomplete prompt snapshots "
-            f"({snap_system.name} / {snap_user.name}). Remove the orphan file or add both from config."
-        )
-    if not snap_system.exists():
         if not src_system.is_file():
             raise SystemExit(
                 f"select-answers: system_prompt_file not found: {src_system}\n"
@@ -108,10 +103,25 @@ def init_experiment(cfg: dict[str, Any], cfg_path: Path) -> Path:
                 f"select-answers: user_prompt_file not found: {src_user}\n"
                 "  Create it or update user_prompt_file in the config."
             )
-        shutil.copy2(src_system, snap_system)
-        shutil.copy2(src_user, snap_user)
+        if src_system.name == src_user.name:
+            raise SystemExit(
+                f"select-answers: system_prompt_file and user_prompt_file share the same "
+                f"basename ({src_system.name}); they would overwrite each other in the "
+                "experiment folder. Use distinct filenames."
+            )
+
+        shutil.copy2(src_system, out_dir / src_system.name)
+        shutil.copy2(src_user, out_dir / src_user.name)
+        frozen = rewrite_prompt_paths(cfg)
+        frozen_cfg_path.write_text(
+            yaml.dump(frozen, allow_unicode=True, sort_keys=False), encoding="utf-8"
+        )
+        print(f"  Created experiment '{exp_name}'")
+        print(f"    Config:        {frozen_cfg_path.name}")
+        print(f"    System prompt: {src_system.name}")
+        print(f"    User prompt:   {src_user.name}")
     else:
-        print(f"  Using existing prompt snapshots in {snap_system.name} and {snap_user.name}")
+        print(f"  Resuming experiment '{exp_name}' (using existing config snapshot)")
 
     return out_dir
 
@@ -401,8 +411,9 @@ def write_summary(
     ndjson_total: int | None = None,
     date_window_bounds: DateWindowBounds | None = None,
 ) -> None:
-    system_text = (exp_dir / "prompt_system.txt").read_text(encoding="utf-8")
-    user_text = (exp_dir / "prompt_user.txt").read_text(encoding="utf-8")
+    sys_path, usr_path = resolve_prompt_paths(cfg, exp_dir)
+    system_text = sys_path.read_text(encoding="utf-8")
+    user_text = usr_path.read_text(encoding="utf-8")
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S %Z")
 
     if not model_display:
@@ -540,8 +551,9 @@ def run_select_answers(
     existing = load_existing_answers(answers_path)
     successful_at_start = ticket_ids_with_valid_mapping(existing)
     failed_validation_ids = load_parse_failure_ticket_ids(parse_failures_path)
-    system_template = (exp_dir / "prompt_system.txt").read_text(encoding="utf-8")
-    user_template = (exp_dir / "prompt_user.txt").read_text(encoding="utf-8")
+    sys_path, usr_path = resolve_prompt_paths(cfg, exp_dir)
+    system_template = sys_path.read_text(encoding="utf-8")
+    user_template = usr_path.read_text(encoding="utf-8")
 
     if scoped_ids is not None:
         mapped_already = len(successful_at_start & scoped_ids)

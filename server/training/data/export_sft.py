@@ -1,4 +1,4 @@
-"""Post–stage-4 export: join tickets NDJSON + experiment answers.jsonl → messages JSONL for SFT."""
+"""Post–stage-3 export: join tickets NDJSON + experiment answers.jsonl → messages JSONL for SFT."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 import yaml
 
+from training.data.data_preparation_layout import load_answer_selection_config
 from training.data.date_window import (
     DateWindowBounds,
     format_date_window_header,
@@ -240,8 +241,7 @@ def run_export_sft(
     """Build train/val/test JSONL under ``out_dir`` (default: experiment_dir/sft). Return exit code."""
     base = base_dir if base_dir is not None else Path.cwd()
     exp_dir = experiment_dir.resolve()
-    exp_cfg_path = exp_dir / "config.yaml"
-    exp_cfg = _load_yaml_mapping(exp_cfg_path)
+    exp_cfg = load_answer_selection_config(exp_dir)
 
     sft_path = sft_config_path.resolve() if sft_config_path else (base / "config/sft_export.yaml").resolve()
     sft_cfg = _load_yaml_mapping(sft_path)
@@ -249,7 +249,7 @@ def run_export_sft(
 
     ndjson_rel = exp_cfg.get("input")
     if not isinstance(ndjson_rel, str) or not ndjson_rel.strip():
-        print("export-sft: experiment config.yaml missing input (tickets NDJSON path)", file=sys.stderr)
+        print("export-sft: experiment config missing input (tickets NDJSON path)", file=sys.stderr)
         return 1
     ndjson_path = (base / ndjson_rel).resolve() if not Path(ndjson_rel).is_absolute() else Path(ndjson_rel)
 

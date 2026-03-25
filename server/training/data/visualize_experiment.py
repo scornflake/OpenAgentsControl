@@ -1,4 +1,4 @@
-"""Generate a static HTML report for a stage-4 answer-selection experiment (answers.jsonl + tickets NDJSON)."""
+"""Generate a static HTML report for a stage-3 answer-selection experiment (answers.jsonl + tickets NDJSON)."""
 
 from __future__ import annotations
 
@@ -10,8 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-import yaml
-
+from training.data.data_preparation_layout import load_answer_selection_config
 from training.data.date_window import (
     DateWindowBounds,
     bounds_from_last_answers,
@@ -181,16 +180,7 @@ def _error_card_title_ticket(ticket_id: int, agent_url: str | None) -> str:
 
 
 def _load_experiment_config(experiment_dir: Path) -> dict[str, Any]:
-    cfg_path = experiment_dir / "config.yaml"
-    if not cfg_path.is_file():
-        print(f"visualize-experiment: config not found: {cfg_path}", file=sys.stderr)
-        raise SystemExit(1)
-    text = cfg_path.read_text(encoding="utf-8")
-    cfg = yaml.safe_load(text)
-    if not isinstance(cfg, dict):
-        print(f"visualize-experiment: {cfg_path} root must be a YAML mapping", file=sys.stderr)
-        raise SystemExit(1)
-    return cfg
+    return load_answer_selection_config(experiment_dir)
 
 
 def _skip_answer_row_for_date_window(
@@ -514,7 +504,7 @@ def run_visualize_experiment(
         ndjson_path = tickets_path
     else:
         if not isinstance(input_raw, str) or not input_raw.strip():
-            print("visualize-experiment: config.yaml missing non-empty 'input' path", file=sys.stderr)
+            print("visualize-experiment: experiment config missing non-empty 'input' path", file=sys.stderr)
             return 1
         ndjson_path = Path(input_raw)
 
@@ -527,7 +517,7 @@ def run_visualize_experiment(
 
     agent_ids_raw = cfg.get("agent_ids_config")
     if not isinstance(agent_ids_raw, str) or not agent_ids_raw.strip():
-        print("visualize-experiment: config.yaml missing agent_ids_config", file=sys.stderr)
+        print("visualize-experiment: experiment config missing agent_ids_config", file=sys.stderr)
         return 1
     agent_ids_path_cfg = Path(agent_ids_raw)
     if not agent_ids_path_cfg.is_file():

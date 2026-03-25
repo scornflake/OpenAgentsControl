@@ -1,10 +1,7 @@
-- Sanitize naming during stage 3
-    - currently when an experiment is run first time, config/answer_selection.yaml is copied to the experiment folder as some other name
-    - find all the copies, of files, to the experiment folder and what the source / destination file names are
-    - put together a plan to make this more consistent (don't change the destination names!)
 - Reorganise data:
-    - answers.jsonl is 'select-answers' specific (stage 3). Make separate folder for this. this means 'experiments' needs to be split into two.
-        - 1) 'processed/<model name>' e.g: processed/qwen3.5. answers.jsonl should live in there. current config.yaml to make this work, plus other associated files of stage 3 should also go in there.
+    - complex refactor, relating to prepared data (answers.jsonl), new naming/location for that data, training from that data, and production of the LoRA adapter, and where to store experiment results.
+    - answers.jsonl is 'select-answers' specific (stage 3). Make separate folder for this rather than putting everything into 'experiments'. this means 'experiments' needs to be split into two. I suggest putting the answers.json into a subfolder of /data/processed based on a model name (configuration).
+        - 1) 'processed/<model name>' e.g: processed/qwen3.5. answers.jsonl should live in there. can I think use current config.yaml to make this work. move other associated files of stage 3 as well (config, prompts, results of stage 3).
         - 2) 'experiments/<name>' e.g: 
         - implies that stage 4 should read from there
         - stage 5 should take data from one of these 'processed/<model name>' folders and split it in place, into same folder
@@ -14,7 +11,7 @@
             - this means the experiment config.yaml needs:
                 - processed/<model name> to use
                 - actual model name to base the experiment on (e.g: meta-llama/Llama-3.1-8B-Instruct, qwen/qwen3.59b, etc)
-                - other training params. epoch? precision? 
+                - other training params. epoch? precision? approach (A/B).
 - Remove duplicated system message from all training data?
 - How do we deal with longer conversations, in approach A, given token limits?
 - De dupe data. don't need many answers.jsonl files? or ... 

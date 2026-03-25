@@ -13,15 +13,15 @@ from training.data.visualize_experiment import run_visualize_experiment
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m training.data",
-        description="Dataset utilities: answer selection (stage 4), SFT export (post–stage 4), and experiment HTML reports.",
+        description="Dataset utilities: answer selection (stage 3), SFT export (post–stage 3), and experiment HTML reports.",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
 
-    # -- select-answers (stage 4) -------------------------------------------
+    # -- select-answers (stage 3) -------------------------------------------
     sa = sub.add_parser(
         "select-answers",
-        help="Stage 4: LLM-assisted selection of the best agent answer per ticket",
+        help="Stage 3: LLM-assisted selection of the best agent answer per ticket",
     )
     sa.add_argument(
         "--config",
@@ -61,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--experiment-dir",
         type=Path,
         required=True,
-        help="Experiment folder containing answers.jsonl and config.yaml (e.g. data/experiments/baseline-qwen35)",
+        help="Experiment folder containing answers.jsonl and answer-selection config YAML (e.g. data/experiments/baseline-qwen35)",
     )
     ve.add_argument(
         "--out",
@@ -73,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--tickets",
         type=Path,
         default=None,
-        help="Override path to tickets NDJSON (default: config.yaml 'input')",
+        help="Override path to tickets NDJSON (default: experiment config 'input')",
     )
     ve.add_argument(
         "--no-metadata",
@@ -113,13 +113,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     ex = sub.add_parser(
         "export-sft",
-        help="After stage 4: join tickets + answers.jsonl → train/val/test messages JSONL (Approach A or B)",
+        help="After stage 3: join tickets + answers.jsonl → train/val/test messages JSONL (Approach A or B)",
     )
     ex.add_argument(
         "--experiment-dir",
         type=Path,
         required=True,
-        help="Experiment folder with answers.jsonl and config.yaml (e.g. data/experiments/baseline-qwen35-s)",
+        help="Experiment folder with answers.jsonl and answer-selection config YAML (e.g. data/experiments/baseline-qwen35-s)",
     )
     ex.add_argument(
         "--config",

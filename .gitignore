@@ -6,13 +6,12 @@
 # Zendesk raw exports and sync state
 server/data/raw_zendesk/
 
-# Processed pipeline outputs
+# Processed pipeline outputs — track per-model dir (answers.jsonl, yaml, prompts, etc.)
+# but not sft/ (large train/val/test jsonl and export artifacts)
 server/data/processed/*
-
-# Keep the one processed artifact we want to commit
-!server/data/processed/qwen3.5/
-server/data/processed/qwen3.5/*
-!server/data/processed/qwen3.5/answers.jsonl
+!server/data/processed/*/
+!server/data/processed/*/**
+server/data/processed/*/sft/
 
 # Python
 .venv

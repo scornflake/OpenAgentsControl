@@ -56,6 +56,10 @@ def build_sft_trainer(
         **training_args_kwargs,
         max_length=max_seq_length,
         dataset_text_field="text",
+        # Prefer padded batches: Unsloth can enable padding-free automatically; with FA2 unavailable
+        # (Xformers path) the flattened batch + checkpointed backward can OOM on ~24GB at long context.
+        packing=False,
+        padding_free=False,
     )
     return SFTTrainer(
         model=model,

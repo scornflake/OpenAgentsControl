@@ -15,6 +15,16 @@ def _is_continue_subcommand() -> bool:
 
 
 def main() -> None:
+    # Unsloth fused CE chunks using torch.cuda.mem_get_info() when UNSLOTH_CE_LOSS_TARGET_GB
+    # is unset. A nearly full GPU (4bit + LoRA + long context) reports ~0 free and raises
+    # "No or negligible GPU memory available for fused cross entropy." A fixed budget (GB)
+    # skips that probe; unset/empty env → default. Override: UNSLOTH_CE_LOSS_TARGET_GB=1
+    import os
+
+    _ce_target = os.environ.get("UNSLOTH_CE_LOSS_TARGET_GB")
+    if _ce_target is None or str(_ce_target).strip() == "":
+        os.environ["UNSLOTH_CE_LOSS_TARGET_GB"] = "0.5"
+
     cont = _is_continue_subcommand()
     parser = argparse.ArgumentParser(
         description=(
@@ -82,7 +92,12 @@ def main() -> None:
         type=int,
         help="Microbatch size for validation only; defaults to --batch. Lower if eval OOMs.",
     )
-    parser.add_argument("--max-seq", default=8192, type=int)
+    parser.add_argument(
+        "--max-seq",
+        default=4096,
+        type=int,
+        help="Max sequence length (tokenized). 8192 needs more VRAM; use training_config or this flag.",
+    )
     parser.add_argument(
         "--precision",
         default=None,

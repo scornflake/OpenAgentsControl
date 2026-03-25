@@ -16,6 +16,8 @@
 #   --eval-batch 1
 # then if needed: --batch 2 --grad-accum 4  (same effective batch as batch 4 grad-accum 2)
 # or shorten context: --max-seq 4096
+# Unsloth: if training dies with "No or negligible GPU memory available for fused cross entropy",
+# sft.py sets UNSLOTH_CE_LOSS_TARGET_GB=0.5 when unset; override in the environment if needed.
 set -euo pipefail
 cd "$(dirname "$0")" || exit 1
 HERE="$(pwd -P 2>/dev/null || pwd)"
@@ -63,6 +65,9 @@ if [[ ! -f "$train" ]]; then
   echo "  Run export-sft first (stage 5), e.g. ./5-export-sft.zsh ${dataset_dir}" >&2
   exit 1
 fi
+
+# Reduce allocator fragmentation on long runs (safe no-op if already set).
+export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
 
 # Hugging Face: load HF_TOKEN from .env and log in so gated models can download (before loading weights).
 export HERE

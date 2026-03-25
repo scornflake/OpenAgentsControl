@@ -9,7 +9,7 @@
 #
 # Usage: ./6-train-sft.zsh <experiment-dir> [extra sft args...]
 # Example: ./6-train-sft.zsh data/experiments/baseline-qwen35-s --epochs 2 --batch 2
-# Extra args are appended after defaults; later flags override (e.g. --output experiments/my-run).
+# Extra args are appended after defaults; later flags override (e.g. --output other/path/artifacts).
 #
 # Apple Silicon (MLX, Metal): 64GB unified RAM is plenty for many runs, but validation at
 # long context can still OOM the GPU allocator before the rest of RAM is saturated. If you
@@ -35,8 +35,7 @@ shift
 
 train="$exp_dir/sft/train.jsonl"
 val="$exp_dir/sft/val.jsonl"
-name="$(basename "$exp_dir")"
-default_out="${HERE}/experiments/${name}-sft"
+default_out="${exp_dir}/artifacts"
 
 if [[ ! -f "$train" ]]; then
   echo "${0:t}: training data not found: $train" >&2

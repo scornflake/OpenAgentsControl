@@ -20,4 +20,28 @@ You can **resume** a run: the tool reuses the existing folder and appends to `an
 | `parse_failures.jsonl` | Tickets where the model output could not be parsed or validated against the JSON schema. Each line includes `ticket_id`, `reason`, full `prompt`, and raw `llm_response` for debugging. |
 | `experiment_summary.md` | Human-readable stats for the **last** invocation (counts, confidence breakdown, prompt text snapshot). |
 
-No other standard files are required; the directory may grow only these five types for a typical experiment.
+### `sft/` (stage 5 — export-sft)
+
+| Path | Purpose |
+|------|---------|
+| `sft/train.jsonl`, `val.jsonl`, `test.jsonl` | `messages`-format JSONL for LoRA SFT and eval. |
+| `sft/export_manifest.json` | Metadata for the export run. |
+
+### `artifacts/` (stages 6–8 and eval)
+
+All training exports and batch eval outputs for this experiment live here (not under a separate `server/experiments/` tree).
+
+| Path | Purpose |
+|------|---------|
+| `artifacts/adapter/`, `artifacts/checkpoints/` | LoRA weights and HF trainer checkpoints from `./6-train-sft.zsh`. |
+| `artifacts/training_run.json`, `artifacts/training.html` | Run manifest and HTML report. |
+| `artifacts/gguf/` | `*.gguf` from `./7-export-gguf.zsh` when the runtime emits GGUF files. |
+| `artifacts/hf-sharded/` | Hugging Face–sharded weights when stage 7 produced no `.gguf` (directory is renamed automatically by `export-gguf`). |
+| `artifacts/merged-hf/` | Full merged HF model from `./8-export-merged.zsh`. |
+| `artifacts/ollama/` | Optional `Modelfile` and Ollama-oriented snippets (references your real GGUF path). |
+| `artifacts/generations/` | Per-model JSON from `python -m training.train generate-batch` (default output when `--test` is `.../sft/test.jsonl`). |
+| `artifacts/eval_results.jsonl` | LLM-as-judge output from `judge --experiment-dir data/experiments/<this>`. |
+
+### Stage 9 — local chat (`./9-chat.zsh`)
+
+From `server/`, `./9-chat.zsh <experiment>` starts an interactive session using `artifacts/merged-hf/`, `artifacts/hf-sharded/`, or `artifacts/gguf/*.gguf` (see [`9-chat.zsh`](../9-chat.zsh)). Equivalent: `python -m training.train chat --experiment <experiment>`.

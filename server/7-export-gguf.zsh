@@ -1,11 +1,12 @@
 #!/usr/bin/env zsh
 # Stage 7 — Merge LoRA adapter into base model and export to GGUF (for LM Studio / llama.cpp).
-# Reads adapter from <sft-dir>/adapter (written by stage 6). Writes GGUF to <sft-dir>/gguf/.
-# Unsloth handles dequantisation, LoRA merge, and GGUF conversion — no separate llama.cpp needed.
+# Reads adapter from <experiment-dir>/artifacts/adapter (written by stage 6). Writes to .../artifacts/gguf/
+# (or renames to hf-sharded/ if the runtime produced HF sharded weights only — see export_gguf.py).
 #
-# Usage: ./7-export-gguf.zsh <sft-dir> [--quant q4_k_m|q8_0|f16|...] [extra args...]
-# Example: ./7-export-gguf.zsh experiments/baseline-qwen35-s-sft
-# Example: ./7-export-gguf.zsh experiments/baseline-qwen35-s-sft --quant q4_k_m
+# Usage: ./7-export-gguf.zsh <experiment-dir> [--quant q4_k_m|q8_0|f16|...] [extra args...]
+# Example: ./7-export-gguf.zsh data/experiments/baseline-qwen35-s
+# Example: ./7-export-gguf.zsh data/experiments/baseline-qwen35-s --quant q4_k_m
+# (Passing .../<experiment>/artifacts directly still works.)
 #
 # Prerequisite: stage 6 completed for the experiment (adapter/ directory).
 # Calls: python -m training.train export-gguf
@@ -16,24 +17,36 @@ PY="${HERE}/.venv/bin/python"
 [[ -x "$PY" ]] || PY=python3
 
 if [[ $# -lt 1 ]]; then
-  echo "Usage: ${0:t} <sft-dir> [python -m training.train export-gguf args...]" >&2
-  echo "Example: ${0:t} experiments/baseline-qwen35-s-sft" >&2
-  echo "Example: ${0:t} experiments/baseline-qwen35-s-sft --quant q4_k_m" >&2
+  echo "Usage: ${0:t} <experiment-dir> [python -m training.train export-gguf args...]" >&2
+  echo "Example: ${0:t} data/experiments/baseline-qwen35-s" >&2
+  echo "Example: ${0:t} data/experiments/baseline-qwen35-s --quant q4_k_m" >&2
   exit 2
 fi
 
-sft_dir="$1"
+exp_or_art="$1"
 shift
-[[ "$sft_dir" = /* ]] || sft_dir="$HERE/$sft_dir"
+[[ "$exp_or_art" = /* ]] || exp_or_art="$HERE/$exp_or_art"
 
-adapter_dir="$sft_dir/adapter"
+if [[ -d "$exp_or_art" && "${exp_or_art:t}" == "artifacts" ]]; then
+  artifacts_dir="$exp_or_art"
+else
+  artifacts_dir="$exp_or_art/artifacts"
+fi
+
+if [[ ! -d "$artifacts_dir" ]]; then
+  echo "${0:t}: artifacts directory not found: $artifacts_dir" >&2
+  echo "  Run stage 6 first: ./6-train-sft.zsh <experiment-dir>" >&2
+  exit 1
+fi
+
+adapter_dir="$artifacts_dir/adapter"
 if [[ ! -f "$adapter_dir/adapter_config.json" ]]; then
   echo "${0:t}: adapter not found: $adapter_dir" >&2
   echo "  Run stage 6 first: ./6-train-sft.zsh <experiment-dir>" >&2
   exit 1
 fi
 
-output_dir="$sft_dir/gguf"
+output_dir="$artifacts_dir/gguf"
 
 # Hugging Face login — base model may need re-downloading if not cached.
 export HERE

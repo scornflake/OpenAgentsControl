@@ -1,0 +1,30 @@
+{
+  "experiment_dir": "/home/neil/Development/ai/support-trainer/server/data/experiments/qwen35-b",
+  "experiment_name": "qwen35-b",
+  "answers_jsonl": "/home/neil/Development/ai/support-trainer/server/data/experiments/qwen35-b/answers.jsonl",
+  "answers_sha256": "f792e5ad2e42532a1940fdaa61558488aec601da4687a27727322a9077f25213",
+  "tickets_ndjson": "/home/neil/Development/ai/support-trainer/server/data/processed/tickets.ndjson",
+  "sft_config": "/home/neil/Development/ai/support-trainer/server/config/sft_export.yaml",
+  "body_strip_config": "/home/neil/Development/ai/support-trainer/server/config/zendesk_body_strip.yaml",
+  "approach": "B",
+  "answered_only": true,
+  "split_mode": "temporal",
+  "seed": "support-trainer",
+  "train_ratio": 0.85,
+  "val_ratio": 0.1,
+  "test_ratio": 0.05,
+  "as_of_utc": null,
+  "date_window": "Created · Jan 1, 2020 onward (UTC)",
+  "counts": {
+    "train": 3180,
+    "val": 374,
+    "test": 188
+  },
+  "skipped": {
+    "no_ticket": 231,
+    "invalid_or_unmapped_label": 2,
+    "date_window": 0,
+    "as_of_cutoff": 0,
+    "temporal_missing_created_at": 0
+  }
+}

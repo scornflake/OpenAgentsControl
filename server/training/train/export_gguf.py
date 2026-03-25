@@ -1,7 +1,8 @@
-"""Merge a LoRA adapter into its base model and save as a quantised GGUF file.
-
-Unsloth handles the dequantisation, LoRA merge, and llama.cpp GGUF conversion
-in a single call, so no separate llama.cpp installation is needed.
+"""Merge a LoRA adapter into its base model and export (GGUF or HF sharded weights).
+w
+The runtime may write ``*.gguf`` files, or only Hugging Face–sharded weights. If the
+output directory was named ``gguf`` but contains no ``*.gguf`` files, it is renamed to
+``hf-sharded`` so paths match on-disk content.
 
 CLI: ``python -m training.train export-gguf --adapter <path> --output <dir> [--quant q4_k_m]``
 """
@@ -31,7 +32,7 @@ def main() -> None:
         "--output",
         required=True,
         type=str,
-        help="Output directory; the GGUF file will be written here.",
+        help="Output directory (e.g. .../artifacts/gguf). *.gguf and/or HF shards are written here.",
     )
     parser.add_argument(
         "--quant",
@@ -97,7 +98,25 @@ def main() -> None:
             "and load it normally."
         )
     else:
-        print(f"Done. Output: {output_dir}")
+        # No GGUF on disk: likely HF-sharded export only — rename gguf/ → hf-sharded/
+        if output_dir.name == "gguf":
+            target = output_dir.parent / "hf-sharded"
+            if target.exists():
+                print(
+                    f"export-gguf: no .gguf files in {output_dir} and {target} already exists; "
+                    "leaving directory unchanged.",
+                    file=sys.stderr,
+                )
+            else:
+                old_path = output_dir
+                old_path.rename(target)
+                print(
+                    f"No .gguf files; renamed {old_path} → {target} "
+                    "(Hugging Face–sharded weights).",
+                    file=sys.stderr,
+                )
+        else:
+            print(f"Done. Output: {output_dir}")
 
 
 if __name__ == "__main__":

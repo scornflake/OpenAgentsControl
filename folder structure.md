@@ -39,8 +39,10 @@ support-trainer/
 │   ├── 4-visualize.cmd             ← optional HTML report (after experiments)
 │   ├── 4-visualize.zsh
 │   ├── 5-export-sft.zsh            ← stage 5: messages JSONL under experiment/sft/
-│   ├── 6-train-sft.zsh             ← stage 6: LoRA SFT from experiment/sft/*.jsonl
-│   ├── 7-export-gguf.zsh           ← stage 7: merge LoRA + export GGUF (for LM Studio)
+│   ├── 6-train-sft.zsh             ← stage 6: LoRA SFT → data/experiments/<exp>/artifacts/
+│   ├── 7-export-gguf.zsh         ← stage 7: GGUF or hf-sharded under artifacts/
+│   ├── 8-export-merged.zsh       ← stage 8: merged HF model → artifacts/merged-hf/
+│   ├── 9-chat.zsh                ← stage 9: local / WSL2 chat (HF or llama-cli + GGUF)
 │   ├── config/
 │   │   ├── answer_selection.yaml
 │   │   ├── zendesk_author_ids.yaml
@@ -53,7 +55,7 @@ support-trainer/
 │   ├── data/
 │   │   ├── raw_zendesk/            ← per-ticket JSON exports (gitignored)
 │   │   ├── processed/              ← tickets.ndjson, splits (gitignored)
-│   │   └── experiments/            ← stage 3 experiments (answers.jsonl, report.html, …)
+│   │   └── experiments/            ← per experiment: answers.jsonl, sft/, artifacts/
 │   │       ├── README.md
 │   │       ├── baseline-openai/
 │   │       ├── baseline-qwen35-s/
@@ -61,12 +63,14 @@ support-trainer/
 │   ├── models/                     ← optional local weights (gitignored except .gitkeep)
 │   └── training/                   ← Python package
 │       ├── __init__.py
-│       ├── train/                  ← `python -m training.train` (sft, continue-sft, generate-batch, judge, export-gguf)
+│       ├── train/                  ← `python -m training.train` (sft, …, export-merged-hf, chat)
 │       │   ├── sft.py
 │       │   ├── continue_sft.py
 │       │   ├── generate_batch.py
 │       │   ├── judge.py
 │       │   ├── export_gguf.py
+│       │   ├── export_merged_hf.py
+│       │   ├── chat_local.py
 │       │   └── __main__.py
 │       ├── tests/
 │       │   ├── test_body_strip.py

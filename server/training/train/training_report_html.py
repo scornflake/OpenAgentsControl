@@ -3,7 +3,7 @@
 Reads ``training_run.json`` (written by ``sft.py``) and Hugging Face
 ``checkpoints/*/trainer_state.json`` ``log_history``. Separate from the training loop.
 
-CLI: ``python -m training.train training-report --run-dir <experiments/...-sft>``
+CLI: ``python -m training.train training-report --run-dir <data/experiments/.../artifacts>``
 
 On failure, pass ``--fail-log <path>`` (and optional ``--exit-code N``) so the HTML records
 the error output (e.g. traceback) without running inside the training process.
@@ -367,7 +367,7 @@ def main() -> None:
         "--run-dir",
         type=Path,
         required=True,
-        help="Run output directory (contains checkpoints/ and adapter/), e.g. experiments/my-exp-sft",
+        help="Run output directory (contains checkpoints/ and adapter/), e.g. data/experiments/my-exp/artifacts",
     )
     p.add_argument(
         "--out",

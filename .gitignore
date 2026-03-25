@@ -23,21 +23,27 @@ build/
 # Optional local model files / exports
 server/models/*
 !server/models/.gitkeep
-server/experiments/*/gguf/
-server/experiments/*/gguf_*/
-server/experiments/*/mlx/
+
+# Experiment training / export artifacts (under data/experiments/<exp>/artifacts/)
+server/data/experiments/*/artifacts/gguf/
+server/data/experiments/*/artifacts/hf-sharded/
+server/data/experiments/*/artifacts/merged-hf/
+server/data/experiments/*/artifacts/gguf_*/
+server/data/experiments/*/artifacts/mlx/
+server/data/experiments/*/artifacts/generations/
 
 # Large model binary formats — never commit these
 *.gguf
 *.ggml
-server/experiments/*/adapter/adapter_model.safetensors
-server/experiments/*/training_run.json
-server/experiments/*/training.html
+server/data/experiments/*/artifacts/adapter/adapter_model.safetensors
+server/data/experiments/*/artifacts/training_run.json
+server/data/experiments/*/artifacts/training.html
+server/data/experiments/*/artifacts/eval_results.jsonl
 
 # Experiment checkpoints — large binaries, only needed to resume training
-server/experiments/*/checkpoints/*/adapter_model.safetensors
-server/experiments/*/checkpoints/*/optimizer.pt
-server/experiments/*/checkpoints/*/scheduler.pt
-server/experiments/*/checkpoints/*/rng_state.pth
-server/experiments/*/checkpoints/*/training_args.bin
+server/data/experiments/*/artifacts/checkpoints/*/adapter_model.safetensors
+server/data/experiments/*/artifacts/checkpoints/*/optimizer.pt
+server/data/experiments/*/artifacts/checkpoints/*/scheduler.pt
+server/data/experiments/*/artifacts/checkpoints/*/rng_state.pth
+server/data/experiments/*/artifacts/checkpoints/*/training_args.bin
 server/unsloth_compiled_cache

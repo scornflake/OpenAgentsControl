@@ -21,7 +21,12 @@ def main() -> None:
         type=str,
         help="Optional validation JSONL for eval loss / perplexity (same schema as --data)",
     )
-    parser.add_argument("--output", default="experiments/llama3.1-8b-run1", type=str)
+    parser.add_argument(
+        "--output",
+        default="data/experiments/my-exp/artifacts",
+        type=str,
+        help="Run directory (adapter/, checkpoints/, training_run.json). Use e.g. data/experiments/<exp>/artifacts.",
+    )
     parser.add_argument("--rank", default=32, type=int)
     parser.add_argument("--epochs", default=1, type=int)
     parser.add_argument("--lr", default=2e-4, type=float)

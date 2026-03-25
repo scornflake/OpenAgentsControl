@@ -75,8 +75,24 @@ def main() -> None:
         help="API key (default: OPENAI_API_KEY)",
     )
     parser.add_argument("--judge-model", required=True, help="Judge model id on the server")
-    parser.add_argument("--generations-dir", default="experiments/generations", type=str)
-    parser.add_argument("--output", default="experiments/eval_results.jsonl", type=str)
+    parser.add_argument(
+        "--experiment-dir",
+        default=None,
+        type=str,
+        help="data/experiments/<exp>: reads artifacts/generations/, writes artifacts/eval_results.jsonl",
+    )
+    parser.add_argument(
+        "--generations-dir",
+        default=None,
+        type=str,
+        help="With --output when not using --experiment-dir",
+    )
+    parser.add_argument(
+        "--output",
+        default=None,
+        type=str,
+        help="With --generations-dir when not using --experiment-dir",
+    )
     parser.add_argument(
         "--parse-scores",
         action="store_true",
@@ -87,12 +103,23 @@ def main() -> None:
     if not args.api_key:
         raise SystemExit("Set OPENAI_API_KEY or pass --api-key")
 
+    if args.experiment_dir:
+        exp = Path(args.experiment_dir)
+        gen_dir = exp / "artifacts" / "generations"
+        out_path = exp / "artifacts" / "eval_results.jsonl"
+    elif args.generations_dir and args.output:
+        gen_dir = Path(args.generations_dir)
+        out_path = Path(args.output)
+    else:
+        raise SystemExit(
+            "judge: pass --experiment-dir data/experiments/<exp>, or both --generations-dir and --output"
+        )
+
     from openai import OpenAI
 
     client = OpenAI(base_url=args.base_url, api_key=args.api_key)
 
     results = []
-    gen_dir = Path(args.generations_dir)
 
     for file in gen_dir.glob("*.json"):
         model_name = file.stem
@@ -116,11 +143,12 @@ def main() -> None:
                 row["judgment_parsed"] = parse_judgment_raw(judgment)
             results.append(row)
 
-    with open(args.output, "w", encoding="utf-8") as f:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
         for r in results:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
-    print(f"Judgments saved → {args.output}")
+    print(f"Judgments saved → {out_path}")
 
 
 if __name__ == "__main__":

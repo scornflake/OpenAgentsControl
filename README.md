@@ -29,7 +29,9 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/4-visualize.zsh` | macOS/Linux: optional HTML report for an experiment; pass experiment dir |
 | `server/5-export-sft.zsh` | macOS/Linux: stage 5 — messages JSONL under experiment/sft/ |
 | `server/6-train-sft.zsh` | macOS/Linux: stage 6 — LoRA SFT from `<experiment>/sft/train.jsonl` (and `val.jsonl` if present); see script header |
-| `server/7-export-gguf.zsh` | macOS/Linux: stage 7 — merge LoRA adapter and export to GGUF (for LM Studio / llama.cpp) |
+| `server/7-export-gguf.zsh` | macOS/Linux: stage 7 — merge LoRA adapter and export GGUF (or HF-sharded weights → `artifacts/hf-sharded/` if no `.gguf`) |
+| `server/8-export-merged.zsh` | macOS/Linux: stage 8 — merge LoRA into full HF model under `artifacts/merged-hf/` |
+| `server/9-chat.zsh` | macOS/Linux / WSL2: stage 9 — interactive terminal chat with `merged-hf/`, `hf-sharded/`, or `gguf/` + `llama-cli` |
 | `server/requirements.txt` | Dependencies (`unsloth` on Linux/NVIDIA, `unsloth-mlx` on macOS, `httpx` for Zendesk) |
 
 Expected data locations (create as needed, all under `server/`):
@@ -39,6 +41,7 @@ Expected data locations (create as needed, all under `server/`):
 - `server/data/processed/{train,val,test}.ndjson` — optional splits
 - `server/data/experiments/{experiment}/` — stage 3 answer-selection experiments (answers.jsonl, parse_failures.jsonl, snapshots, summary)
 - `server/data/experiments/{experiment}/sft/{train,val,test}.jsonl` — **post–stage-3** `messages` JSONL from `python -m training.data export-sft` (manifest: `export_manifest.json`). Pass these paths explicitly to `python -m training.train` (see below).
+- `server/data/experiments/{experiment}/artifacts/` — stages 6–8 and eval: LoRA adapter, checkpoints, `training_run.json`, optional `gguf/` or `hf-sharded/`, `merged-hf/`, `generations/`, `eval_results.jsonl`, etc. (see [server/data/experiments/README.md](server/data/experiments/README.md)).
 - `server/data/replay_buffer.jsonl` — optional replay JSONL for `python -m training.train continue-sft --replay ...`
 - `server/models/<repo-name>/` — optional local weights / exports (gitignored except `server/models/.gitkeep`)
 
@@ -179,7 +182,7 @@ python -m training.data export-sft --experiment-dir data/experiments/my-exp --ba
 
 See `python -m training.data export-sft --help` (`--approach`, `--answered-only`, `--as-of`, `--config`, etc.). Outputs default to `data/experiments/{experiment}/sft/`.
 
-**Stage 6 (zsh):** from `server/`, `./6-train-sft.zsh data/experiments/<name>` runs `python -m training.train sft` with `--data` / `--eval-data` under that experiment’s `sft/` folder and default `--output experiments/<name>-sft`. The script loads **`HF_TOKEN`** from `server/.env` and logs in to Hugging Face first (for gated base models). Pass extra args after the experiment dir (e.g. `--epochs 2 --output experiments/my-run`).
+**Stage 6 (zsh):** from `server/`, `./6-train-sft.zsh data/experiments/<name>` runs `python -m training.train sft` with `--data` / `--eval-data` under that experiment’s `sft/` folder and default `--output data/experiments/<name>/artifacts`. The script loads **`HF_TOKEN`** from `server/.env` and logs in to Hugging Face first (for gated base models). Pass extra args after the experiment dir (e.g. `--epochs 2 --output other/path/artifacts`).
 
 On **macOS**, training uses **MLX** (not CUDA Unsloth). If you see Metal **out-of-memory** during validation or long-context runs, see [docs/training/mlx_memory.md](docs/training/mlx_memory.md) (`--eval-batch`, `--max-seq`, `--grad-accum`, …).
 
@@ -188,17 +191,17 @@ On **macOS**, training uses **MLX** (not CUDA Unsloth). If you see Metal **out-o
 From the `server/` directory:
 
 ```bash
-python -m training.train sft --data data/experiments/my-exp/sft/train.jsonl --eval-data data/experiments/my-exp/sft/val.jsonl --output experiments/my-run
+python -m training.train sft --data data/experiments/my-exp/sft/train.jsonl --eval-data data/experiments/my-exp/sft/val.jsonl --output data/experiments/my-exp/artifacts
 ```
 
-Adapter weights are written to `experiments/my-run/adapter/`.
+Adapter weights are written to `data/experiments/my-exp/artifacts/adapter/`.
 
 ## Continued training (example)
 
 From the `server/` directory:
 
 ```bash
-python -m training.train continue-sft --prev-adapter experiments/run1/adapter --output experiments/run2 --new-data data/experiments/my-exp/sft/train.jsonl --eval-data data/experiments/my-exp/sft/val.jsonl
+python -m training.train continue-sft --prev-adapter data/experiments/my-exp/artifacts/adapter --output data/experiments/my-exp/artifacts-run2 --new-data data/experiments/my-exp/sft/train.jsonl --eval-data data/experiments/my-exp/sft/val.jsonl
 ```
 
 ## Evaluation (example)
@@ -207,7 +210,7 @@ Set **`OPENAI_API_KEY`** (and optionally **`OPENAI_BASE_URL`** for a local gatew
 
 ```bash
 python -m training.train generate-batch --model gpt-4o-mini --test data/experiments/my-exp/sft/test.jsonl
-python -m training.train judge --judge-model gpt-4o-mini --generations-dir experiments/generations
+python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/experiments/my-exp
 ```
 
 ## Docs

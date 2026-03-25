@@ -19,7 +19,7 @@ Full detail, file layout, incremental sync, and sub-checklists: **[docs/features
 
 - [ ] Pin Python and document OS-specific Unsloth vs MLX (see `server/requirements.txt` and [`server/training/train/sft.py`](../server/training/train/sft.py)).
 - [ ] Add `config/base_config.yaml` (or equivalent) for shared hyperparameters and paths if you want one place to edit runs.
-- [ ] Run initial SFT with `python -m training.train sft --data data/experiments/<exp>/sft/train.jsonl ...`; store adapters under `experiments/<run>/adapter`.
+- [ ] Run initial SFT with `python -m training.train sft --data data/experiments/<exp>/sft/train.jsonl ...`; store adapters under `data/experiments/<exp>/artifacts/adapter/`.
 - [ ] Validate `python -m training.train continue-sft` against Unsloth's recommended "resume LoRA / incremental data" flow; confirm checkpoint vs adapter semantics.
 
 ---
@@ -29,7 +29,7 @@ Full detail, file layout, incremental sync, and sub-checklists: **[docs/features
 - [ ] Run batch generation: `python -m training.train generate-batch --test data/experiments/<exp>/sft/test.jsonl --model ...` (API key / base URL).
 - [ ] Run generations on the held-out test set; inspect failure modes.
 - [ ] Run `python -m training.train judge --judge-model ...` (OpenAI-compatible API); optionally `--parse-scores`.
-- [ ] Track results per experiment (e.g. under `experiments/generations/` and a single eval summary file).
+- [ ] Track results per experiment (e.g. under `data/experiments/<exp>/artifacts/generations/` and `artifacts/eval_results.jsonl`).
 
 ---
 

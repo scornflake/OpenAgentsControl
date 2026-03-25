@@ -75,7 +75,12 @@ def main() -> None:
         help="API key (default: OPENAI_API_KEY)",
     )
     parser.add_argument("--model", required=True, help="Model id on the server")
-    parser.add_argument("--output-dir", default="experiments/generations", type=str)
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        type=str,
+        help="Default: data/experiments/<exp>/artifacts/generations when --test is .../sft/test.jsonl",
+    )
     args = parser.parse_args()
 
     if not args.api_key:
@@ -85,7 +90,17 @@ def main() -> None:
 
     client = OpenAI(base_url=args.base_url, api_key=args.api_key)
 
-    out_dir = Path(args.output_dir)
+    test_path = Path(args.test).resolve()
+    if args.output_dir:
+        out_dir = Path(args.output_dir)
+    elif test_path.name == "test.jsonl" and test_path.parent.name == "sft":
+        out_dir = test_path.parent.parent / "artifacts" / "generations"
+    else:
+        raise SystemExit(
+            "generate-batch: pass --output-dir, or use --test at "
+            "data/experiments/<exp>/sft/test.jsonl so output defaults to "
+            "<exp>/artifacts/generations/"
+        )
     out_dir.mkdir(parents=True, exist_ok=True)
 
     test_data: list[dict[str, Any]] = []

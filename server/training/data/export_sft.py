@@ -25,11 +25,15 @@ from training.data.select_answers import (
     load_existing_answers,
 )
 from training.data.split_ndjson import assign_split
+from training.prompts.ticket_user_prompt import format_approach_a, format_approach_b
 from training.zendesk.body_strip import BodyStripConfig, apply_body_strip_to_record, load_body_strip_config, strip_one_text
 
 ApproachName = Literal["A", "B"]
 SplitMode = Literal["hash", "temporal"]
 BucketName = Literal["train", "val", "test"]
+
+# Bump when ``export_manifest.json`` fields change incompatibly.
+EXPORT_MANIFEST_SCHEMA_VERSION = 1
 
 
 def _load_yaml_mapping(path: Path) -> dict[str, Any]:
@@ -39,6 +43,19 @@ def _load_yaml_mapping(path: Path) -> dict[str, Any]:
     if not isinstance(doc, dict):
         raise SystemExit(f"export-sft: {path} root must be a mapping")
     return doc
+
+
+def _system_prompt_file_for_manifest(cfg: dict[str, Any], base_dir: Path) -> tuple[str | None, Path | None]:
+    """Relative path under base_dir for manifest, and absolute path for hashing. None if inline-only."""
+    rel = cfg.get("system_prompt_file")
+    if isinstance(rel, str) and rel.strip():
+        abs_p = (base_dir / rel).resolve() if not Path(rel).is_absolute() else Path(rel).resolve()
+        try:
+            rel_out = str(abs_p.relative_to(base_dir.resolve()))
+        except ValueError:
+            rel_out = str(rel)
+        return rel_out, abs_p
+    return None, None
 
 
 def _load_system_prompt(cfg: dict[str, Any], base_dir: Path) -> str:
@@ -83,58 +100,6 @@ def _load_agent_ids(path: Path) -> set[int]:
     return out
 
 
-def _format_thread_a(
-    ticket: dict[str, Any],
-    comments: list[dict[str, Any]],
-    roles: list[str],
-    *,
-    up_to: int,
-) -> str:
-    """Serialize comments[0:up_to] with [Customer]/[Agent] labels."""
-    lines: list[str] = []
-    for i in range(up_to):
-        if i >= len(comments):
-            break
-        c = comments[i]
-        role = roles[i] if i < len(roles) else "Unknown"
-        label = "Customer" if role == "Customer" else ("Agent" if role == "Agent" else role)
-        body = (c.get("body") or "").strip()
-        body = body.replace("\r\n", "\n").replace("\r", "\n")
-        pub = "public" if c.get("public", True) else "private"
-        lines.append(f"[{label}, {pub}] {body}")
-    thread = "\n\n".join(lines) if lines else "(no prior comments)"
-    subject = (ticket.get("subject") or "").strip()
-    tags = ticket.get("tags") or []
-    tag_s = ", ".join(tags) if isinstance(tags, list) and tags else "(none)"
-    desc = (ticket.get("description") or "").strip()
-    desc = desc.replace("\r\n", "\n").replace("\r", "\n")
-    parts = [
-        f"Subject: {subject}",
-        f"Tags: {tag_s}",
-    ]
-    if desc:
-        parts.append(f"Ticket description (web form):\n{desc}")
-    parts.append("Thread so far:\n" + thread)
-    parts.append("Write the next public agent reply. Be accurate and on-brand.")
-    return "\n\n".join(parts)
-
-
-def _format_user_b(
-    ticket: dict[str, Any],
-    ticket_summary: str,
-) -> str:
-    subject = (ticket.get("subject") or "").strip()
-    tags = ticket.get("tags") or []
-    tag_s = ", ".join(tags) if isinstance(tags, list) and tags else "(none)"
-    ts = (ticket_summary or "").strip()
-    return (
-        f"Subject: {subject}\n\n"
-        f"Tags: {tag_s}\n\n"
-        f"Problem summary:\n{ts}\n\n"
-        f"Write the next agent reply. Be accurate and on-brand."
-    )
-
-
 def _build_messages(
     ticket_rec: dict[str, Any],
     answer: dict[str, Any],
@@ -177,12 +142,12 @@ def _build_messages(
     answered = bool(answer.get("answered"))
 
     if approach == "A":
-        user_content = _format_thread_a(ticket, comments, roles, up_to=k)
+        user_content = format_approach_a(ticket, comments, roles, up_to=k)
     else:
         ts = answer.get("ticket_summary")
         if not isinstance(ts, str):
             ts = ""
-        user_content = _format_user_b(ticket, ts)
+        user_content = format_approach_b(ticket, ts)
 
     if answered:
         body_raw = (comments[k].get("body") or "") if k < len(comments) else ""
@@ -410,14 +375,22 @@ def run_export_sft(
     _write_split("val", buckets["val"])
     _write_split("test", buckets["test"])
 
+    sys_rel, sys_abs = _system_prompt_file_for_manifest(merged, base)
+    system_prompt_sha256 = _sha256_file(sys_abs) if sys_abs is not None else None
+    sft_export_config_sha256 = _sha256_file(sft_path)
+
     manifest: dict[str, Any] = {
+        "schema_version": EXPORT_MANIFEST_SCHEMA_VERSION,
         "experiment_dir": str(exp_dir),
         "experiment_name": experiment_name,
         "answers_jsonl": str(answers_path),
         "answers_sha256": _sha256_file(answers_path),
         "tickets_ndjson": str(ndjson_path),
         "sft_config": str(sft_path),
+        "sft_export_config_sha256": sft_export_config_sha256,
         "body_strip_config": str(body_strip_path),
+        "system_prompt_file": sys_rel,
+        "system_prompt_sha256": system_prompt_sha256,
         "approach": approach,
         "answered_only": answered_only,
         "split_mode": split_mode,

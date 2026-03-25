@@ -4,7 +4,7 @@
 
 schema_version: 1
 
-experiment: baseline-qwen35-s
+experiment: qwen35-a
 
 provider: openai_compat
 

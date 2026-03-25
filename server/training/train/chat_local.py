@@ -1,6 +1,6 @@
 """Interactive chat with a model under ``data/experiments/<exp>/artifacts/``.
 
-Prefers ``merged-hf/``, then ``hf-sharded/``, then ``gguf/*.gguf`` (delegates to ``llama-cli`` when available).
+Uses ``sft/export_manifest.json`` (stage 5) so system + user prompts match training.
 
 CLI: ``python -m training.train chat --experiment <name>``
 """
@@ -8,11 +8,15 @@ CLI: ``python -m training.train chat --experiment <name>``
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import shutil
 import sys
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 
 def _here() -> Path:
@@ -44,6 +48,78 @@ def resolve_artifacts_dir(experiment: str) -> Path:
     )
 
 
+def resolve_experiment_dir(artifacts: Path) -> Path:
+    """Parent of ``artifacts/`` (``data/experiments/<name>/``)."""
+    if artifacts.name == "artifacts":
+        return artifacts.parent
+    return artifacts
+
+
+def load_export_manifest(experiment_dir: Path) -> dict[str, Any]:
+    here = _here()
+    p = experiment_dir / "sft" / "export_manifest.json"
+    if not p.is_file():
+        try:
+            show = experiment_dir.relative_to(here)
+        except ValueError:
+            show = experiment_dir
+        raise SystemExit(f"chat: missing {p}. Run stage 5: ./5-export-sft.zsh {show}")
+    data = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise SystemExit(f"chat: invalid manifest (not an object): {p}")
+    return data
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _load_sft_config_yaml(here: Path, manifest: dict[str, Any]) -> dict[str, Any]:
+    rel = manifest.get("sft_config")
+    if not isinstance(rel, str) or not rel.strip():
+        raise SystemExit("chat: manifest missing sft_config path")
+    path = (here / rel).resolve() if not Path(rel).is_absolute() else Path(rel).resolve()
+    if not path.is_file():
+        raise SystemExit(f"chat: sft config not found: {path}")
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(doc, dict):
+        raise SystemExit(f"chat: {path} root must be a mapping")
+    return doc
+
+
+def load_system_prompt(here: Path, manifest: dict[str, Any]) -> str:
+    """Load system prompt text; verify ``system_prompt_sha256`` when present."""
+    rel = manifest.get("system_prompt_file")
+    cfg: dict[str, Any] = {}
+    if isinstance(rel, str) and rel.strip():
+        path = (here / rel).resolve() if not Path(rel).is_absolute() else Path(rel).resolve()
+        if not path.is_file():
+            raise SystemExit(f"chat: system prompt file not found: {path}")
+        raw_bytes = path.read_bytes()
+        text = raw_bytes.decode("utf-8").strip()
+        expected = manifest.get("system_prompt_sha256")
+        if isinstance(expected, str) and len(expected) == 64:
+            got = _sha256_bytes(raw_bytes)
+            if got != expected:
+                raise SystemExit(
+                    f"chat: system prompt SHA256 mismatch (file changed since export). "
+                    f"expected {expected[:16]}… got {got[:16]}… — re-run stage 5 or fix {path}"
+                )
+        return text
+
+    cfg = _load_sft_config_yaml(here, manifest)
+    sp_rel = cfg.get("system_prompt_file")
+    if isinstance(sp_rel, str) and sp_rel.strip():
+        path = (here / sp_rel).resolve() if not Path(sp_rel).is_absolute() else Path(sp_rel).resolve()
+        if not path.is_file():
+            raise SystemExit(f"chat: system prompt file not found: {path}")
+        return path.read_text(encoding="utf-8").strip()
+    raw = cfg.get("system_prompt")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    raise SystemExit("chat: could not resolve system prompt from manifest or sft_config")
+
+
 def pick_inference_target(artifacts: Path) -> tuple[Path, str]:
     merged = artifacts / "merged-hf"
     if (merged / "config.json").is_file():
@@ -62,6 +138,11 @@ def pick_inference_target(artifacts: Path) -> tuple[Path, str]:
 
 
 def _run_gguf_chat(gguf_path: Path, extra_llama_args: list[str]) -> None:
+    print(
+        "chat: GGUF mode does not apply export_manifest system/user templates; "
+        "use merged-hf or hf-sharded for prompts aligned with training.",
+        file=sys.stderr,
+    )
     for bin_name in ("llama-cli", "llama-cpp-cli"):
         llama = shutil.which(bin_name)
         if llama:
@@ -74,9 +155,47 @@ def _run_gguf_chat(gguf_path: Path, extra_llama_args: list[str]) -> None:
     )
 
 
-def _run_hf_chat(model_dir: Path, max_new_tokens: int, temperature: float) -> None:
+_END_MARKER = "###END###"
+
+
+def _read_multiline_input(end_marker: str = _END_MARKER) -> str:
+    print(f"(Finish with a line containing only {end_marker!r})", file=sys.stderr)
+    lines: list[str] = []
+    while True:
+        try:
+            line = input()
+        except EOFError:
+            break
+        if line.strip() == end_marker:
+            break
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def _run_hf_chat(
+    model_dir: Path,
+    *,
+    max_new_tokens: int,
+    temperature: float,
+    here: Path,
+    manifest: dict[str, Any],
+    debug_prompt: bool,
+    subject: str,
+    tags_csv: str | None,
+    summary_one_shot: str | None,
+    user_file: Path | None,
+    stdin_user: bool,
+) -> None:
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    from training.prompts.ticket_user_prompt import format_approach_b, ticket_stub
+
+    approach = manifest.get("approach")
+    if approach not in ("A", "B"):
+        raise SystemExit(f"chat: unsupported manifest approach: {approach!r} (expected A or B)")
+
+    system_text = load_system_prompt(here, manifest)
 
     print(f"chat: loading {model_dir} …", file=sys.stderr)
     tok = AutoTokenizer.from_pretrained(str(model_dir), trust_remote_code=True)
@@ -100,26 +219,67 @@ def _run_hf_chat(model_dir: Path, max_new_tokens: int, temperature: float) -> No
     if getattr(tok, "pad_token", None) is None:
         tok.pad_token = tok.eos_token
 
-    messages: list[dict[str, str]] = []
+    tags_list = [t.strip() for t in (tags_csv or "").split(",") if t.strip()]
 
-    print("chat: type a message, or /quit /exit to leave.\n", file=sys.stderr)
+    one_shot = (user_file is not None) or stdin_user or (summary_one_shot is not None)
+
+    if approach == "A" and not one_shot:
+        print(
+            "chat: Approach A — paste the full training-style user message (as in train.jsonl "
+            f"`messages[1].content`). {_END_MARKER} on its own line to finish.",
+            file=sys.stderr,
+        )
+    elif approach == "B" and not one_shot:
+        print(
+            "chat: Approach B — enter Problem summary text; "
+            f"{_END_MARKER} on its own line. Subject/tags from --subject / --tags for this session.",
+            file=sys.stderr,
+        )
+
     while True:
-        try:
-            user = input("You: ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            break
-        if not user:
-            continue
-        if user.lower() in ("/quit", "/exit", "/q"):
-            break
+        if approach == "A":
+            if user_file is not None:
+                user_text = user_file.read_text(encoding="utf-8").strip()
+            elif stdin_user:
+                user_text = sys.stdin.read().strip()
+                if not user_text:
+                    print("chat: empty stdin", file=sys.stderr)
+                    break
+            else:
+                try:
+                    user_text = _read_multiline_input()
+                except (EOFError, KeyboardInterrupt):
+                    print(file=sys.stderr)
+                    break
+                if not user_text:
+                    continue
+        elif approach == "B":
+            if summary_one_shot is not None:
+                user_text = format_approach_b(ticket_stub(subject=subject, tags=tags_list), summary_one_shot)
+            else:
+                try:
+                    summary = _read_multiline_input()
+                except (EOFError, KeyboardInterrupt):
+                    print(file=sys.stderr)
+                    break
+                if not summary:
+                    continue
+                user_text = format_approach_b(ticket_stub(subject=subject, tags=tags_list), summary)
+        else:
+            raise SystemExit(f"chat: unsupported approach {approach!r}")
 
-        messages.append({"role": "user", "content": user})
+        messages = [
+            {"role": "system", "content": system_text},
+            {"role": "user", "content": user_text},
+        ]
         prompt = tok.apply_chat_template(
             messages,
             tokenize=False,
             add_generation_prompt=True,
         )
+        if debug_prompt:
+            print("chat: --- prompt (debug) ---\n", prompt, "\nchat: --- end prompt ---", file=sys.stderr, sep="")
+
         inputs = tok(prompt, return_tensors="pt")
         dev = next(model.parameters()).device
         inputs = {k: v.to(dev) for k, v in inputs.items()}
@@ -135,7 +295,9 @@ def _run_hf_chat(model_dir: Path, max_new_tokens: int, temperature: float) -> No
         new_tokens = out_ids[0, prompt_len:]
         reply = tok.decode(new_tokens, skip_special_tokens=True).strip()
         print(f"Assistant: {reply}\n")
-        messages.append({"role": "assistant", "content": reply})
+
+        if one_shot:
+            break
 
 
 def main() -> None:
@@ -149,9 +311,45 @@ def main() -> None:
     )
     p.add_argument("--max-new-tokens", type=int, default=512)
     p.add_argument("--temperature", type=float, default=0.7)
+    p.add_argument(
+        "--debug-prompt",
+        action="store_true",
+        help="Print the full constructed prompt to stderr before generation",
+    )
+    p.add_argument(
+        "--subject",
+        default="",
+        help="Approach B: ticket subject (optional)",
+    )
+    p.add_argument(
+        "--tags",
+        default=None,
+        help="Approach B: comma-separated tags (optional)",
+    )
+    p.add_argument(
+        "--summary",
+        default=None,
+        metavar="TEXT",
+        help="Approach B: problem summary for a single generation then exit (non-interactive)",
+    )
+    p.add_argument(
+        "--user-file",
+        type=Path,
+        default=None,
+        help="Approach A: read user prompt from this file (one shot), then exit",
+    )
+    p.add_argument(
+        "--stdin-user",
+        action="store_true",
+        help="Approach A: read full user prompt from stdin (one shot), then exit",
+    )
     args, unknown = p.parse_known_args()
 
+    here = _here()
     artifacts = resolve_artifacts_dir(args.experiment)
+    exp_dir = resolve_experiment_dir(artifacts)
+    manifest = load_export_manifest(exp_dir)
+
     target, kind = pick_inference_target(artifacts)
     if kind == "gguf":
         extra = list(unknown)
@@ -161,7 +359,20 @@ def main() -> None:
         return
     if unknown:
         raise SystemExit(f"chat: unknown arguments (HF path): {unknown}")
-    _run_hf_chat(target, args.max_new_tokens, args.temperature)
+
+    _run_hf_chat(
+        target,
+        max_new_tokens=args.max_new_tokens,
+        temperature=args.temperature,
+        here=here,
+        manifest=manifest,
+        debug_prompt=args.debug_prompt,
+        subject=args.subject,
+        tags_csv=args.tags,
+        summary_one_shot=args.summary,
+        user_file=args.user_file,
+        stdin_user=args.stdin_user,
+    )
 
 
 if __name__ == "__main__":

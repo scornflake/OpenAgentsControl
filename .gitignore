@@ -24,7 +24,12 @@ build/
 server/models/*
 !server/models/.gitkeep
 server/experiments/*/gguf/
+server/experiments/*/gguf_*/
 server/experiments/*/mlx/
+
+# Large model binary formats — never commit these
+*.gguf
+*.ggml
 server/experiments/*/adapter/adapter_model.safetensors
 server/experiments/*/training_run.json
 server/experiments/*/training.html

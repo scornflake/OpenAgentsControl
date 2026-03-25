@@ -1,4 +1,4 @@
-"""``FastLanguageModel`` from ``unsloth`` (Linux/CUDA) or ``unsloth_mlx`` (macOS / Apple Silicon)."""
+"""Helpers around Unsloth ``FastLanguageModel`` and configs TRL expects (CUDA)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from typing import Any
 
 
 def config_use_bfloat16(config: object) -> bool:
-    """Unsloth CUDA uses ``PretrainedConfig``; unsloth_mlx may use a plain dict."""
+    """Infer bf16 training from ``PretrainedConfig`` (or a rare plain dict)."""
     if isinstance(config, dict):
         if config.get("use_bfloat16"):
             return True
@@ -19,7 +19,7 @@ def config_use_bfloat16(config: object) -> bool:
 
 
 def ensure_hf_like_model_config(model: Any) -> None:
-    """TRL reads ``model.config`` attributes; MLX-Tune stores a plain dict from ``mlx_lm``."""
+    """Ensure TRL can read ``model.config`` (HF object or dict-shaped compat)."""
     cfg = getattr(model, "config", None)
     if cfg is None:
         return
@@ -43,7 +43,7 @@ def ensure_hf_like_model_config(model: Any) -> None:
 
 
 def ensure_hf_tokenizer(model_name: str, tokenizer: Any) -> Any:
-    """TRL expects a HF tokenizer; ``mlx_lm`` / MLX-Tune return an MLX tokenizer instead."""
+    """Return a Hugging Face tokenizer suitable for TRL ``processing_class``."""
     from transformers import AutoTokenizer, PreTrainedTokenizerBase
     from transformers.processing_utils import ProcessorMixin
 
@@ -53,9 +53,7 @@ def ensure_hf_tokenizer(model_name: str, tokenizer: Any) -> Any:
 
 
 def fast_language_model() -> Any:
-    """Return the ``FastLanguageModel`` class; tries CUDA build first, then MLX."""
-    try:
-        from unsloth import FastLanguageModel
-    except ImportError:
-        from unsloth_mlx import FastLanguageModel
+    """``FastLanguageModel`` from Unsloth (CUDA). Requires ``unsloth`` installed."""
+    from unsloth import FastLanguageModel
+
     return FastLanguageModel

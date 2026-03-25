@@ -1,8 +1,6 @@
 # training/train/continue_sft.py — resume LoRA training on new + optional replay data.
-# MLX memory tuning: docs/training/mlx_memory.md
 
 import argparse
-import inspect
 from pathlib import Path
 
 
@@ -43,18 +41,17 @@ def main() -> None:
         "--eval-batch",
         default=None,
         type=int,
-        help="Microbatch size for validation only; defaults to --batch. Use 1 on Apple MLX if eval OOMs.",
+        help="Microbatch size for validation only; defaults to --batch. Lower if eval OOMs.",
     )
     parser.add_argument("--max-seq", default=8192, type=int)
     args = parser.parse_args()
 
-    from datasets import load_dataset, concatenate_datasets
+    from datasets import concatenate_datasets, load_dataset
 
-    from training.train.trl_compat import build_sft_trainer
+    from training.train.sft_common import SftScheduleConfig, train_and_save_adapter, training_args_kwargs
     from training.train.unsloth_compat import (
         config_use_bfloat16,
         ensure_hf_like_model_config,
-        ensure_hf_tokenizer,
         fast_language_model,
     )
 
@@ -108,44 +105,30 @@ def main() -> None:
             eval_ds = load_dataset("json", data_files=str(ep), split="train")
 
     use_bf16 = config_use_bfloat16(model.config)
-    training_args_kwargs: dict = dict(
-        per_device_train_batch_size=args.batch,
-        gradient_accumulation_steps=args.grad_accum,
-        warmup_steps=5,
-        num_train_epochs=args.epochs,
-        learning_rate=args.lr,
-        fp16=not use_bf16,
-        bf16=use_bf16,
-        logging_steps=10,
-        optim="adamw_8bit",
-        output_dir=str(output_dir / "checkpoints"),
-        save_strategy="epoch",
-        report_to="none",
+    schedule = SftScheduleConfig(warmup_steps=5, logging_steps=10)
+    ta = training_args_kwargs(
+        batch=args.batch,
+        grad_accum=args.grad_accum,
+        epochs=args.epochs,
+        lr=args.lr,
+        use_bf16=use_bf16,
+        checkpoints_dir=output_dir / "checkpoints",
+        schedule=schedule,
+        eval_ds=eval_ds,
+        eval_batch=args.eval_batch,
     )
-    if eval_ds is not None:
-        training_args_kwargs["eval_strategy"] = "epoch"
-        training_args_kwargs["per_device_eval_batch_size"] = (
-            args.eval_batch if args.eval_batch is not None else args.batch
-        )
 
-    trainer = build_sft_trainer(
+    train_and_save_adapter(
         model=model,
         tokenizer=tokenizer,
         model_name_for_tokenizer=args.base_model,
         train_dataset=dataset,
         eval_dataset=eval_ds,
-        training_args_kwargs=training_args_kwargs,
+        training_args_kwargs_dict=ta,
         max_seq_length=args.max_seq,
-        dataset_text_field="messages",
-        experiment_output_dir=output_dir,
+        output_dir=output_dir,
+        resume_from_checkpoint=True,
     )
-
-    train_kw: dict = {}
-    if "resume_from_checkpoint" in inspect.signature(trainer.train).parameters:
-        train_kw["resume_from_checkpoint"] = True
-    trainer.train(**train_kw)
-    model.save_pretrained(str(output_dir / "adapter"))
-    ensure_hf_tokenizer(args.base_model, tokenizer).save_pretrained(str(output_dir / "adapter"))
 
     print(f"Continued training saved to: {output_dir}/adapter")
 

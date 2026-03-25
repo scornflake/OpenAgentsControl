@@ -11,9 +11,7 @@
 # Example: ./6-train-sft.zsh data/experiments/baseline-qwen35-s --epochs 2 --batch 2
 # Extra args are appended after defaults; later flags override (e.g. --output other/path/artifacts).
 #
-# Apple Silicon (MLX, Metal): 64GB unified RAM is plenty for many runs, but validation at
-# long context can still OOM the GPU allocator before the rest of RAM is saturated. If you
-# see kIOGPUCommandBufferCallbackErrorOutOfMemory after "Val took ...s", try first:
+# CUDA VRAM: validation at long context can OOM before training does. If eval fails with OOM:
 #   --eval-batch 1
 # then if needed: --batch 2 --grad-accum 4  (same effective batch as batch 4 grad-accum 2)
 # or shorten context: --max-seq 4096

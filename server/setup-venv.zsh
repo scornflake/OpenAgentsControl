@@ -5,7 +5,7 @@ cd "$HERE"
 
 # Prefer Miniconda / active conda (versioned binaries first: base "python3" is often 3.8 while
 # python3.12 lives next to it), then python3.12 … python3.9, then python3.
-# Training deps (e.g. unsloth-mlx) require Python >= 3.9.
+# Training deps (Unsloth, etc.) require Python >= 3.9.
 _py_meets_min() {
   local p="$1"
   if [[ "$p" != /* ]]; then

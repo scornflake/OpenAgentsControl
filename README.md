@@ -7,7 +7,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | Path | Purpose |
 |------|---------|
 | `docs/training/DATA_FORMAT.md` | Schemas for `tickets.ndjson`, experiment `answers.jsonl`, and derived SFT `messages` JSONL |
-| `docs/training/mlx_memory.md` | Apple Silicon (MLX): Metal memory limits, CLI flags (`--eval-batch`, `--max-seq`, …), tuning order |
+| `docs/training/mlx_memory.md` | Training hardware: SFT uses CUDA Unsloth (WSL2 on Windows); no local MLX path |
 | `docs/initial_review.md` | Checklist for data, training, eval, and follow-ups |
 | `docs/features/zendesk.md` | Zendesk extraction, incremental sync, dataset splits |
 | `server/training/train/` | LoRA SFT and eval: `python -m training.train {sft,continue-sft,generate-batch,judge,export-gguf}` |
@@ -32,7 +32,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/7-export-gguf.zsh` | macOS/Linux: stage 7 — merge LoRA adapter and export GGUF (or HF-sharded weights → `artifacts/hf-sharded/` if no `.gguf`) |
 | `server/8-export-merged.zsh` | macOS/Linux: stage 8 — merge LoRA into full HF model under `artifacts/merged-hf/` |
 | `server/9-chat.zsh` | macOS/Linux / WSL2: stage 9 — interactive terminal chat with `merged-hf/`, `hf-sharded/`, or `gguf/` + `llama-cli` |
-| `server/requirements.txt` | Dependencies (`unsloth` on Linux/NVIDIA, `unsloth-mlx` on macOS, `httpx` for Zendesk) |
+| `server/requirements.txt` | Dependencies (`unsloth`, `trl`, `httpx` for Zendesk, …) — SFT needs NVIDIA CUDA |
 
 Expected data locations (create as needed, all under `server/`):
 
@@ -49,7 +49,7 @@ Expected data locations (create as needed, all under `server/`):
 
 All Python commands below run from the **`server/`** directory (where `.venv`, `requirements.txt`, and `config/` live).
 
-Use **Python 3.9+** (required by training dependencies). On **macOS**, `setup-venv.zsh` prefers Miniconda **`/opt/miniconda3/bin/python3.12`** (then `3.11` … `3.9`) before **`python3`** (often still 3.8 in `base`), then another conda prefix if `CONDA_PREFIX` differs, then `python3.12` … `python3` on `PATH`. It recreates `.venv` with **`venv --clear`**. On **NVIDIA Linux**, use a Python version compatible with your PyTorch / CUDA stack, or follow Unsloth docs.
+Use **Python 3.9+** (required by training dependencies). **LoRA SFT** in this repo targets **Unsloth + TRL on NVIDIA CUDA** (typical setup: **WSL2** on Windows or Linux with an NVIDIA driver). On **macOS**, `setup-venv.zsh` still picks a 3.9+ interpreter for the venv, but you will not get a supported local SFT stack without CUDA—use WSL2 or a remote GPU. On **NVIDIA Linux/WSL2**, use a Python version compatible with your PyTorch / CUDA stack, or follow Unsloth docs.
 
 ### One-time: create the virtual environment
 
@@ -184,7 +184,7 @@ See `python -m training.data export-sft --help` (`--approach`, `--answered-only`
 
 **Stage 6 (zsh):** from `server/`, `./6-train-sft.zsh data/experiments/<name>` runs `python -m training.train sft` with `--data` / `--eval-data` under that experiment’s `sft/` folder and default `--output data/experiments/<name>/artifacts`. The script loads **`HF_TOKEN`** from `server/.env` and logs in to Hugging Face first (for gated base models). Pass extra args after the experiment dir (e.g. `--epochs 2 --output other/path/artifacts`).
 
-On **macOS**, training uses **MLX** (not CUDA Unsloth). If you see Metal **out-of-memory** during validation or long-context runs, see [docs/training/mlx_memory.md](docs/training/mlx_memory.md) (`--eval-batch`, `--max-seq`, `--grad-accum`, …).
+If you hit **CUDA out-of-memory** during validation or long-context runs, try `--eval-batch 1`, reduce `--batch` while increasing `--grad-accum`, or lower `--max-seq` (see the header of [`server/6-train-sft.zsh`](server/6-train-sft.zsh)).
 
 ## Training (example)
 
@@ -218,4 +218,4 @@ python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/e
 - **Checklist:** [docs/initial_review.md](docs/initial_review.md)
 - **Zendesk ingest & splits:** [docs/features/zendesk.md](docs/features/zendesk.md)
 - **Data formats:** [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md)
-- **MLX / Apple Silicon memory:** [docs/training/mlx_memory.md](docs/training/mlx_memory.md)
+- **Training hardware (CUDA / WSL2):** [docs/training/mlx_memory.md](docs/training/mlx_memory.md)

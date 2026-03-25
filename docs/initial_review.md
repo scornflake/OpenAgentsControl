@@ -17,7 +17,7 @@ Full detail, file layout, incremental sync, and sub-checklists: **[docs/features
 
 ### 2. Training and experiment setup
 
-- [ ] Pin Python and document OS-specific Unsloth vs MLX (see `server/requirements.txt` and [`server/training/train/sft.py`](../server/training/train/sft.py)).
+- [ ] Pin Python and document CUDA/WSL2 for SFT (see `server/requirements.txt` and [`server/training/train/sft.py`](../server/training/train/sft.py)).
 - [ ] Add `config/base_config.yaml` (or equivalent) for shared hyperparameters and paths if you want one place to edit runs.
 - [ ] Run initial SFT with `python -m training.train sft --data data/experiments/<exp>/sft/train.jsonl ...`; store adapters under `data/experiments/<exp>/artifacts/adapter/`.
 - [ ] Validate `python -m training.train continue-sft` against Unsloth's recommended "resume LoRA / incremental data" flow; confirm checkpoint vs adapter semantics.

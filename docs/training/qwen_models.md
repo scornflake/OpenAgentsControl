@@ -6,7 +6,7 @@ Related:
 
 - Stage 6 wrapper: [`server/6-train-sft.zsh`](../../server/6-train-sft.zsh)
 - CLI entry point: [`server/training/train/sft.py`](../../server/training/train/sft.py)
-- Apple Silicon / MLX notes: [mlx_memory.md](mlx_memory.md)
+- Training hardware (CUDA / WSL2): [mlx_memory.md](mlx_memory.md)
 
 ---
 
@@ -67,29 +67,8 @@ Default batch settings work fine. You could push `--batch 8` if you want higher 
 
 ---
 
-## 4. Apple Silicon (MLX) — not recommended
+## 4. No code changes required
 
-Qwen3.5 loads and trains via the MLX path (same backend auto-selection as Llama), but the performance gap vs a CUDA GPU makes it impractical for a full run:
-
-- RTX 3090: ~35 TFLOPS fp16 + Unsloth fused kernels
-- M4 Pro: ~3.7 TFLOPS (Metal) with no equivalent kernel optimisations
-
-A full epoch on `baseline-qwen35-s` (~4,953 samples) took ~21 hours on the M4 Pro with Llama 3.1 8B at batch 2, max-seq 4096. A 3090 completes the same run in roughly 30–60 minutes depending on model size.
-
-If you must use MLX, apply the same memory tuning as for Llama (see [mlx_memory.md](mlx_memory.md)):
-
-```bash
-./6-train-sft.zsh data/experiments/baseline-qwen35-s \
-  --model Qwen/Qwen3.5-4B-Instruct \
-  --eval-batch 1 --batch 2 --grad-accum 4 --max-seq 4096
-```
-
-The 9B variant will likely OOM on an M4 Pro during training microbatches even at max-seq 4096.
-
----
-
-## 5. No code changes required
-
-The backend selection in `trl_compat.py` is purely import-based: if `unsloth` is installed (WSL2/Linux), the CUDA path is used automatically. Passing `--model Qwen/Qwen3.5-9B-Instruct` is the only change needed from the standard stage 6 invocation.
+Training uses Unsloth + TRL (`SFTConfig` + `processing_class` in [`server/training/train/trl_compat.py`](../../server/training/train/trl_compat.py)). Passing `--model Qwen/Qwen3.5-9B-Instruct` is the only change needed from the standard stage 6 invocation.
 
 The `training_run.json` manifest written at the end of training records the model name for reproducibility.

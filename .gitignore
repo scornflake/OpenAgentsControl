@@ -7,7 +7,12 @@
 server/data/raw_zendesk/
 
 # Processed pipeline outputs
-server/data/processed/
+server/data/processed/*
+
+# Keep the one processed artifact we want to commit
+!server/data/processed/qwen3.5/
+server/data/processed/qwen3.5/*
+!server/data/processed/qwen3.5/answers.jsonl
 
 # Python
 .venv

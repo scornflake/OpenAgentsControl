@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
 
 from training.zendesk.body_strip import (
     BodyStripConfig,
-    SignatureStripConfig,
-    TrailerStripConfig,
     load_body_strip_config,
     strip_one_text,
 )
 from training.zendesk.fields_config import ProjectionError
-
 
 _DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "zendesk_body_strip.yaml"
 
@@ -23,6 +21,7 @@ class LoadConfigTests(unittest.TestCase):
     def test_load_default_yaml(self) -> None:
         cfg = load_body_strip_config(_DEFAULT_CONFIG)
         self.assertIsInstance(cfg, BodyStripConfig)
+        self.assertEqual(cfg.schema_version, 2)
         self.assertTrue(cfg.enabled)
         self.assertTrue(cfg.signature.enabled)
         self.assertIn("shinywhitebox", cfg.signature.company_line_substrings)
@@ -94,7 +93,7 @@ class TailRegardsCommaStripTests(unittest.TestCase):
     def test_opt_out_disables_regards_comma_strip(self) -> None:
         cfg = load_body_strip_config(_DEFAULT_CONFIG)
         sig = replace(cfg.signature, tail_regards_comma_company_enabled=False)
-        cfg2 = BodyStripConfig(cfg.schema_version, cfg.enabled, sig, cfg.trailer)
+        cfg2 = replace(cfg, signature=sig)
         preamble = "".join(f"line {i} padding text here\n" for i in range(12))
         text = f"{preamble}\nRegards,\nNeil Clayton, shinywhitebox ltd"
         got = strip_one_text(text, cfg2)
@@ -145,7 +144,7 @@ class TailNameCompanyStripTests(unittest.TestCase):
     def test_tail_opt_out_disables_tail_strip(self) -> None:
         cfg = load_body_strip_config(_DEFAULT_CONFIG)
         sig = replace(cfg.signature, tail_name_company_enabled=False)
-        cfg2 = BodyStripConfig(cfg.schema_version, cfg.enabled, sig, cfg.trailer)
+        cfg2 = replace(cfg, signature=sig)
         text = "This is a long enough preamble here.\nJane Doe\nshinywhitebox ltd"
         got = strip_one_text(text, cfg2)
         self.assertIn("Jane Doe", got)
@@ -214,27 +213,12 @@ class SignatureStripTests(unittest.TestCase):
         self.assertIn("--", got)
 
     def test_empty_company_substrings_does_not_strip_on_delimiter(self) -> None:
-        cfg = BodyStripConfig(
-            schema_version=1,
-            enabled=True,
-            signature=SignatureStripConfig(
-                enabled=True,
-                delimiter_line="--",
-                min_prefix_chars=5,
-                delimiter_in_last_line_fraction=0.4,
-                max_lines_after_delimiter=40,
-                company_line_substrings=(),
-                tail_name_company_enabled=True,
-                tail_regards_comma_company_enabled=True,
-            ),
-            trailer=TrailerStripConfig(
-                enabled=False,
-                markers=(),
-                marker_in_last_chars_fraction=0.35,
-                line_start_markers=(),
-                line_start_in_last_n_lines=6,
-            ),
+        base = load_body_strip_config(_DEFAULT_CONFIG)
+        sig = replace(
+            base.signature,
+            company_line_substrings=(),
         )
+        cfg = replace(base, signature=sig)
         body = "Hi\n\n" + "".join(f"line {i} padding text\n" for i in range(12)) + "--\nJane\nAcme\n"
         got = strip_one_text(body, cfg)
         self.assertIn("--", got)
@@ -246,7 +230,6 @@ class SignatureStripTests(unittest.TestCase):
             "[![shinywhitebox Facebook](http://static.example/f.png)]"
             "(https://www.facebook.com/pages/Shinywhitebox/519887758057070)"
         )
-        # Enough lines before "--" so delimiter sits in the last 40% of lines (see delimiter_in_last_line_fraction).
         preamble = "Hi Colin,\n\n" + "".join(f"Body paragraph {i} with some text.\n" for i in range(12))
         text = (
             f"{preamble}\nSorry for the inconvenience.\n\n\n"
@@ -265,12 +248,7 @@ class SignatureStripTests(unittest.TestCase):
 
     def test_master_disabled_returns_unchanged(self) -> None:
         cfg = load_body_strip_config(_DEFAULT_CONFIG)
-        cfg_disabled = BodyStripConfig(
-            schema_version=cfg.schema_version,
-            enabled=False,
-            signature=cfg.signature,
-            trailer=cfg.trailer,
-        )
+        cfg_disabled = replace(cfg, enabled=False)
         text = "a\r\n--\r\nb\r\nshinywhitebox\r\n"
         got = strip_one_text(text, cfg_disabled)
         self.assertEqual(got, text)
@@ -296,11 +274,12 @@ class TrailerStripTests(unittest.TestCase):
         self.assertNotIn("Jane Doe", got)
         self.assertNotIn("Follow Us", got)
 
-    def test_no_strip_when_marker_only_in_first_part(self) -> None:
-        # Marker must fall outside the trailing fraction (see marker_must_be_in_last_chars_fraction).
+    def test_marketing_star_cut_to_eof_even_when_early_in_body(self) -> None:
+        """Schema v2: line-first ** marketing cut removes from the first bad line through EOF."""
         short = "**Follow Us:**" + "x" * 200
         got = strip_one_text(short, self.cfg)
-        self.assertIn("Follow Us", got)
+        self.assertNotIn("Follow Us", got)
+        self.assertEqual(got, "")
 
     def test_discord_footer_short_message_uses_line_start_rule(self) -> None:
         text = (
@@ -348,9 +327,7 @@ class TrailerStripTests(unittest.TestCase):
 
 
 class ProjectionErrorTests(unittest.TestCase):
-    def test_invalid_fraction(self) -> None:
-        import tempfile
-
+    def test_invalid_max_rounds(self) -> None:
         with tempfile.NamedTemporaryFile(
             mode="w",
             suffix=".yaml",
@@ -358,10 +335,13 @@ class ProjectionErrorTests(unittest.TestCase):
             encoding="utf-8",
         ) as f:
             f.write(
-                "schema_version: 1\nenabled: true\n"
+                "schema_version: 2\nenabled: true\n"
                 "signature:\n  enabled: false\n"
-                "trailers:\n  enabled: true\n  markers: [x]\n"
-                "  marker_must_be_in_last_chars_fraction: 0\n"
+                "violations:\n  tail_lines_salutation: 12\n  tail_lines_footer: 8\n"
+                "  bad_star_marketing_regex: '(?i)x'\n  social_host_regex: '(?i)x'\n  max_short_footer_line: 220\n"
+                "pipeline:\n  max_rounds: 0\n"
+                "  marketing_star_bad_regex: '(?i)x'\n  line_start_markers: []\n"
+                "  line_start_in_last_n_lines: 6\n  substring_markers: []\n  footer_substring_last_lines: 8\n"
             )
             path = Path(f.name)
         try:

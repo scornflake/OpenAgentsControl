@@ -1,0 +1,7 @@
+dataset_dir: data/processed/qwen3.5
+base_model: unsloth/Qwen3.5-9B-GGUF
+approach: A
+max_seq: 4096
+batch: 2
+grad_accum: 4
+eval_batch: 1

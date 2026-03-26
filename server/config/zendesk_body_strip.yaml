@@ -1,70 +1,67 @@
 # =============================================================================
 # Stage 2 — body stripping (python -m training.zendesk to-ndjson)
-# =============================================================================
-# Applied after field projection to ticket.description and every comment.body.
-# Rules are conservative: if a check fails, that field is left unchanged for
-# that rule (no partial guess). \r\n is normalized to \n when stripping runs.
+# Schema v2: declarative pipeline (line-first footers, repeat-until-stable).
+#
+# Design goals:
+# - One file drives both the stripper (strip_pipeline) and the post-strip checker
+#   (violations_post_strip via the violations: section).
+# - Keep marketing_star_bad_regex and bad_star_marketing_regex identical so tests
+#   and behavior stay aligned (integration tests assert violations_post_strip is empty).
 # =============================================================================
 
-# Config format version for the loader (bump if structure changes).
-schema_version: 1
-
-# Master switch: false disables all signature and trailer logic for this file.
+schema_version: 2
+# Bump only when load_body_strip_config rejects older shapes (see strip_config.py).
 enabled: true
 
-# -----------------------------------------------------------------------------
-# Email-style signature: lone "--" line, then a name block, then a line that
-# mentions the company. Everything from "--" onward is removed (including long
-# "**Follow Us:**" / markdown footers after the company line).
-#
-# Does NOT match longer dash lines (e.g. "----...") or "---" markdown rules.
-# -----------------------------------------------------------------------------
 signature:
   enabled: true
-
-  # A line must equal this exactly after trimming spaces.
+  # Exact line match for classic email "--" delimiter (not longer dash rules like ---).
   delimiter_line: "--"
-
-  # Require at least this many characters before "--" (avoid stripping sig-only text).
+  # Default threshold for "real message body" before we peel signatures. The pipeline
+  # also uses _prefix_allows_signature_strip() so very short preambles (e.g. one emoji
+  # line) can still strip Regards+company while the unit-test case "Hi" alone does not.
   min_prefix_chars: 20
-
-  # "--" must sit in the last this fraction of lines (stops mid-body "--").
+  # "--" must sit in the last 40% of lines so mid-body "--" (lists, markdown) is not cut.
   delimiter_in_last_line_fraction: 0.4
-
-  # After "--", scan at most this many lines for the first line containing a
-  # company substring (then strip from "--" through end of entire message).
+  # Cap scan after "--" for the company line (name block + company mention).
   max_lines_after_delimiter: 40
-
-  # First matching line after "--" must be preceded by at least one non-empty
-  # line (the "name"), OR that line must contain a comma (e.g. "Name, shinywhitebox ltd").
-  # Empty list disables "--" stripping entirely.
   company_line_substrings:
+    # Allowlist: signature removal only when this appears in the company line.
     - shinywhitebox
-
-  # Last two lines look like person name + company (no "--" required). Set false to opt out.
   tail_name_company_enabled: true
-
-  # "Regards," / "Thanks," line + "Name, shinywhitebox …" (or one comma line). Set false to opt out.
   tail_regards_comma_company_enabled: true
 
-# -----------------------------------------------------------------------------
-# Marketing / footer trailers: cut from the start of the match to end of text.
-# Line-start markers (e.g. Discord) run before end-anchored signature tails so
-# "Regards," blocks stay at the end; substring markers (Follow Us, etc.) run after.
-# -----------------------------------------------------------------------------
-trailers:
-  enabled: true
+violations:
+  # Must match strip_pipeline tail windows and training.tests.test_body_strip_tickets_ndjson
+  # expectations (salutation noise in last N lines).
+  tail_lines_salutation: 12
+  # Footer area for Follow Us substring, bare URLs, markdown links, short social lines.
+  tail_lines_footer: 8
+  # Lines starting with ** whose content matches this are "bad marketing" (Follow Us,
+  # A word from …, Feedback on next …). Ordinary bold like **Steps:** does not match.
+  bad_star_marketing_regex: '(?i)follow\s+us|a\s+word\s+from|feedback\s+on\s+next'
+  # Short footer lines only: long bodies mentioning youtube.com mid-sentence are not flagged.
+  social_host_regex: '(?i)(facebook\.com|fb\.com|twitter\.com|x\.com|discord\.gg|discord\.com|linkedin\.com|instagram\.com)'
+  max_short_footer_line: 220
 
-  markers:
-    - "**Follow Us:**"
-    - "Follow Us:"
-    - "** Feedback on next iShowU **"
-    - "** A word from Neil **"
-    - "**Follow Us for Updates**"
-  marker_must_be_in_last_chars_fraction: 0.85
-
+pipeline:
+  # Outer repeat: peel one footer/signature layer per iteration until stable or cap.
+  max_rounds: 12
+  # Same semantics as violations.bad_star_marketing_regex — cut from first matching ** line to EOF.
+  marketing_star_bad_regex: '(?i)follow\s+us|a\s+word\s+from|feedback\s+on\s+next'
+  # Cut from line start when one of these appears in the last N lines (Discord under short sigs).
   line_start_markers:
     - "Join our community on Discord:"
     - "Join our community on Discord"
     - "**Follow Us for Updates**"
   line_start_in_last_n_lines: 6
+  # In the last footer_substring_last_lines only: rfind each marker, cut from earliest match to EOF.
+  substring_markers:
+    - "**Follow Us:**"
+    - "Follow Us:"
+    - "** Feedback on next iShowU **"
+    - "** A word from Neil **"
+    - "**Follow Us for Updates**"
+    - "Best Regards,"
+  # Must match violations.tail_lines_footer (footer substring + Follow Us footer scan share this window).
+  footer_substring_last_lines: 8

@@ -1,5 +1,5 @@
 dataset_dir: data/processed/qwen3.5
-base_model: qwen/Qwen3.5-9B-Instruct
+base_model: unsloth/Qwen3.5-9B-GGUF
 approach: A
 max_seq: 4096
 batch: 2

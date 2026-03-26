@@ -3,6 +3,13 @@
     - crash logs
     - system information logs (diagnostic logs)
 
+- need to create sft's with answer=true only (stage 5... --split termporal --approach A --answered-only)
+- Train with Llama 6144. 
+    - Does it answer better? (compare to the pic I sent john, it had the answer in it)
+    - What's it's evaluation, using qwen3.5 as a judge?
+    - How does 4096's evaluation compare, if we use gpt4o as a judge?
+
+
 - Try hash based instead of temporal for Llama-a.
     - temporal will move v6 tickets to validation, and have barely any in training
 

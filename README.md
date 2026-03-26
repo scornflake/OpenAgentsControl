@@ -31,7 +31,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/6-train-sft.zsh` | macOS/Linux: stage 6 — LoRA SFT from `training_config.yaml` in `<experiment>/` (reads processed `<dataset>/sft/*.jsonl`); see script header |
 | `server/7-export-gguf.zsh` | macOS/Linux: stage 7 — merge LoRA adapter and export GGUF (or HF-sharded weights → `artifacts/hf-sharded/` if no `.gguf`) |
 | `server/8-export-merged.zsh` | macOS/Linux: stage 8 — merge LoRA into full HF model under `artifacts/merged-hf/` |
-| `server/9-chat.zsh` | macOS/Linux / WSL2: stage 9 — interactive terminal chat with `merged-hf/`, `hf-sharded/`, or `gguf/` + `llama-cli` |
+| `server/9-chat.zsh` | macOS/Linux / WSL2: stage 9 — local chat (`--web` default for HF; `--no-web` for terminal; GGUF uses `llama-cli`) |
 | `server/requirements.txt` | Dependencies (`unsloth`, `trl`, `httpx` for Zendesk, …) — SFT needs NVIDIA CUDA |
 
 Expected data locations (create as needed, all under `server/`):
@@ -147,7 +147,7 @@ After `tickets.ndjson` exists, run stage 3 to identify the best agent reply per 
 
 | Provider | When to use |
 |----------|-------------|
-| `openai_compat` | OpenAI or any server with OpenAI-compatible **`/v1/chat/completions`** and JSON-schema structured output (LM Studio, vLLM, etc.). Set `openai_compat.base_url`, `api_key`, and `model`. |
+| `openai_compat` | OpenAI or any server with OpenAI-compatible **`/v1/chat/completions`** and JSON-schema structured output (LM Studio, vLLM, etc.). Set `openai_compat.endpoint` to a name from `server/config/openai_endpoints.yaml` (create it from `server/config/openai_endpoints.example.yaml`). |
 | `anthropic` | Anthropic Claude via the official API (`anthropic.api_key`, `model`, optional `max_tokens`). Uses tool use to emit the same JSON object. |
 
 Edit the config, then from the `server/` directory:
@@ -169,9 +169,7 @@ When the run needs the LLM (multi-agent tickets), a **short smoke inference** ru
 provider: openai_compat
 
 openai_compat:
-  base_url: http://localhost:1234/v1
-  api_key: lm-studio
-  model: qwen2.5-7b-instruct
+  endpoint: lmstudio-local-qwen25-7b
 ```
 
 **Windows:** from the `server/` directory, `4-grade-experiment-answers.cmd` runs a full pass (extra args forwarded). For a short test run, `4-grade-experiment-answers-few.cmd` adds `--limit 5` by default; set `FEW_LIMIT=10` before calling to change the cap, or use `4-grade-experiment-answers.cmd --limit 10`.
@@ -231,6 +229,20 @@ Set **`OPENAI_API_KEY`** (and optionally **`OPENAI_BASE_URL`** for a local gatew
 python -m training.train generate-batch --model gpt-4o-mini --test data/processed/<dataset_id>/sft/test.jsonl
 python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/experiments/my-exp
 ```
+
+## Local chat (stage 9)
+
+From the `server/` directory:
+
+```bash
+python -m training.train chat --experiment <experiment-or-path>
+```
+
+- Default is web mode for HF targets (`merged-hf` / `hf-sharded`), showing the resolved system prompt and approach-aware fields.
+- Use `--no-web` for terminal mode.
+- Approach A web fields: `Subject`, `Tags`, `Request` (with optional full prompt override).
+- Approach B web fields: `Subject`, `Tags`, `Problem summary`.
+- GGUF targets are terminal-only (`llama-cli` path); web mode is not supported there.
 
 ## Docs
 

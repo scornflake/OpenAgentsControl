@@ -55,6 +55,20 @@ def format_approach_b(ticket: dict[str, Any], ticket_summary: str) -> str:
     )
 
 
+def format_approach_a_web(*, subject: str, tags: list[str] | None = None, request: str) -> str:
+    """Build an Approach A-compatible user message from web-form fields."""
+    tag_s = ", ".join([t.strip() for t in (tags or []) if t and t.strip()]) or "(none)"
+    req = (request or "").strip()
+    subj = (subject or "").strip()
+    return (
+        f"Subject: {subj}\n\n"
+        f"Tags: {tag_s}\n\n"
+        f"Ticket description (web form):\n{req}\n\n"
+        f"Thread so far:\n(no prior comments)\n\n"
+        f"Write the next public agent reply. Be accurate and on-brand."
+    )
+
+
 def ticket_stub(*, subject: str = "", tags: list[str] | None = None) -> dict[str, Any]:
     """Minimal ticket dict for ``format_approach_b`` in CLI (stage 9)."""
     return {"subject": subject or "", "tags": list(tags) if tags else []}

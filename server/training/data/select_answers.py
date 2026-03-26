@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -410,6 +411,7 @@ def write_summary(
     skipped_prior_validation_failures: int = 0,
     ndjson_total: int | None = None,
     date_window_bounds: DateWindowBounds | None = None,
+    parallel_requests: int = 1,
 ) -> None:
     sys_path, usr_path = resolve_prompt_paths(cfg, exp_dir)
     system_text = sys_path.read_text(encoding="utf-8")
@@ -424,6 +426,7 @@ def write_summary(
         "",
         f"**Run date**: {now}",
         f"**Model**: {model_display}",
+        f"**Parallel requests**: {parallel_requests}",
     ]
     if date_window_bounds is not None and ndjson_total is not None:
         lines += [
@@ -634,6 +637,14 @@ def run_select_answers(
         print("  No tickets with agent comments to process; skipping LLM load")
 
     model_name = provider.model_display_name if provider else None
+    parallel_requests = 1
+    if provider is not None:
+        raw_parallel = getattr(provider, "max_parallel_requests", 1)
+        if isinstance(raw_parallel, bool) or not isinstance(raw_parallel, int) or raw_parallel < 1:
+            parallel_requests = 1
+        else:
+            parallel_requests = raw_parallel
+        print(f"  LLM endpoint concurrency: {parallel_requests}")
 
     stats_llm = 0
     stats_skipped = 0
@@ -641,22 +652,18 @@ def run_select_answers(
     mapped_this_run = 0
 
     pbar = tqdm(
-        unmapped,
+        total=len(unmapped),
         desc="select-answers",
         unit="ticket",
         disable=no_progress,
         dynamic_ncols=True,
     )
-    for ticket_rec in pbar:
-        record, outcome, msgs, fail_detail = process_single_ticket(
-            ticket_rec,
-            agent_ids=agent_ids,
-            system_template=system_template,
-            user_template=user_template,
-            gen_cfg=gen_cfg,
-            provider=provider,
-            model_name=model_name,
-        )
+
+    def _handle_result(
+        result: tuple[dict[str, Any] | None, str, list[str], dict[str, Any] | None],
+    ) -> None:
+        nonlocal stats_skipped, stats_llm, mapped_this_run, stats_parse_fail
+        record, outcome, msgs, fail_detail = result
         for m in msgs:
             tqdm.write(m, file=sys.stderr)
         if record is not None:
@@ -670,7 +677,37 @@ def run_select_answers(
             mapped_this_run += 1
         elif outcome == "parse_fail":
             stats_parse_fail += 1
+        pbar.update(1)
         pbar.set_postfix(llm=stats_llm, skip=stats_skipped, fail=stats_parse_fail)
+
+    if parallel_requests == 1:
+        for ticket_rec in unmapped:
+            result = process_single_ticket(
+                ticket_rec,
+                agent_ids=agent_ids,
+                system_template=system_template,
+                user_template=user_template,
+                gen_cfg=gen_cfg,
+                provider=provider,
+                model_name=model_name,
+            )
+            _handle_result(result)
+    else:
+        with ThreadPoolExecutor(max_workers=parallel_requests) as executor:
+            for result in executor.map(
+                lambda ticket_rec: process_single_ticket(
+                    ticket_rec,
+                    agent_ids=agent_ids,
+                    system_template=system_template,
+                    user_template=user_template,
+                    gen_cfg=gen_cfg,
+                    provider=provider,
+                    model_name=model_name,
+                ),
+                unmapped,
+            ):
+                _handle_result(result)
+    pbar.close()
 
     # Confidence breakdown from answers file (scoped to date window when configured)
     all_answers = load_existing_answers(answers_path)
@@ -708,6 +745,7 @@ def run_select_answers(
         skipped_prior_validation_failures=skipped_prior_validation_failures,
         ndjson_total=ndjson_total if bounds is not None else None,
         date_window_bounds=bounds,
+        parallel_requests=parallel_requests,
     )
 
     print(

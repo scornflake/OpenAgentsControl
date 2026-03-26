@@ -1,20 +1,75 @@
-"""Batch-generate replies on a JSONL using an OpenAI-compatible Chat Completions API."""
+"""Batch inference utility for offline evaluation on SFT test JSONL data.
+
+What this module does:
+- Reads a line-delimited JSON file passed via ``--test``.
+- Expects each row to be an object with a ``messages`` array in chat format
+  (role/content dicts, typically from the SFT data pipeline).
+- For each example, builds the prompt by dropping the final assistant turn if
+  it exists (so generation is conditioned on prior context only).
+- Calls an OpenAI-compatible Chat Completions endpoint and collects one reply.
+- Writes a JSON array with ``id``, ``ticket``, ``gold``, and ``generated`` to
+  ``<output-dir>/<model-name>.json``.
+
+Input/output assumptions:
+- Input: JSONL test set, commonly
+  ``data/experiments/<exp>/sft/test.jsonl``.
+- Output default: if ``--test`` matches the expected ``.../sft/test.jsonl``
+  shape, output goes to ``data/experiments/<exp>/artifacts/generations/``.
+- Output override: pass ``--output-dir`` to write elsewhere.
+
+Runtime/API requirements:
+- Python package dependency: ``openai`` (imported at runtime in ``main()``).
+- API auth: ``OPENAI_API_KEY`` env var or explicit ``--api-key``.
+- API endpoint: ``OPENAI_BASE_URL`` env var or explicit ``--base-url``
+  (defaults to ``https://api.openai.com/v1``).
+- Required CLI arg: ``--model`` (server/model identifier).
+
+Configuration files required:
+- None. This script does not read repository YAML/TOML/JSON config files for
+  behavior. It is configured only by CLI arguments, environment variables, and
+  the structure/content of the provided ``--test`` JSONL file.
+"""
 
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any
 
+GENERATION_SCHEMA_VERSION = 2
+GENERATION_REQUIRED_KEYS = (
+    "schema_version",
+    "id",
+    "ticket",
+    "gold",
+    "generated",
+    "ticket_id",
+    "comment_idx",
+    "dataset_name",
+    "evaluation_id",
+    "model_name",
+    "prompt_hash",
+)
 
-def generate_reply(client: Any, model: str, messages: list[dict[str, Any]]) -> str:
+
+def generate_reply(
+    client: Any,
+    model: str,
+    messages: list[dict[str, Any]],
+    *,
+    max_tokens: int,
+    temperature: float,
+) -> str:
     resp = client.chat.completions.create(
         model=model,
         messages=messages,
-        max_tokens=1024,
-        temperature=0.7,
+        max_tokens=max_tokens,
+        temperature=temperature,
     )
     choice = resp.choices[0].message
     content = choice.content
@@ -54,6 +109,139 @@ def gold_text(example: dict[str, Any]) -> str:
     return ""
 
 
+def validate_generation_row(row: dict[str, Any]) -> None:
+    for k in GENERATION_REQUIRED_KEYS:
+        if k not in row:
+            raise ValueError(f"missing generation field: {k}")
+    if row.get("schema_version") != GENERATION_SCHEMA_VERSION:
+        raise ValueError(f"invalid schema_version: {row.get('schema_version')!r}")
+    if not isinstance(row.get("id"), int):
+        raise ValueError("id must be int")
+    for k in ("ticket", "gold", "generated", "dataset_name", "evaluation_id", "model_name", "prompt_hash"):
+        if not isinstance(row.get(k), str):
+            raise ValueError(f"{k} must be str")
+    if row.get("ticket_id") is not None and not isinstance(row.get("ticket_id"), int):
+        raise ValueError("ticket_id must be int|null")
+    if row.get("comment_idx") is not None and not isinstance(row.get("comment_idx"), int):
+        raise ValueError("comment_idx must be int|null")
+
+
+def run_generate_batch(
+    *,
+    test_path: Path,
+    output_dir: Path,
+    base_url: str,
+    api_key: str,
+    model: str,
+    max_tokens: int = 1024,
+    temperature: float = 0.0,
+    dataset_name: str = "",
+    evaluation_id: str = "",
+    progress_label: str = "generate",
+    progress_every: int = 25,
+    parallel: int = 1,
+) -> Path:
+    if not api_key:
+        raise SystemExit("Set OPENAI_API_KEY or pass --api-key")
+
+    from openai import OpenAI
+
+    client = OpenAI(base_url=base_url, api_key=api_key)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    test_data: list[dict[str, Any]] = []
+    with test_path.open(encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            test_data.append(json.loads(line))
+
+    print(f"Generating with {model} ...")
+    started = time.monotonic()
+
+    def _fmt_elapsed() -> str:
+        secs = int(max(0.0, time.monotonic() - started))
+        mm, ss = divmod(secs, 60)
+        hh, mm = divmod(mm, 60)
+        return f"{hh:02d}:{mm:02d}:{ss:02d}"
+
+    if parallel < 1:
+        raise SystemExit(f"generate-batch: --parallel must be >= 1 (got {parallel})")
+
+    results_by_id: dict[int, dict[str, Any]] = {}
+    total = len(test_data)
+
+    def _generate_one(i: int, example: dict[str, Any]) -> dict[str, Any] | None:
+        current = i + 1
+        msgs = example.get("messages")
+        if not isinstance(msgs, list) or not msgs:
+            return None
+        if isinstance(msgs[-1], dict) and msgs[-1].get("role") == "assistant":
+            prompt_messages = msgs[:-1]
+        else:
+            prompt_messages = msgs
+        prompt_messages = [m for m in prompt_messages if isinstance(m, dict)]
+        if not prompt_messages:
+            return None
+        reply = generate_reply(
+            client,
+            model,
+            prompt_messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        ticket = eval_ticket_text(example)
+        gold = gold_text(example)
+        prompt_text = "\n".join(
+            str(m.get("content", "")) for m in prompt_messages if isinstance(m.get("content"), str)
+        )
+        prompt_hash = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
+        ticket_id = example.get("ticket_id") if isinstance(example.get("ticket_id"), int) else None
+        comment_idx = example.get("comment_idx") if isinstance(example.get("comment_idx"), int) else None
+        row = {
+            "schema_version": GENERATION_SCHEMA_VERSION,
+            "id": i,
+            "ticket": ticket,
+            "gold": gold,
+            "generated": reply,
+            "ticket_id": ticket_id,
+            "comment_idx": comment_idx,
+            "dataset_name": dataset_name or (str(example.get("__dataset_name")) if example.get("__dataset_name") else ""),
+            "evaluation_id": evaluation_id,
+            "model_name": model,
+            "prompt_hash": prompt_hash,
+        }
+        validate_generation_row(row)
+        if current == 1 or current == total or (progress_every > 0 and current % progress_every == 0):
+            print(f"{progress_label} {current}/{total} ({_fmt_elapsed()})")
+        return row
+
+    if parallel == 1:
+        for i, example in enumerate(test_data):
+            row = _generate_one(i, example)
+            if row is not None:
+                results_by_id[i] = row
+    else:
+        with ThreadPoolExecutor(max_workers=parallel) as executor:
+            futures = [executor.submit(_generate_one, i, example) for i, example in enumerate(test_data)]
+            for fut in as_completed(futures):
+                row = fut.result()
+                if row is not None:
+                    results_by_id[int(row["id"])] = row
+
+    results = [results_by_id[i] for i in sorted(results_by_id.keys())]
+
+    safe_name = model.replace("/", "-").replace(":", "-")
+    out_file = output_dir / f"{safe_name}.json"
+    with out_file.open("w", encoding="utf-8") as f:
+        json.dump(results, f, ensure_ascii=False, indent=2)
+
+    print(f"Saved: {out_file}")
+    return out_file
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Generate assistant replies for each example via Chat Completions API.",
@@ -76,23 +264,44 @@ def main() -> None:
     )
     parser.add_argument("--model", required=True, help="Model id on the server")
     parser.add_argument(
+        "--max-tokens",
+        default=1024,
+        type=int,
+        help="Max output tokens per example (default: 1024)",
+    )
+    parser.add_argument(
+        "--temperature",
+        default=0.0,
+        type=float,
+        help="Sampling temperature (default: 0.0 for deterministic eval)",
+    )
+    parser.add_argument(
         "--output-dir",
         default=None,
         type=str,
         help="Default: data/experiments/<exp>/artifacts/generations when --test is .../sft/test.jsonl",
     )
+    parser.add_argument(
+        "--dataset-name",
+        default="",
+        help="Optional dataset label recorded in generation rows",
+    )
+    parser.add_argument(
+        "--evaluation-id",
+        default="",
+        help="Optional evaluation id recorded in generation rows",
+    )
+    parser.add_argument(
+        "--parallel",
+        type=int,
+        default=1,
+        help="Max in-flight requests (default: 1)",
+    )
     args = parser.parse_args()
-
-    if not args.api_key:
-        raise SystemExit("Set OPENAI_API_KEY or pass --api-key")
-
-    from openai import OpenAI
-
-    client = OpenAI(base_url=args.base_url, api_key=args.api_key)
 
     test_path = Path(args.test).resolve()
     if args.output_dir:
-        out_dir = Path(args.output_dir)
+        out_dir = Path(args.output_dir).resolve()
     elif test_path.name == "test.jsonl" and test_path.parent.name == "sft":
         out_dir = test_path.parent.parent / "artifacts" / "generations"
     else:
@@ -101,45 +310,18 @@ def main() -> None:
             "data/experiments/<exp>/sft/test.jsonl so output defaults to "
             "<exp>/artifacts/generations/"
         )
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    test_data: list[dict[str, Any]] = []
-    with open(args.test, encoding="utf-8") as f:
-        for line in f:
-            test_data.append(json.loads(line))
-
-    print(f"Generating with {args.model} ...")
-
-    results = []
-    for i, example in enumerate(test_data):
-        msgs = example.get("messages")
-        if not isinstance(msgs, list) or not msgs:
-            continue
-        if isinstance(msgs[-1], dict) and msgs[-1].get("role") == "assistant":
-            prompt_messages = msgs[:-1]
-        else:
-            prompt_messages = msgs
-        prompt_messages = [m for m in prompt_messages if isinstance(m, dict)]
-        if not prompt_messages:
-            continue
-        reply = generate_reply(client, args.model, prompt_messages)
-        ticket = eval_ticket_text(example)
-        gold = gold_text(example)
-        results.append(
-            {
-                "id": i,
-                "ticket": ticket,
-                "gold": gold,
-                "generated": reply,
-            }
-        )
-
-    safe_name = args.model.replace("/", "-").replace(":", "-")
-    out_file = out_dir / f"{safe_name}.json"
-    with open(out_file, "w", encoding="utf-8") as f:
-        json.dump(results, f, ensure_ascii=False, indent=2)
-
-    print(f"Saved: {out_file}")
+    run_generate_batch(
+        test_path=test_path,
+        output_dir=out_dir,
+        base_url=args.base_url,
+        api_key=args.api_key,
+        model=args.model,
+        max_tokens=args.max_tokens,
+        temperature=args.temperature,
+        dataset_name=args.dataset_name,
+        evaluation_id=args.evaluation_id,
+        parallel=args.parallel,
+    )
 
 
 if __name__ == "__main__":

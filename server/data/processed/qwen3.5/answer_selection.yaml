@@ -11,9 +11,7 @@ provider: openai_compat
 # OpenAI-compatible API provider (e.g. LM Studio, vLLM, Ollama)
 # To use, change `provider: openai_compat` above and uncomment the block below.
 openai_compat:
-  base_url: http://192.168.1.218:1234/v1   # LM Studio default
-  api_key:  sk-lm-4wGb41MV:tESAllEvRS4tudkBtGSK                   # LM Studio on windows
-  model: unsloth/qwen3.5-9b                                  # model identifier on mac
+  endpoint: windows-qwen3.5-9
 
 generation:
   temperature: 0.1

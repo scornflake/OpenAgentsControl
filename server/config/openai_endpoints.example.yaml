@@ -1,0 +1,16 @@
+schema_version: 1
+
+endpoints:
+  # Local LM Studio example
+  lmstudio-local:
+    base_url: http://127.0.0.1:1234/v1
+    api_key: your-local-api-key
+    model: your-local-model-id
+    parallel: 1  # Local desktop inference is often VRAM/throughput bound; >1 in-flight requests can be slower or unstable.
+
+  # OpenAI API example
+  openai-4o-mini:
+    base_url: https://api.openai.com/v1
+    api_key: your-openai-api-key
+    model: gpt-4o-mini
+    parallel: 10

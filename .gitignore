@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+server/config/openai_endpoints.yaml
 
 # Zendesk raw exports and sync state
 server/data/raw_zendesk/

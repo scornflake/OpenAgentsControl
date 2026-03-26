@@ -1,0 +1,65 @@
+"""Tests for strict v2 JSON schemas in evaluation pipeline."""
+
+from __future__ import annotations
+
+import unittest
+
+from training.train.generate_batch import (
+    GENERATION_SCHEMA_VERSION,
+    validate_generation_row,
+)
+from training.train.judge import parse_judgment_json
+
+
+class TestJudgeJsonSchema(unittest.TestCase):
+    def test_parse_valid_json(self) -> None:
+        raw = (
+            '{"winner":"B","scores":{"relevance_correctness":8.5,"empathy_tone":7,'
+            '"conciseness_clarity":9,"resolution_effectiveness":8},"rationale":"good"}'
+        )
+        got = parse_judgment_json(raw)
+        self.assertEqual(got["winner"], "B")
+        self.assertAlmostEqual(got["scores"]["relevance_correctness"], 8.5)
+        self.assertEqual(got["rationale"], "good")
+
+    def test_parse_invalid_winner_raises(self) -> None:
+        raw = (
+            '{"winner":"C","scores":{"relevance_correctness":8,"empathy_tone":7,'
+            '"conciseness_clarity":9,"resolution_effectiveness":8},"rationale":"x"}'
+        )
+        with self.assertRaises(ValueError):
+            parse_judgment_json(raw)
+
+    def test_parse_invalid_json_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_judgment_json("not-json")
+
+
+class TestGenerationSchema(unittest.TestCase):
+    def test_validate_generation_row_ok(self) -> None:
+        row = {
+            "schema_version": GENERATION_SCHEMA_VERSION,
+            "id": 1,
+            "ticket": "t",
+            "gold": "g",
+            "generated": "r",
+            "ticket_id": 123,
+            "comment_idx": 2,
+            "dataset_name": "hash_benchmark",
+            "evaluation_id": "eval-1",
+            "model_name": "model/x",
+            "prompt_hash": "abc",
+        }
+        validate_generation_row(row)
+
+    def test_validate_generation_row_missing_field_raises(self) -> None:
+        row = {
+            "schema_version": GENERATION_SCHEMA_VERSION,
+            "id": 1,
+        }
+        with self.assertRaises(ValueError):
+            validate_generation_row(row)
+
+
+if __name__ == "__main__":
+    unittest.main()

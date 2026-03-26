@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "overall_counts": {
+    "A": 27,
+    "B": 14,
+    "TIE": 0,
+    "total": 312
+  },
+  "datasets": [
+    {
+      "name": "temporal_val_recent",
+      "rows": 63,
+      "counts": {
+        "A": 6,
+        "B": 3,
+        "TIE": 0,
+        "total": 63
+      }
+    },
+    {
+      "name": "temporal_test_recent",
+      "rows": 99,
+      "counts": {
+        "A": 9,
+        "B": 3,
+        "TIE": 0,
+        "total": 99
+      }
+    },
+    {
+      "name": "hash_benchmark",
+      "rows": 150,
+      "counts": {
+        "A": 12,
+        "B": 8,
+        "TIE": 0,
+        "total": 150
+      }
+    }
+  ]
+}

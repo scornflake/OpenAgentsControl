@@ -40,6 +40,10 @@ class AnthropicProvider:
     def model_display_name(self) -> str:
         return self._model_display
 
+    @property
+    def max_parallel_requests(self) -> int:
+        return 1
+
     def _tools(self) -> list[dict[str, Any]]:
         return [
             {

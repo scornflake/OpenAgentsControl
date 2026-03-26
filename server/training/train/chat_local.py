@@ -315,6 +315,169 @@ def _run_hf_chat(
             break
 
 
+def _load_hf_model_and_tokenizer(model_dir: Path) -> tuple[Any, Any]:
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    print(f"chat: loading {model_dir} ...", file=sys.stderr)
+    tok = AutoTokenizer.from_pretrained(str(model_dir), trust_remote_code=True)
+    try:
+        model = AutoModelForCausalLM.from_pretrained(
+            str(model_dir),
+            torch_dtype=torch.bfloat16,
+            load_in_4bit=True,
+            device_map="auto",
+            trust_remote_code=True,
+        )
+    except Exception as e:
+        print(f"chat: 4-bit load failed ({e}); trying bfloat16 without quantisation ...", file=sys.stderr)
+        model = AutoModelForCausalLM.from_pretrained(
+            str(model_dir),
+            torch_dtype=torch.bfloat16,
+            device_map="auto",
+            trust_remote_code=True,
+        )
+    if getattr(tok, "pad_token", None) is None:
+        tok.pad_token = tok.eos_token
+    return model, tok
+
+
+def _generate_reply(
+    *,
+    model: Any,
+    tok: Any,
+    system_text: str,
+    user_text: str,
+    max_new_tokens: int,
+    temperature: float,
+) -> str:
+    import torch
+
+    messages = [
+        {"role": "system", "content": system_text},
+        {"role": "user", "content": user_text},
+    ]
+    prompt = tok.apply_chat_template(
+        messages,
+        tokenize=False,
+        add_generation_prompt=True,
+    )
+    inputs = tok(prompt, return_tensors="pt")
+    dev = next(model.parameters()).device
+    inputs = {k: v.to(dev) for k, v in inputs.items()}
+    prompt_len = inputs["input_ids"].shape[1]
+    with torch.inference_mode():
+        out_ids = model.generate(
+            **inputs,
+            max_new_tokens=max_new_tokens,
+            do_sample=True,
+            temperature=temperature,
+            pad_token_id=tok.pad_token_id,
+        )
+    new_tokens = out_ids[0, prompt_len:]
+    return tok.decode(new_tokens, skip_special_tokens=True).strip()
+
+
+def _run_hf_web(
+    *,
+    model_dir: Path,
+    approach: str,
+    system_text: str,
+    max_new_tokens: int,
+    temperature: float,
+    host: str,
+    port: int,
+) -> None:
+    from fastapi import Body, FastAPI, HTTPException
+    from fastapi.responses import HTMLResponse
+    from pydantic import BaseModel
+    from training.prompts.ticket_user_prompt import format_approach_a_web, format_approach_b, ticket_stub
+    import uvicorn
+
+    model, tok = _load_hf_model_and_tokenizer(model_dir)
+    app = FastAPI(title="support-trainer chat web")
+    template_path = Path(__file__).with_name("templates") / "chat_web.html"
+    html = template_path.read_text(encoding="utf-8")
+
+    @app.get("/", response_class=HTMLResponse)
+    def index() -> HTMLResponse:
+        return HTMLResponse(content=html)
+
+    @app.get("/api/meta")
+    def meta() -> dict[str, Any]:
+        if approach == "A":
+            fields = ["subject", "tags", "request", "user_text_override"]
+        elif approach == "B":
+            fields = ["subject", "tags", "summary"]
+        else:
+            raise HTTPException(status_code=500, detail=f"Unsupported approach {approach!r}")
+        return {
+            "approach": approach,
+            "system_prompt": system_text,
+            "fields": fields,
+            "defaults": {
+                "max_new_tokens": max_new_tokens,
+                "temperature": temperature,
+            },
+        }
+
+    @app.post("/api/chat")
+    def chat(req: dict[str, Any] = Body(default_factory=dict)) -> dict[str, Any]:
+        subject = str(req.get("subject") or "")
+        tags_csv = str(req.get("tags") or "")
+        request_text = str(req.get("request") or "")
+        summary = str(req.get("summary") or "")
+        user_text_override = str(req.get("user_text_override") or "")
+        raw_max_new_tokens = req.get("max_new_tokens")
+        raw_temperature = req.get("temperature")
+
+        req_max_new_tokens: int | None
+        req_temperature: float | None
+        try:
+            req_max_new_tokens = None if raw_max_new_tokens is None else int(raw_max_new_tokens)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="max_new_tokens must be an integer.")
+        try:
+            req_temperature = None if raw_temperature is None else float(raw_temperature)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="temperature must be a number.")
+
+        tags_list = [t.strip() for t in tags_csv.split(",") if t.strip()]
+        if approach == "A":
+            if user_text_override.strip():
+                user_text = user_text_override.strip()
+            else:
+                if not request_text.strip():
+                    raise HTTPException(status_code=400, detail="Approach A requires Request.")
+                user_text = format_approach_a_web(
+                    subject=subject,
+                    tags=tags_list,
+                    request=request_text,
+                )
+        elif approach == "B":
+            if not summary.strip():
+                raise HTTPException(status_code=400, detail="Approach B requires Problem summary.")
+            user_text = format_approach_b(
+                ticket_stub(subject=subject, tags=tags_list),
+                summary,
+            )
+        else:
+            raise HTTPException(status_code=500, detail=f"Unsupported approach {approach!r}")
+
+        reply = _generate_reply(
+            model=model,
+            tok=tok,
+            system_text=system_text,
+            user_text=user_text,
+            max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
+            temperature=req_temperature if req_temperature is not None else temperature,
+        )
+        return {"reply": reply, "user_text": user_text}
+
+    print(f"chat: web UI on http://{host}:{port} (approach {approach})", file=sys.stderr)
+    uvicorn.run(app, host=host, port=port, log_level="warning")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Interactive chat with an experiment’s exported model (WSL2 / local).")
     p.add_argument(
@@ -326,6 +489,14 @@ def main() -> None:
     )
     p.add_argument("--max-new-tokens", type=int, default=512)
     p.add_argument("--temperature", type=float, default=0.7)
+    p.add_argument(
+        "--web",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Run browser UI (default: on). Use --no-web for terminal chat.",
+    )
+    p.add_argument("--web-host", default="127.0.0.1", help="Web UI bind host")
+    p.add_argument("--web-port", type=int, default=8008, help="Web UI bind port")
     p.add_argument(
         "--debug-prompt",
         action="store_true",
@@ -367,6 +538,8 @@ def main() -> None:
 
     target, kind = pick_inference_target(artifacts)
     if kind == "gguf":
+        if args.web:
+            raise SystemExit("chat: --web is only supported for merged-hf/hf-sharded (not gguf). Use --no-web.")
         extra = list(unknown)
         if extra and extra[0] == "--":
             extra = extra[1:]
@@ -374,6 +547,24 @@ def main() -> None:
         return
     if unknown:
         raise SystemExit(f"chat: unknown arguments (HF path): {unknown}")
+
+    if args.web:
+        if args.summary is not None or args.user_file is not None or args.stdin_user:
+            raise SystemExit("chat: --summary/--user-file/--stdin-user are terminal-only options. Use --no-web.")
+        approach = manifest.get("approach")
+        if approach not in ("A", "B"):
+            raise SystemExit(f"chat: unsupported manifest approach: {approach!r} (expected A or B)")
+        system_text = load_system_prompt(here, manifest)
+        _run_hf_web(
+            model_dir=target,
+            approach=approach,
+            system_text=system_text,
+            max_new_tokens=args.max_new_tokens,
+            temperature=args.temperature,
+            host=args.web_host,
+            port=args.web_port,
+        )
+        return
 
     _run_hf_chat(
         target,

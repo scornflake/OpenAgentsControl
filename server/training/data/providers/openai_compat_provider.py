@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from training.openai_endpoints import resolve_named_openai_endpoint
 from training.data.select_answer_schema import SELECT_ANSWER_JSON_SCHEMA
 
 
@@ -63,12 +64,25 @@ class OpenAICompatProvider:
             )
 
         oc = cfg.get("openai_compat", {})
+        if not isinstance(oc, dict):
+            oc = {}
+
+        endpoint_name = oc.get("endpoint")
+        parallel = 1
+        if isinstance(endpoint_name, str) and endpoint_name.strip():
+            resolved = resolve_named_openai_endpoint(endpoint_name.strip())
+            oc = {
+                "base_url": resolved["base_url"],
+                "api_key": resolved["api_key"],
+                "model": resolved["model"],
+            }
+            parallel = int(resolved["parallel"])
 
         base_url = oc.get("base_url")
         if not base_url:
             raise SystemExit(
                 "select-answers: openai_compat.base_url is required "
-                "(e.g. https://api.openai.com/v1 or http://localhost:1234/v1)"
+                "(or set openai_compat.endpoint to a name from config/openai_endpoints.yaml)"
             )
 
         self._client = openai.OpenAI(
@@ -77,10 +91,15 @@ class OpenAICompatProvider:
         )
         self._model: str = oc.get("model", "default")
         self._model_display = self._model
+        self._max_parallel = parallel
 
     @property
     def model_display_name(self) -> str:
         return self._model_display
+
+    @property
+    def max_parallel_requests(self) -> int:
+        return self._max_parallel
 
     def _response_format(self) -> dict[str, Any]:
         return {

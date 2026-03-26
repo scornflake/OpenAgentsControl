@@ -1,6 +1,6 @@
 dataset_dir: data/processed/qwen3.5
-base_model: meta-llama/Llama-3.1-8B-Instruct
-approach: B
+base_model: qwen/Qwen3.5-9B-Instruct
+approach: A
 max_seq: 4096
 batch: 2
 grad_accum: 4

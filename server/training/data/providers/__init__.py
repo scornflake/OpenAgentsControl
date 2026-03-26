@@ -18,6 +18,11 @@ class LlmProvider(Protocol):
         """Short identifier for the model (used in answers.jsonl and summaries)."""
         ...
 
+    @property
+    def max_parallel_requests(self) -> int:
+        """Maximum in-flight requests this provider recommends."""
+        ...
+
     def probe(self, gen_cfg: dict[str, Any]) -> None:
         """Run a tiny inference to verify the backend is functional.
 

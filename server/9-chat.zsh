@@ -1,11 +1,11 @@
 #!/usr/bin/env zsh
-# Stage 9 — Interactive chat in WSL2 (or any local shell) with a model under an experiment’s artifacts/.
+# Stage 9 — Local chat in WSL2 (web UI by default) with a model under an experiment’s artifacts/.
 # Loads `sft/export_manifest.json` from the prepared dataset (stage 5) so system + user prompts match training (Approach A or B).
 # The <experiment> argument is passed to Python: short name (e.g. baseline-qwen35-s), path to
 # data/experiments/<name>, path to the experiment directory, or an explicit .../artifacts path.
 # Picks merged-hf/, hf-sharded/, or gguf/*.gguf under that artifacts directory.
 #
-# HF (merged-hf / hf-sharded): Transformers REPL in Python (4-bit load when possible).
+# HF (merged-hf / hf-sharded): web UI by default; pass --no-web for terminal REPL.
 # GGUF: exec llama-cli -m <file> -cnv — manifest-aligned prompts are HF-only; see chat_local.py.
 #
 # Usage: ./9-chat.zsh <experiment> [python -m training.train chat args...]

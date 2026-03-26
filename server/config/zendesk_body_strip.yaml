@@ -59,9 +59,12 @@ trailers:
     - "**Follow Us:**"
     - "Follow Us:"
     - "** Feedback on next iShowU **"
+    - "** A word from Neil **"
+    - "**Follow Us for Updates**"
   marker_must_be_in_last_chars_fraction: 0.85
 
   line_start_markers:
     - "Join our community on Discord:"
     - "Join our community on Discord"
+    - "**Follow Us for Updates**"
   line_start_in_last_n_lines: 6

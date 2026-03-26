@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Evaluation — Llama-3.1-8B-a-4096-1</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <main class="max-w-6xl mx-auto px-4 py-8">
+    <header class="mb-8">
+      <p class="text-sm text-slate-500">Stage 10 evaluation</p>
+      <h1 class="text-2xl font-bold">Llama-3.1-8B-a-4096-1</h1>
+      <p class="text-xs text-slate-500 mt-1">Generated 2026-03-26 10:50 UTC</p>
+    </header>
+    
+<section class="mb-8">
+  <h2 class="text-lg font-semibold mb-2">Overall A/B/TIE</h2>
+  <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <table class="w-full text-sm">
+      <tbody>
+        <tr><td class='px-3 py-2 font-medium'>Total</td><td class='px-3 py-2'>312</td></tr><tr><td class='px-3 py-2'>A wins</td><td class='px-3 py-2'>175 (56.09%)</td></tr><tr><td class='px-3 py-2'>B wins</td><td class='px-3 py-2'>137 (43.91%)</td></tr><tr><td class='px-3 py-2'>Ties</td><td class='px-3 py-2'>0 (0.00%)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+    
+<section class="mb-8">
+  <h2 class="text-lg font-semibold mb-2">Dataset: temporal_val_recent</h2>
+  <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <table class="w-full text-sm">
+      <tbody>
+        <tr><td class='px-3 py-2 font-medium'>Total</td><td class='px-3 py-2'>63</td></tr><tr><td class='px-3 py-2'>A wins</td><td class='px-3 py-2'>43 (68.25%)</td></tr><tr><td class='px-3 py-2'>B wins</td><td class='px-3 py-2'>20 (31.75%)</td></tr><tr><td class='px-3 py-2'>Ties</td><td class='px-3 py-2'>0 (0.00%)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="mb-8">
+  <h2 class="text-lg font-semibold mb-2">Dataset: temporal_test_recent</h2>
+  <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <table class="w-full text-sm">
+      <tbody>
+        <tr><td class='px-3 py-2 font-medium'>Total</td><td class='px-3 py-2'>99</td></tr><tr><td class='px-3 py-2'>A wins</td><td class='px-3 py-2'>58 (58.59%)</td></tr><tr><td class='px-3 py-2'>B wins</td><td class='px-3 py-2'>41 (41.41%)</td></tr><tr><td class='px-3 py-2'>Ties</td><td class='px-3 py-2'>0 (0.00%)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="mb-8">
+  <h2 class="text-lg font-semibold mb-2">Dataset: hash_benchmark</h2>
+  <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <table class="w-full text-sm">
+      <tbody>
+        <tr><td class='px-3 py-2 font-medium'>Total</td><td class='px-3 py-2'>150</td></tr><tr><td class='px-3 py-2'>A wins</td><td class='px-3 py-2'>74 (49.33%)</td></tr><tr><td class='px-3 py-2'>B wins</td><td class='px-3 py-2'>76 (50.67%)</td></tr><tr><td class='px-3 py-2'>Ties</td><td class='px-3 py-2'>0 (0.00%)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+    <section class="mb-8"><h2 class="text-lg font-semibold mb-2">Schema validation</h2><div class="bg-white border border-slate-200 rounded-lg overflow-hidden"><table class="w-full text-sm"><tbody><tr><td class='px-3 py-2 font-medium'>strict_json</td><td class='px-3 py-2'>True</td></tr><tr><td class='px-3 py-2'>judgment_schema_version</td><td class='px-3 py-2'>2</td></tr><tr><td class='px-3 py-2'>invalid_rows</td><td class='px-3 py-2'>0</td></tr></tbody></table></div></section>
+    <section class="mb-8">
+      <h2 class="text-lg font-semibold mb-2">Manifest</h2>
+      <pre class="bg-slate-900 text-slate-100 text-xs rounded-lg p-4 overflow-x-auto">{
+  &quot;schema_version&quot;: 2,
+  &quot;evaluation_id&quot;: &quot;Llama-3.1-8B-a-4096-1&quot;,
+  &quot;run_n&quot;: 1,
+  &quot;experiment&quot;: &quot;Llama-3.1-8B-a-4096&quot;,
+  &quot;experiment_dir&quot;: &quot;/home/neil/Development/ai/support-trainer/server/data/experiments/Llama-3.1-8B-a-4096&quot;,
+  &quot;dataset_dir&quot;: &quot;/home/neil/Development/ai/support-trainer/server/data/processed/qwen3.5&quot;,
+  &quot;policy&quot;: &quot;dual_temporal_hash&quot;,
+  &quot;temporal_windows&quot;: {
+    &quot;val_start&quot;: &quot;2025-07&quot;,
+    &quot;val_end&quot;: &quot;2025-09&quot;,
+    &quot;test_start&quot;: &quot;2025-10&quot;,
+    &quot;test_end&quot;: &quot;2026-03&quot;
+  },
+  &quot;hash_manifest&quot;: &quot;/home/neil/Development/ai/support-trainer/server/data/evaluations/hash_benchmark_v1.json&quot;,
+  &quot;seed&quot;: 42,
+  &quot;endpoint&quot;: &quot;openai-4o&quot;,
+  &quot;judge_endpoint&quot;: &quot;openai-4o&quot;,
+  &quot;model&quot;: &quot;gpt-4o-mini&quot;,
+  &quot;judge_model&quot;: &quot;gpt-4o-mini&quot;,
+  &quot;generation&quot;: {
+    &quot;max_new_tokens&quot;: 1024,
+    &quot;temperature&quot;: 0.0,
+    &quot;parallel&quot;: 10
+  },
+  &quot;judge&quot;: {
+    &quot;max_tokens&quot;: 300,
+    &quot;temperature&quot;: 0.0,
+    &quot;parallel&quot;: 10
+  },
+  &quot;created_at_utc&quot;: &quot;2026-03-26T10:50:48Z&quot;,
+  &quot;config_hash_sha256&quot;: &quot;d65f627cebf0b25c89f9d4720c0226a811a520e39ce08e91dbd44151780de6a0&quot;
+}</pre>
+    </section>
+    <section>
+      <h2 class="text-lg font-semibold mb-2">Metrics JSON</h2>
+      <pre class="bg-slate-900 text-slate-100 text-xs rounded-lg p-4 overflow-x-auto">{
+  &quot;schema_version&quot;: 2,
+  &quot;overall_counts&quot;: {
+    &quot;A&quot;: 175,
+    &quot;B&quot;: 137,
+    &quot;TIE&quot;: 0,
+    &quot;total&quot;: 312
+  },
+  &quot;validation&quot;: {
+    &quot;judgment_schema_version&quot;: 2,
+    &quot;strict_json&quot;: true,
+    &quot;invalid_rows&quot;: 0
+  },
+  &quot;datasets&quot;: [
+    {
+      &quot;name&quot;: &quot;temporal_val_recent&quot;,
+      &quot;rows&quot;: 63,
+      &quot;counts&quot;: {
+        &quot;A&quot;: 43,
+        &quot;B&quot;: 20,
+        &quot;TIE&quot;: 0,
+        &quot;total&quot;: 63
+      }
+    },
+    {
+      &quot;name&quot;: &quot;temporal_test_recent&quot;,
+      &quot;rows&quot;: 99,
+      &quot;counts&quot;: {
+        &quot;A&quot;: 58,
+        &quot;B&quot;: 41,
+        &quot;TIE&quot;: 0,
+        &quot;total&quot;: 99
+      }
+    },
+    {
+      &quot;name&quot;: &quot;hash_benchmark&quot;,
+      &quot;rows&quot;: 150,
+      &quot;counts&quot;: {
+        &quot;A&quot;: 74,
+        &quot;B&quot;: 76,
+        &quot;TIE&quot;: 0,
+        &quot;total&quot;: 150
+      }
+    }
+  ]
+}</pre>
+    </section>
+  </main>
+</body>
+</html>

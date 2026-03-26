@@ -11,9 +11,7 @@ experiment: baseline-openai
 provider: openai_compat
 
 openai_compat:
-  base_url: http://localhost:1234/v1   # LM Studio default
-  api_key: lm-studio                   # LM Studio accepts any non-empty string
-  model: qwen2.5-7b-instruct          # model identifier the server recognises
+  endpoint: lmstudio-local-qwen25-7b   # name in config/openai_endpoints.yaml
 
 # Alternative: Anthropic Messages API with tool use (set provider: anthropic).
 # anthropic:

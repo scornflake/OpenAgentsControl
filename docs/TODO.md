@@ -1,3 +1,15 @@
+- Remove SUPER long tickets:
+    - max token size
+    - crash logs
+    - system information logs (diagnostic logs)
+
+- Try hash based instead of temporal for Llama-a.
+    - temporal will move v6 tickets to validation, and have barely any in training
+
+- [x] Factor out all OpenAI compatible LLM endpoints to a single file
+    - [x] named endpoints, e.g: windows-qwen3.5-9
+    - [x] use those in stage 3 to configure the openapi class/service. Adjust the associated stage 3 config files (in /data/processed/<model name>)
+    - [x] use those in stage 10 as well, so that there's one common place to grab openai compatible servers from
 
 - Remove duplicated system message from all training data?
 - How do we deal with longer conversations, in approach A, given token limits?
@@ -9,13 +21,11 @@
 - Strip ALL address info from all content used (stage 2)
 - Do I want to set assistant_only_loss=True in SFTConfig? or do I want the prompt as part of training?
 
-# Features
+# "Features"
+- Some tickets are just too long
 - A ticket can have multiple questions, which then:
     - implies there may be multiple resolutions in the comments. We DONT handle this right now. Example 109222
-
-- We are not downloading attachments. Would this help training and/or response.
-
+- We are not downloading attachments. Would this help training and/or response?
 - We do not account for when a user discovers their own mistake. Example 109250
 - We don't strip PII from the data. Do we need to?
-
-- Need a better chat interface to test with
+[x] - Need a better chat interface to test with

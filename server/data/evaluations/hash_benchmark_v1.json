@@ -1,0 +1,608 @@
+{
+  "schema_version": 1,
+  "seed": 42,
+  "size": 150,
+  "created_at_utc": "2026-03-26T08:29:19Z",
+  "rows": [
+    {
+      "ticket_id": 60348,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 60612,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 60667,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 60765,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 60999,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61014,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 61186,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61328,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61403,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61439,
+      "comment_idx": 7
+    },
+    {
+      "ticket_id": 61470,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61508,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61584,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61617,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61640,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61651,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61661,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61703,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61831,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 61932,
+      "comment_idx": 2
+    },
+    {
+      "ticket_id": 61972,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 61987,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 62019,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 63403,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 63540,
+      "comment_idx": 9
+    },
+    {
+      "ticket_id": 63813,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 64184,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 64579,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 64736,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 65439,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 65831,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 65970,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 67198,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 67269,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 67342,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 67350,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 67469,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 67485,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 67492,
+      "comment_idx": 5
+    },
+    {
+      "ticket_id": 67543,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 67561,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 67618,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 67622,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 67704,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 67713,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 67797,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 67880,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 67896,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 67954,
+      "comment_idx": 6
+    },
+    {
+      "ticket_id": 67992,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 68004,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 68085,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 68188,
+      "comment_idx": 4
+    },
+    {
+      "ticket_id": 68201,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 68326,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 68412,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 68429,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 68497,
+      "comment_idx": 6
+    },
+    {
+      "ticket_id": 68591,
+      "comment_idx": 5
+    },
+    {
+      "ticket_id": 68621,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 68639,
+      "comment_idx": 7
+    },
+    {
+      "ticket_id": 68675,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 68677,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 68706,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 68755,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 68772,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 68806,
+      "comment_idx": 4
+    },
+    {
+      "ticket_id": 68838,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 76219,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 76827,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 76868,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 77009,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 77038,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 77077,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 77218,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 77254,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 77517,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 77589,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 77590,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 78953,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 78976,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 79066,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 80760,
+      "comment_idx": 6
+    },
+    {
+      "ticket_id": 81629,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 81643,
+      "comment_idx": 9
+    },
+    {
+      "ticket_id": 81726,
+      "comment_idx": 7
+    },
+    {
+      "ticket_id": 81738,
+      "comment_idx": 5
+    },
+    {
+      "ticket_id": 81746,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 81775,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 81802,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 81812,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 81837,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 81846,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 81881,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 81927,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 81961,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 82027,
+      "comment_idx": 5
+    },
+    {
+      "ticket_id": 82071,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 82133,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 82145,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 82207,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 82223,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 82337,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 82468,
+      "comment_idx": 2
+    },
+    {
+      "ticket_id": 82481,
+      "comment_idx": 5
+    },
+    {
+      "ticket_id": 82560,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 82680,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 100287,
+      "comment_idx": 9
+    },
+    {
+      "ticket_id": 104907,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 105305,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 105321,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 105436,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 105772,
+      "comment_idx": 5
+    },
+    {
+      "ticket_id": 105862,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 105972,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 106038,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 106451,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 106491,
+      "comment_idx": 5
+    },
+    {
+      "ticket_id": 106688,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 106905,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 107103,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 107509,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 107690,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 107801,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 107809,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 107843,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 107869,
+      "comment_idx": 6
+    },
+    {
+      "ticket_id": 107875,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 107943,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108000,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108010,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108166,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108257,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108360,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108402,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108460,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108466,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108589,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108743,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 108764,
+      "comment_idx": 3
+    },
+    {
+      "ticket_id": 108862,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108940,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 108954,
+      "comment_idx": 2
+    },
+    {
+      "ticket_id": 108981,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 109042,
+      "comment_idx": 5
+    },
+    {
+      "ticket_id": 109085,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 109145,
+      "comment_idx": 2
+    },
+    {
+      "ticket_id": 109265,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 109360,
+      "comment_idx": 1
+    },
+    {
+      "ticket_id": 109509,
+      "comment_idx": 1
+    }
+  ]
+}

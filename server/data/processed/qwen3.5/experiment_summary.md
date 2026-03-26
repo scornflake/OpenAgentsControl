@@ -1,28 +1,31 @@
 # Experiment: qwen3.5
 
-**Run date**: 2026-03-25 23:03:14 UTC
-**Model**: unsloth/qwen3.5-9b
+**Run date**: 2026-03-26 10:58:23 UTC
+**Model**: (unknown)
+**Parallel requests**: 1
 **Input**: data/processed/tickets.ndjson
 
-- NDJSON rows: 10449
+- NDJSON rows: 8871
 - Date window: Created · Jan 1, 2020 onward (UTC)
-- Tickets in window: 5950
+- Tickets in window: 4372
 
 ## Stats
 
-- Total tickets: 5950
+- Total tickets: 4372
 - Mapped (this run): 0
-- Mapped (previous runs): 5828
+- Mapped (previous runs): 4327
 - LLM-selected (all tickets with agent comments): 0
-- Not answered (no gold comment, LLM): 2086
-- Skipped (no agent comments): 120
-- Parse failures (this run): 2
+- Not answered (no gold comment, LLM): 1611
+- Skipped (no agent comments): 43
+- Parse failures (this run): 0
+
+- Excluded (already in parse_failures.jsonl): 2
 
 ## Confidence breakdown
 
 _(High / medium / low counts include only tickets in the configured date window.)_
 
-- High: 5826
+- High: 4325
 - Medium: 0
 - Low: 2 (review recommended)
 

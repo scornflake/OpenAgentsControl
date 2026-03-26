@@ -15,7 +15,7 @@ openai_compat:
 
 generation:
   temperature: 0.1
-  max_tokens: 1024
+  max_tokens: 2048
 
 system_prompt_file: select_answer_system.txt
 user_prompt_file: select_answer_user.txt

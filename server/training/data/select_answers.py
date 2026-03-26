@@ -225,6 +225,8 @@ def answer_row_is_valid_mapping(rec: dict[str, Any]) -> bool:
         return False
     if rec.get("source") == "llm_parse_fail":
         return False
+    if rec.get("source") == "llm_api_fail":
+        return False
     return True
 
 
@@ -245,7 +247,7 @@ def process_single_ticket(
     """Classify ticket and optionally call the LLM.
 
     Returns ``(record_or_none, outcome, stderr_messages, parse_failure_record)``.
-    ``outcome`` is one of: ``skip``, ``llm``, ``parse_fail``.
+    ``outcome`` is one of: ``skip``, ``llm``, ``parse_fail``, ``api_fail``.
     ``record_or_none`` is set unless outcome is ``skip``.
     For ``parse_fail``, ``record`` is a stub row (``parse_failed: true``) for ``answers.jsonl``.
     ``parse_failure_record`` is set only for ``parse_fail`` — append to ``parse_failures.jsonl``.
@@ -269,7 +271,37 @@ def process_single_ticket(
     allow = ", ".join(str(i) for i in agent_indices)
     system = build_system_prompt(system_template, allow)
     user = build_user_prompt(user_template, ticket, formatted)
-    raw_response = provider.query(system, user, gen_cfg)
+    try:
+        raw_response = provider.query(system, user, gen_cfg)
+    except Exception as e:
+        error_type = getattr(e, "error_type", type(e).__name__)
+        http_status = getattr(e, "http_status", None)
+        retry_attempts = getattr(e, "retry_attempts", 0)
+        final_reason = getattr(e, "final_reason", str(e))
+        stderr_msgs.append(
+            f"  API FAIL ticket {tid}: {error_type} (status={http_status}, retries={retry_attempts}) - {final_reason}"
+        )
+        stub = {
+            "ticket_id": tid,
+            "comment_id": None,
+            "comment_idx": None,
+            "answered": None,
+            "parse_failed": False,
+            "api_failed": True,
+            "llm_response": None,
+            "confidence": None,
+            "source": "llm_api_fail",
+            "model": model_name,
+            "reasoning": None,
+            "ticket_summary": None,
+            "comments_summary": None,
+            "error_type": error_type,
+            "http_status": http_status,
+            "retry_attempts": retry_attempts,
+            "final_reason": final_reason,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        return stub, "api_fail", stderr_msgs, None
     parsed = parse_llm_response(raw_response)
 
     idx_val = parsed.get("comment_idx") if parsed else None
@@ -403,6 +435,7 @@ def write_summary(
     llm_selected: int,
     skipped_no_agent: int,
     parse_failures: int,
+    api_failures: int,
     confidence_counts: dict[str, int],
     *,
     not_answered_count: int = 0,
@@ -412,6 +445,10 @@ def write_summary(
     ndjson_total: int | None = None,
     date_window_bounds: DateWindowBounds | None = None,
     parallel_requests: int = 1,
+    retry_attempts_total: int = 0,
+    rate_limit_events_total: int = 0,
+    pacing_wait_seconds_total: float = 0.0,
+    backoff_seconds_total: float = 0.0,
 ) -> None:
     sys_path, usr_path = resolve_prompt_paths(cfg, exp_dir)
     system_text = sys_path.read_text(encoding="utf-8")
@@ -455,6 +492,11 @@ def write_summary(
         f"- Not answered (no gold comment, LLM): {not_answered_count}",
         f"- Skipped (no agent comments): {skipped_no_agent}",
         f"- Parse failures (this run): {parse_failures}",
+        f"- API failures (this run): {api_failures}",
+        f"- Retry attempts (provider): {retry_attempts_total}",
+        f"- Rate-limit events (provider): {rate_limit_events_total}",
+        f"- Pacing wait seconds (provider): {pacing_wait_seconds_total:.2f}",
+        f"- Backoff sleep seconds (provider): {backoff_seconds_total:.2f}",
         "",
     ]
     if skipped_prior_validation_failures:
@@ -645,10 +687,19 @@ def run_select_answers(
         else:
             parallel_requests = raw_parallel
         print(f"  LLM endpoint concurrency: {parallel_requests}")
+        rpm = getattr(provider, "configured_rate_limit_rpm", None)
+        tpm = getattr(provider, "configured_rate_limit_tpm", None)
+        if rpm is None and tpm is None:
+            print("  LLM endpoint limits: RPM=unbounded, TPM=unbounded")
+        else:
+            rpm_label = str(rpm) if isinstance(rpm, int) else "unbounded"
+            tpm_label = str(tpm) if isinstance(tpm, int) else "unbounded"
+            print(f"  LLM endpoint limits: RPM={rpm_label}, TPM={tpm_label}")
 
     stats_llm = 0
     stats_skipped = 0
     stats_parse_fail = 0
+    stats_api_fail = 0
     mapped_this_run = 0
 
     pbar = tqdm(
@@ -662,7 +713,7 @@ def run_select_answers(
     def _handle_result(
         result: tuple[dict[str, Any] | None, str, list[str], dict[str, Any] | None],
     ) -> None:
-        nonlocal stats_skipped, stats_llm, mapped_this_run, stats_parse_fail
+        nonlocal stats_skipped, stats_llm, mapped_this_run, stats_parse_fail, stats_api_fail
         record, outcome, msgs, fail_detail = result
         for m in msgs:
             tqdm.write(m, file=sys.stderr)
@@ -677,8 +728,15 @@ def run_select_answers(
             mapped_this_run += 1
         elif outcome == "parse_fail":
             stats_parse_fail += 1
+        elif outcome == "api_fail":
+            stats_api_fail += 1
         pbar.update(1)
-        pbar.set_postfix(llm=stats_llm, skip=stats_skipped, fail=stats_parse_fail)
+        pbar.set_postfix(
+            llm=stats_llm,
+            skip=stats_skipped,
+            fail=stats_parse_fail,
+            api_fail=stats_api_fail,
+        )
 
     if parallel_requests == 1:
         for ticket_rec in unmapped:
@@ -738,6 +796,7 @@ def run_select_answers(
         llm_selected=stats_llm,
         skipped_no_agent=stats_skipped,
         parse_failures=stats_parse_fail,
+        api_failures=stats_api_fail,
         confidence_counts=confidence_counts,
         not_answered_count=not_answered_total,
         limit_note=limit_note,
@@ -746,12 +805,18 @@ def run_select_answers(
         ndjson_total=ndjson_total if bounds is not None else None,
         date_window_bounds=bounds,
         parallel_requests=parallel_requests,
+        retry_attempts_total=int(getattr(provider, "total_retry_attempts", 0)) if provider else 0,
+        rate_limit_events_total=int(getattr(provider, "total_rate_limit_events", 0)) if provider else 0,
+        pacing_wait_seconds_total=float(getattr(provider, "total_pacing_wait_seconds", 0.0))
+        if provider
+        else 0.0,
+        backoff_seconds_total=float(getattr(provider, "total_backoff_seconds", 0.0)) if provider else 0.0,
     )
 
     print(
         f"\nselect-answers: done. "
         f"mapped={mapped_this_run} (llm={stats_llm}), "
-        f"skipped={stats_skipped}, parse_failures={stats_parse_fail}"
+        f"skipped={stats_skipped}, parse_failures={stats_parse_fail}, api_failures={stats_api_fail}"
     )
     print(f"  Answers:  {answers_path}")
     print(f"  Parse failures (JSONL):  {parse_failures_path}")

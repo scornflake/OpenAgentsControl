@@ -7,6 +7,12 @@ endpoints:
     api_key: your-local-api-key
     model: your-local-model-id
     parallel: 1  # Local desktop inference is often VRAM/throughput bound; >1 in-flight requests can be slower or unstable.
+    rate_limit_rpm: infinite  # No upstream quota cap; bounded by your local hardware throughput.
+    rate_limit_tpm: infinite
+    retry_max_retries: 4
+    retry_base_seconds: 1.0
+    retry_max_seconds: 20.0
+    retry_jitter_seconds: 0.5
 
   # OpenAI API example
   openai-4o-mini:
@@ -14,3 +20,9 @@ endpoints:
     api_key: your-openai-api-key
     model: gpt-4o-mini
     parallel: 10
+    rate_limit_rpm: 5000  # Example account-level request/minute expectation; tune to your org/account limits.
+    rate_limit_tpm: 2000000
+    retry_max_retries: 4
+    retry_base_seconds: 1.0
+    retry_max_seconds: 20.0
+    retry_jitter_seconds: 0.5

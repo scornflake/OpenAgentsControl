@@ -2,10 +2,34 @@
 
 from __future__ import annotations
 
+import random
+import threading
+import time
 from typing import Any
 
 from training.openai_endpoints import resolve_named_openai_endpoint
 from training.data.select_answer_schema import SELECT_ANSWER_JSON_SCHEMA
+
+
+class LlmQueryError(RuntimeError):
+    """Raised when a completion request fails after retries."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_type: str,
+        http_status: int | None,
+        retry_attempts: int,
+        final_reason: str,
+        rate_limited: bool,
+    ) -> None:
+        super().__init__(message)
+        self.error_type = error_type
+        self.http_status = http_status
+        self.retry_attempts = retry_attempts
+        self.final_reason = final_reason
+        self.rate_limited = rate_limited
 
 
 def _openai_compat_error_hints(exc: BaseException) -> str:
@@ -69,6 +93,12 @@ class OpenAICompatProvider:
 
         endpoint_name = oc.get("endpoint")
         parallel = 1
+        rate_limit_rpm: int | None = None
+        rate_limit_tpm: int | None = None
+        retry_max_retries: int | None = None
+        retry_base_seconds: float | None = None
+        retry_max_seconds: float | None = None
+        retry_jitter_seconds: float | None = None
         if isinstance(endpoint_name, str) and endpoint_name.strip():
             resolved = resolve_named_openai_endpoint(endpoint_name.strip())
             oc = {
@@ -77,6 +107,12 @@ class OpenAICompatProvider:
                 "model": resolved["model"],
             }
             parallel = int(resolved["parallel"])
+            rate_limit_rpm = resolved.get("rate_limit_rpm")
+            rate_limit_tpm = resolved.get("rate_limit_tpm")
+            retry_max_retries = resolved.get("retry_max_retries")
+            retry_base_seconds = resolved.get("retry_base_seconds")
+            retry_max_seconds = resolved.get("retry_max_seconds")
+            retry_jitter_seconds = resolved.get("retry_jitter_seconds")
 
         base_url = oc.get("base_url")
         if not base_url:
@@ -92,6 +128,19 @@ class OpenAICompatProvider:
         self._model: str = oc.get("model", "default")
         self._model_display = self._model
         self._max_parallel = parallel
+        self._rate_limit_rpm = rate_limit_rpm
+        self._rate_limit_tpm = rate_limit_tpm
+        self._retry_max_retries = retry_max_retries
+        self._retry_base_seconds = retry_base_seconds
+        self._retry_max_seconds = retry_max_seconds
+        self._retry_jitter_seconds = retry_jitter_seconds
+        self._next_request_at = 0.0
+        self._token_events: list[tuple[float, int]] = []
+        self._lock = threading.Lock()
+        self._total_retries = 0
+        self._total_rate_limit_events = 0
+        self._total_backoff_seconds = 0.0
+        self._total_pacing_wait_seconds = 0.0
 
     @property
     def model_display_name(self) -> str:
@@ -100,6 +149,34 @@ class OpenAICompatProvider:
     @property
     def max_parallel_requests(self) -> int:
         return self._max_parallel
+
+    @property
+    def configured_rate_limit_rpm(self) -> int | None:
+        return self._rate_limit_rpm
+
+    @property
+    def configured_rate_limit_tpm(self) -> int | None:
+        return self._rate_limit_tpm
+
+    @property
+    def total_retry_attempts(self) -> int:
+        with self._lock:
+            return self._total_retries
+
+    @property
+    def total_rate_limit_events(self) -> int:
+        with self._lock:
+            return self._total_rate_limit_events
+
+    @property
+    def total_backoff_seconds(self) -> float:
+        with self._lock:
+            return self._total_backoff_seconds
+
+    @property
+    def total_pacing_wait_seconds(self) -> float:
+        with self._lock:
+            return self._total_pacing_wait_seconds
 
     def _response_format(self) -> dict[str, Any]:
         return {
@@ -140,20 +217,152 @@ class OpenAICompatProvider:
         if not content or not content.strip():
             raise RuntimeError(f"Probe returned empty content: {resp!r}")
 
+    def _estimate_request_tokens(self, system: str, user: str, gen_cfg: dict[str, Any]) -> int:
+        # Approximate token demand for pacing when TPM is configured.
+        prompt_est = max(1, (len(system) + len(user)) // 4)
+        out_est = int(gen_cfg.get("max_tokens", 512))
+        return max(1, prompt_est + out_est)
+
+    def _sleep_for_pacing(self, *, system: str, user: str, gen_cfg: dict[str, Any]) -> None:
+        if self._rate_limit_rpm is None and self._rate_limit_tpm is None:
+            return
+        while True:
+            wait_s = 0.0
+            reason = ""
+            now = time.monotonic()
+            req_tokens = self._estimate_request_tokens(system, user, gen_cfg)
+            with self._lock:
+                if self._rate_limit_rpm is not None:
+                    wait_s = max(wait_s, self._next_request_at - now)
+                    if wait_s <= 0:
+                        self._next_request_at = max(self._next_request_at, now) + (60.0 / self._rate_limit_rpm)
+
+                if self._rate_limit_tpm is not None:
+                    cutoff = now - 60.0
+                    self._token_events = [(t, tok) for (t, tok) in self._token_events if t >= cutoff]
+                    used = sum(tok for _, tok in self._token_events)
+                    if used + req_tokens > self._rate_limit_tpm:
+                        earliest_t = self._token_events[0][0] if self._token_events else now
+                        tpm_wait = max(0.0, (earliest_t + 60.0) - now)
+                        wait_s = max(wait_s, tpm_wait)
+                        reason = "TPM pacing"
+                    else:
+                        self._token_events.append((now, req_tokens))
+                if wait_s <= 0:
+                    return
+                self._total_pacing_wait_seconds += wait_s
+                if not reason:
+                    reason = "RPM pacing"
+            print(
+                f"  RATE LIMIT PACER: waiting {wait_s:.2f}s due to {reason} (configured endpoint limit).",
+                flush=True,
+            )
+            time.sleep(wait_s)
+
+    def _extract_http_status(self, exc: BaseException) -> int | None:
+        status = getattr(exc, "status_code", None)
+        if isinstance(status, int):
+            return status
+        resp = getattr(exc, "response", None)
+        code = getattr(resp, "status_code", None)
+        return code if isinstance(code, int) else None
+
+    def _extract_retry_after(self, exc: BaseException) -> float | None:
+        resp = getattr(exc, "response", None)
+        headers = getattr(resp, "headers", None)
+        if headers is None:
+            return None
+        raw = headers.get("retry-after") or headers.get("Retry-After")
+        if raw is None:
+            return None
+        try:
+            val = float(str(raw).strip())
+        except ValueError:
+            return None
+        return val if val > 0 else None
+
+    def _classify_retry(self, exc: BaseException) -> tuple[bool, bool, str, int | None, float | None]:
+        text = f"{type(exc).__name__}: {exc}".lower()
+        status = self._extract_http_status(exc)
+        retry_after_s = self._extract_retry_after(exc)
+        is_rate_limit = status == 429 or "rate limit" in text or "too many requests" in text
+        retryable = False
+        reason = "fatal API error"
+
+        if is_rate_limit:
+            retryable = True
+            reason = "rate limit"
+        elif status is not None and 500 <= status <= 599:
+            retryable = True
+            reason = f"http {status}"
+        elif any(tok in text for tok in ("timeout", "timed out", "connection reset", "connection aborted")):
+            retryable = True
+            reason = "network timeout/connection error"
+        elif status == 400 and (
+            "could not parse the json body of your request" in text
+            or "malformed json" in text
+            or "invalid json" in text
+        ):
+            retryable = True
+            reason = "transient malformed-json 400"
+
+        return retryable, is_rate_limit, reason, status, retry_after_s
+
+    def _retry_settings(self) -> tuple[int, float, float, float]:
+        attempts = int(self._retry_max_retries if self._retry_max_retries is not None else 4)
+        base = float(self._retry_base_seconds if self._retry_base_seconds is not None else 1.0)
+        cap = float(self._retry_max_seconds if self._retry_max_seconds is not None else 20.0)
+        jitter = float(self._retry_jitter_seconds if self._retry_jitter_seconds is not None else 0.5)
+        return max(0, attempts), max(0.0, base), max(0.0, cap), max(0.0, jitter)
+
     def query(self, system: str, user: str, gen_cfg: dict[str, Any]) -> str:
-        resp = self._client.chat.completions.create(
-            model=self._model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            max_tokens=gen_cfg.get("max_tokens", 512),
-            temperature=gen_cfg.get("temperature", 0.1),
-            response_format=self._response_format(),
-        )
-        if not resp.choices:
-            raise RuntimeError(f"Completion returned no choices: {resp!r}")
-        content = resp.choices[0].message.content
-        if content is None:
-            raise RuntimeError(f"Completion returned no message content: {resp!r}")
-        return content.strip()
+        max_retries, base_backoff, max_backoff, jitter = self._retry_settings()
+        attempts = 0
+        while True:
+            attempts += 1
+            self._sleep_for_pacing(system=system, user=user, gen_cfg=gen_cfg)
+            try:
+                resp = self._client.chat.completions.create(
+                    model=self._model,
+                    messages=[
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    max_tokens=gen_cfg.get("max_tokens", 512),
+                    temperature=gen_cfg.get("temperature", 0.1),
+                    response_format=self._response_format(),
+                )
+                if not resp.choices:
+                    raise RuntimeError(f"Completion returned no choices: {resp!r}")
+                content = resp.choices[0].message.content
+                if content is None:
+                    raise RuntimeError(f"Completion returned no message content: {resp!r}")
+                return content.strip()
+            except Exception as e:
+                retryable, is_rate_limit, reason, status, retry_after_s = self._classify_retry(e)
+                if not retryable or attempts > (max_retries + 1):
+                    extra = _openai_compat_error_hints(e)
+                    raise LlmQueryError(
+                        f"OpenAI-compatible completion failed after {attempts - 1} retries: {e}{extra}",
+                        error_type=type(e).__name__,
+                        http_status=status,
+                        retry_attempts=max(0, attempts - 1),
+                        final_reason=reason,
+                        rate_limited=is_rate_limit,
+                    ) from e
+
+                backoff = min(max_backoff, base_backoff * (2 ** (attempts - 1)))
+                backoff = backoff + random.uniform(0.0, jitter)
+                if retry_after_s is not None:
+                    backoff = max(backoff, retry_after_s)
+                with self._lock:
+                    self._total_retries += 1
+                    self._total_backoff_seconds += backoff
+                    if is_rate_limit:
+                        self._total_rate_limit_events += 1
+                print(
+                    f"  THROTTLE/RETRY: {reason} (status={status}) attempt {attempts}/{max_retries + 1}; "
+                    f"sleeping {backoff:.2f}s before retry.",
+                    flush=True,
+                )
+                time.sleep(backoff)

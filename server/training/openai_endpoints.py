@@ -25,6 +25,91 @@ def _expand(value: str) -> str:
     return os.path.expandvars(value).strip()
 
 
+def _parse_rate_limit(
+    value: Any,
+    *,
+    key: str,
+    endpoint_name: str,
+    reg_path: Path,
+) -> int | None:
+    """Parse endpoint rate-limit hint.
+
+    Returns:
+      - int: finite limit (must be > 0)
+      - None: unbounded/infinite
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise SystemExit(
+            f"openai-endpoints: endpoint '{endpoint_name}' has invalid '{key}' in {reg_path} "
+            f"(expected positive integer or 'infinite', got {value!r})"
+        )
+    if isinstance(value, int):
+        if value < 1:
+            raise SystemExit(
+                f"openai-endpoints: endpoint '{endpoint_name}' has invalid '{key}' in {reg_path} "
+                f"(expected positive integer or 'infinite', got {value!r})"
+            )
+        return value
+    if isinstance(value, str):
+        norm = value.strip().lower().replace(",", "")
+        if norm in {"infinite", "inf", "unlimited", "none"}:
+            return None
+        if norm.isdigit():
+            parsed = int(norm)
+            if parsed < 1:
+                raise SystemExit(
+                    f"openai-endpoints: endpoint '{endpoint_name}' has invalid '{key}' in {reg_path} "
+                    f"(expected positive integer or 'infinite', got {value!r})"
+                )
+            return parsed
+    raise SystemExit(
+        f"openai-endpoints: endpoint '{endpoint_name}' has invalid '{key}' in {reg_path} "
+        f"(expected positive integer or 'infinite', got {value!r})"
+    )
+
+
+def _parse_number(
+    value: Any,
+    *,
+    key: str,
+    endpoint_name: str,
+    reg_path: Path,
+    kind: str,
+    minimum: float,
+) -> float | None:
+    """Parse numeric endpoint hint; returns None when unset."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise SystemExit(
+            f"openai-endpoints: endpoint '{endpoint_name}' has invalid '{key}' in {reg_path} "
+            f"(expected {kind} >= {minimum}, got {value!r})"
+        )
+    if isinstance(value, (int, float)):
+        parsed = float(value)
+    elif isinstance(value, str):
+        try:
+            parsed = float(value.strip())
+        except ValueError as e:
+            raise SystemExit(
+                f"openai-endpoints: endpoint '{endpoint_name}' has invalid '{key}' in {reg_path} "
+                f"(expected {kind} >= {minimum}, got {value!r})"
+            ) from e
+    else:
+        raise SystemExit(
+            f"openai-endpoints: endpoint '{endpoint_name}' has invalid '{key}' in {reg_path} "
+            f"(expected {kind} >= {minimum}, got {value!r})"
+        )
+    if parsed < minimum:
+        raise SystemExit(
+            f"openai-endpoints: endpoint '{endpoint_name}' has invalid '{key}' in {reg_path} "
+            f"(expected {kind} >= {minimum}, got {value!r})"
+        )
+    return parsed
+
+
 def load_openai_endpoints_registry(path: str | Path | None = None) -> dict[str, Any]:
     reg_path = Path(path).resolve() if path is not None else _default_registry_path()
     if not reg_path.is_file():
@@ -66,6 +151,58 @@ def resolve_named_openai_endpoint(
     api_key = _expand(str(entry.get("api_key", "")))
     model = _expand(str(entry.get("model", "")))
     parallel_raw = entry.get("parallel", 1)
+    rate_limit_rpm = _parse_rate_limit(
+        entry.get("rate_limit_rpm"),
+        key="rate_limit_rpm",
+        endpoint_name=endpoint_name,
+        reg_path=reg["path"],
+    )
+    rate_limit_tpm = _parse_rate_limit(
+        entry.get("rate_limit_tpm"),
+        key="rate_limit_tpm",
+        endpoint_name=endpoint_name,
+        reg_path=reg["path"],
+    )
+    retry_max_retries_raw = _parse_number(
+        entry.get("retry_max_retries"),
+        key="retry_max_retries",
+        endpoint_name=endpoint_name,
+        reg_path=reg["path"],
+        kind="integer",
+        minimum=0.0,
+    )
+    retry_base_seconds = _parse_number(
+        entry.get("retry_base_seconds"),
+        key="retry_base_seconds",
+        endpoint_name=endpoint_name,
+        reg_path=reg["path"],
+        kind="number",
+        minimum=0.0,
+    )
+    retry_max_seconds = _parse_number(
+        entry.get("retry_max_seconds"),
+        key="retry_max_seconds",
+        endpoint_name=endpoint_name,
+        reg_path=reg["path"],
+        kind="number",
+        minimum=0.0,
+    )
+    retry_jitter_seconds = _parse_number(
+        entry.get("retry_jitter_seconds"),
+        key="retry_jitter_seconds",
+        endpoint_name=endpoint_name,
+        reg_path=reg["path"],
+        kind="number",
+        minimum=0.0,
+    )
+    retry_max_retries = None
+    if retry_max_retries_raw is not None:
+        if int(retry_max_retries_raw) != retry_max_retries_raw:
+            raise SystemExit(
+                f"openai-endpoints: endpoint '{endpoint_name}' has invalid 'retry_max_retries' in {reg['path']} "
+                f"(expected integer >= 0, got {retry_max_retries_raw!r})"
+            )
+        retry_max_retries = int(retry_max_retries_raw)
     if not base_url:
         raise SystemExit(
             f"openai-endpoints: endpoint '{endpoint_name}' missing 'base_url' in {reg['path']}"
@@ -89,5 +226,11 @@ def resolve_named_openai_endpoint(
         "api_key": api_key,
         "model": model,
         "parallel": parallel_raw,
+        "rate_limit_rpm": rate_limit_rpm,
+        "rate_limit_tpm": rate_limit_tpm,
+        "retry_max_retries": retry_max_retries,
+        "retry_base_seconds": retry_base_seconds,
+        "retry_max_seconds": retry_max_seconds,
+        "retry_jitter_seconds": retry_jitter_seconds,
         "registry_path": str(reg["path"]),
     }

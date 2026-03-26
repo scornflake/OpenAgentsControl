@@ -1,6 +1,6 @@
 # Experiment: openai-4o
 
-**Run date**: 2026-03-26 10:57:35 UTC
+**Run date**: 2026-03-26 11:29:55 UTC
 **Model**: gpt-4o-mini
 **Parallel requests**: 10
 **Input**: data/processed/tickets.ndjson
@@ -9,25 +9,28 @@
 - Date window: Created · Jan 1, 2020 onward (UTC)
 - Tickets in window: 4372
 
-**Run mode**: Partial run: only the first 5 unmapped ticket(s) (of 4372 unmapped).
-
 ## Stats
 
 - Total tickets: 4372
-- Mapped (this run): 4
-- Mapped (previous runs): 0
-- LLM-selected (all tickets with agent comments): 4
-- Not answered (no gold comment, LLM): 3
-- Skipped (no agent comments): 1
+- Mapped (this run): 3781
+- Mapped (previous runs): 548
+- LLM-selected (all tickets with agent comments): 3781
+- Not answered (no gold comment, LLM): 2076
+- Skipped (no agent comments): 43
 - Parse failures (this run): 0
+- API failures (this run): 0
+- Retry attempts (provider): 1
+- Rate-limit events (provider): 0
+- Pacing wait seconds (provider): 1.38
+- Backoff sleep seconds (provider): 1.05
 
 ## Confidence breakdown
 
 _(High / medium / low counts include only tickets in the configured date window.)_
 
-- High: 4
-- Medium: 0
-- Low: 0 (review recommended)
+- High: 4075
+- Medium: 224
+- Low: 30 (review recommended)
 
 ## Prompt used
 

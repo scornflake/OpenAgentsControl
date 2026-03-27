@@ -13,6 +13,10 @@ y_none: |
 # Same stripping as stage-2 NDJSON projection (signatures, footers).
 body_strip_config: config/zendesk_body_strip.yaml
 
+# Skip answered=true rows if the resolved assistant target body is empty.
+# Default is true to prevent Stage 6 training aborts on blank targets.
+skip_empty_answered_target: true
+
 # Optional: only tickets whose ticket.created_at falls in this window (UTC).
 # Same semantics as answer_selection date_window; omit for all labeled tickets.
 # date_window:

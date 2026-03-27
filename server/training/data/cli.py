@@ -7,6 +7,7 @@ from pathlib import Path
 from training.data import __version__
 from training.data.compare_processed import run_compare_processed
 from training.data.export_sft import parse_as_of_cli, run_export_sft
+from training.data.export_unsloth_data import DEFAULT_CONVERSATION_SYSTEM_PROMPT, run_export_unsloth_data
 from training.data.filter_oversized_processed import run_filter_oversized_processed
 from training.data.select_answers import run_select_answers
 from training.data.visualize_experiment import run_visualize_experiment
@@ -184,6 +185,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ex.set_defaults(_run=_run_export_sft)
 
+    eu = sub.add_parser(
+        "export-unsloth-data",
+        help="Stage 3: join answers.jsonl + tickets NDJSON into unsloth-data.jsonl",
+    )
+    eu.add_argument(
+        "--dataset-dir",
+        type=Path,
+        required=True,
+        help="Processed dataset folder with answers.jsonl and answer-selection config YAML (e.g. data/processed/<dataset-id>)",
+    )
+    eu.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Output JSONL path (default: <dataset-dir>/unsloth-data.jsonl)",
+    )
+    eu.add_argument(
+        "--conversations",
+        action="store_true",
+        help="Export ShareGPT-style conversations (system + human/gpt turns through selected comment_idx)",
+    )
+    eu.add_argument(
+        "--conversation-system-prompt",
+        default=DEFAULT_CONVERSATION_SYSTEM_PROMPT,
+        help=(
+            "System prompt used in --conversations mode "
+            f"(default: {DEFAULT_CONVERSATION_SYSTEM_PROMPT})"
+        ),
+    )
+    eu.set_defaults(_run=_run_export_unsloth_data)
+
     fo = sub.add_parser(
         "filter-oversized-processed",
         help=(
@@ -313,6 +345,15 @@ def _run_export_sft(args: argparse.Namespace) -> int:
         as_of=as_of,
         out_dir=args.out_dir,
         base_dir=args.base_dir,
+    )
+
+
+def _run_export_unsloth_data(args: argparse.Namespace) -> int:
+    return run_export_unsloth_data(
+        dataset_dir=args.dataset_dir,
+        out_path=args.out,
+        conversations=args.conversations,
+        conversation_system_prompt=args.conversation_system_prompt,
     )
 
 

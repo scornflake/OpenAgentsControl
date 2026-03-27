@@ -2,6 +2,11 @@
     - max token size
     - crash logs
     - system information logs (diagnostic logs)
+    - sharegpt: https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/datasets-guide
+
+- Idea of creating conversation, read originally @ unsloth while reading about multiple turn training
+  - make "pairs". [user] ticket desc -> [assist] comment 1. [user] comment 2 -> [assist] comment 3.
+  - how to make them dependent on the ticket number tho, so there's something about context chain?
 
 - need to create sft's with answer=true only (stage 5... --split termporal --approach A --answered-only)
 - Train with Llama 6144. 

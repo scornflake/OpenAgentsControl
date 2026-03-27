@@ -206,14 +206,14 @@ def _run_hf_chat(
     stdin_user: bool,
 ) -> None:
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoModelForCausalLM
 
     from training.prompts.ticket_user_prompt import format_approach_b, ticket_stub
 
     system_text = load_system_prompt(here, manifest)
 
     print(f"chat: loading {model_dir} …", file=sys.stderr)
-    tok = AutoTokenizer.from_pretrained(str(model_dir), trust_remote_code=True, fix_mistral_regex=True)
+    tok = _load_tokenizer_compat(model_dir)
     try:
         model = AutoModelForCausalLM.from_pretrained(
             str(model_dir),
@@ -318,7 +318,7 @@ def _load_hf_model_and_tokenizer(model_dir: Path) -> tuple[Any, Any]:
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     print(f"chat: loading {model_dir} ...", file=sys.stderr)
-    tok = AutoTokenizer.from_pretrained(str(model_dir), trust_remote_code=True, fix_mistral_regex=True)
+    tok = _load_tokenizer_compat(model_dir, tokenizer_cls=AutoTokenizer)
     try:
         model = AutoModelForCausalLM.from_pretrained(
             str(model_dir),
@@ -338,6 +338,33 @@ def _load_hf_model_and_tokenizer(model_dir: Path) -> tuple[Any, Any]:
     if getattr(tok, "pad_token", None) is None:
         tok.pad_token = tok.eos_token
     return model, tok
+
+
+def _load_tokenizer_compat(model_dir: Path, *, tokenizer_cls: Any | None = None) -> Any:
+    """Load tokenizer across transformers versions with/without fix_mistral_regex support."""
+    if tokenizer_cls is None:
+        from transformers import AutoTokenizer as tokenizer_cls
+    try:
+        return tokenizer_cls.from_pretrained(
+            str(model_dir),
+            trust_remote_code=True,
+            fix_mistral_regex=True,
+        )
+    except TypeError as e:
+        msg = str(e)
+        if "fix_mistral_regex" in msg and (
+            "multiple values for keyword argument" in msg
+            or "unexpected keyword argument" in msg
+        ):
+            print(
+                "chat: tokenizer backend rejected fix_mistral_regex; retrying without it for compatibility.",
+                file=sys.stderr,
+            )
+            return tokenizer_cls.from_pretrained(
+                str(model_dir),
+                trust_remote_code=True,
+            )
+        raise
 
 
 def _generate_reply(

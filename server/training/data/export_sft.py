@@ -283,6 +283,10 @@ def run_export_sft(
     if not isinstance(y_none, str) or not y_none.strip():
         print("export-sft: y_none must be a non-empty string in config", file=sys.stderr)
         return 1
+    skip_empty_answered_target = merged.get("skip_empty_answered_target", True)
+    if not isinstance(skip_empty_answered_target, bool):
+        print("export-sft: skip_empty_answered_target must be a boolean", file=sys.stderr)
+        return 1
 
     system_text = _load_system_prompt(merged, base)
 
@@ -306,6 +310,7 @@ def run_export_sft(
     skipped_dw = 0
     skipped_as_of = 0
     skipped_no_ts = 0
+    skipped_empty_answered_target = 0
 
     for tid, ans in answers_map.items():
         rec = ticket_index.get(tid)
@@ -336,6 +341,13 @@ def run_export_sft(
         )
         if ex is None:
             skipped_invalid += 1
+            continue
+        if (
+            skip_empty_answered_target
+            and bool(ex.get("answered"))
+            and not str(ex.get("assistant_target") or "").strip()
+        ):
+            skipped_empty_answered_target += 1
             continue
         if answered_only and not ex["answered"]:
             continue
@@ -414,6 +426,7 @@ def run_export_sft(
         "skipped": {
             "no_ticket": skipped_no_ticket,
             "invalid_or_unmapped_label": skipped_invalid,
+            "empty_answered_target": skipped_empty_answered_target,
             "date_window": skipped_dw,
             "as_of_cutoff": skipped_as_of,
             "temporal_missing_created_at": skipped_no_ts,
@@ -431,7 +444,8 @@ def run_export_sft(
         f"  Date window: {header}\n"
         f"  Counts: train={len(buckets['train'])} val={len(buckets['val'])} test={len(buckets['test'])}\n"
         f"  Skipped: no_ticket={skipped_no_ticket} invalid={skipped_invalid} "
-        f"date_window={skipped_dw} as_of={skipped_as_of} temporal_no_ts={skipped_no_ts}"
+        f"empty_answered_target={skipped_empty_answered_target} date_window={skipped_dw} "
+        f"as_of={skipped_as_of} temporal_no_ts={skipped_no_ts}"
     )
     return 0
 

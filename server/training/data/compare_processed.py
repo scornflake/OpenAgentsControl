@@ -6,8 +6,33 @@ import html
 import json
 import sys
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+import tiktoken
+import yaml
+
+from training.data.data_preparation_layout import ANSWER_SELECTION_REQUIRED_KEYS
+from training.data.date_window import (
+    DateWindowBounds,
+    parse_date_window_from_config,
+    ticket_datetime_utc,
+    ticket_rec_matches_date_window,
+)
+from training.data.export_sft import (
+    _build_generic_row,
+    _index_tickets,
+    _load_agent_ids,
+    _load_system_prompt,
+    _load_yaml_mapping,
+)
+from training.data.select_answers import load_existing_answers
+from training.prompts.ticket_user_prompt import build_messages_from_generic_row
+from training.train.openai_finetune import estimate_messages_tokens_openai_ft
+from training.zendesk.body_strip import load_body_strip_config
+
+TOKEN_THRESHOLDS: tuple[int, ...] = (1024, 2048, 4096)
 
 
 @dataclass(frozen=True)
@@ -26,6 +51,338 @@ def _pct(numerator: int, denominator: int) -> float:
     if denominator <= 0:
         return 0.0
     return (numerator / denominator) * 100.0
+
+
+def _try_load_exp_cfg(dataset_dir: Path) -> dict[str, Any] | None:
+    candidates = sorted(dataset_dir.glob("*.yaml"))
+    preferred = dataset_dir / "answer_selection.yaml"
+    if preferred in candidates:
+        candidates = [preferred] + [c for c in candidates if c != preferred]
+    for path in candidates:
+        try:
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if isinstance(doc, dict) and ANSWER_SELECTION_REQUIRED_KEYS.issubset(doc.keys()):
+            return doc
+    return None
+
+
+def _load_manifest_optional(dataset_dir: Path) -> dict[str, Any] | None:
+    p = dataset_dir / "sft" / "export_manifest.json"
+    if not p.is_file():
+        return None
+    try:
+        obj = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def _parse_manifest_as_of(manifest: dict[str, Any]) -> datetime | None:
+    raw = manifest.get("as_of_utc")
+    if raw is None or raw == "":
+        return None
+    if not isinstance(raw, str):
+        return None
+    ns = raw.replace("Z", "+00:00")
+    dt = datetime.fromisoformat(ns)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt
+
+
+def _get_ticket_index_cached(
+    ndjson_path: Path,
+    cache: dict[Path, dict[int, dict[str, Any]]],
+) -> dict[int, dict[str, Any]]:
+    key = ndjson_path.resolve()
+    if key not in cache:
+        cache[key] = _index_tickets(ndjson_path)
+    return cache[key]
+
+
+def _collect_candidate_generic_rows_for_tokens(
+    dataset_dir: Path,
+    base_dir: Path,
+    *,
+    ticket_index_cache: dict[Path, dict[int, dict[str, Any]]],
+    manifest: dict[str, Any] | None,
+    answered_only_no_manifest: bool,
+) -> tuple[list[dict[str, Any]], str, str | None]:
+    """Same row inclusion as export-sft up to train/val/test split. Returns (rows, source, error)."""
+    exp_cfg = _try_load_exp_cfg(dataset_dir)
+    if exp_cfg is None:
+        return [], "", "no valid answer-selection YAML in dataset directory"
+
+    agent_rel = exp_cfg.get("agent_ids_config")
+    if not isinstance(agent_rel, str) or not agent_rel.strip():
+        return [], "", "experiment config missing agent_ids_config"
+
+    base = base_dir.resolve()
+    as_of: datetime | None = None
+    answered_only: bool
+    split_mode: str
+    ndjson_path: Path
+    sft_path: Path
+
+    if manifest is not None:
+        tr = manifest.get("tickets_ndjson")
+        sc = manifest.get("sft_config")
+        if not isinstance(tr, str) or not tr.strip():
+            return [], "", "export manifest missing tickets_ndjson"
+        if not isinstance(sc, str) or not sc.strip():
+            return [], "", "export manifest missing sft_config"
+        ndjson_path = Path(tr).resolve()
+        sft_path = Path(sc).resolve()
+        answered_only = bool(manifest.get("answered_only", False))
+        split_mode = str(manifest.get("split_mode") or "temporal")
+        as_of = _parse_manifest_as_of(manifest)
+    else:
+        ndjson_rel = exp_cfg.get("input")
+        if not isinstance(ndjson_rel, str) or not ndjson_rel.strip():
+            return [], "", "experiment config missing input (tickets NDJSON path)"
+        ndjson_path = (base / ndjson_rel).resolve() if not Path(ndjson_rel).is_absolute() else Path(ndjson_rel).resolve()
+        sft_path = (base / "config" / "sft_export.yaml").resolve()
+        answered_only = answered_only_no_manifest
+        split_mode = "temporal"
+
+    if split_mode not in ("hash", "temporal"):
+        split_mode = "temporal"
+
+    if not sft_path.is_file():
+        return [], "", f"sft config not found: {sft_path}"
+    try:
+        sft_cfg = _load_yaml_mapping(sft_path)
+    except SystemExit as e:
+        return [], "", str(e) if str(e) else "failed to load sft config"
+
+    merged: dict[str, Any] = dict(sft_cfg)
+    body_rel = merged.get("body_strip_config", "config/zendesk_body_strip.yaml")
+    if not isinstance(body_rel, str):
+        return [], "", "body_strip_config must be a string path"
+    body_strip_path = (base / body_rel).resolve() if not Path(body_rel).is_absolute() else Path(body_rel).resolve()
+    try:
+        body_cfg = load_body_strip_config(body_strip_path)
+    except Exception as e:
+        return [], "", f"body strip config: {e}"
+
+    y_none = merged.get("y_none")
+    if not isinstance(y_none, str) or not y_none.strip():
+        return [], "", "sft_export: y_none must be a non-empty string"
+
+    skip_empty_answered_target = merged.get("skip_empty_answered_target", True)
+    if not isinstance(skip_empty_answered_target, bool):
+        skip_empty_answered_target = True
+
+    try:
+        system_text = _load_system_prompt(merged, base)
+    except SystemExit as e:
+        return [], "", str(e) if str(e) else "failed to load system prompt"
+
+    bounds: DateWindowBounds | None = None
+    if "date_window" in merged and merged["date_window"] is not None:
+        bounds = parse_date_window_from_config(merged)
+    elif "date_window" in exp_cfg and exp_cfg["date_window"] is not None:
+        bounds = parse_date_window_from_config(exp_cfg)
+
+    agent_path = (base / agent_rel).resolve() if not Path(agent_rel).is_absolute() else Path(agent_rel).resolve()
+    try:
+        agent_ids = _load_agent_ids(agent_path)
+    except SystemExit as e:
+        return [], "", str(e) if str(e) else "failed to load agent ids"
+
+    if not ndjson_path.is_file():
+        return [], "", f"tickets NDJSON not found: {ndjson_path}"
+
+    ticket_index = _get_ticket_index_cached(ndjson_path, ticket_index_cache)
+    answers_path = dataset_dir / "answers.jsonl"
+    answers_map = load_existing_answers(answers_path)
+
+    built: list[dict[str, Any]] = []
+    for tid, ans in answers_map.items():
+        rec = ticket_index.get(tid)
+        if rec is None:
+            continue
+        if bounds is not None and not ticket_rec_matches_date_window(rec, bounds):
+            continue
+
+        t = rec.get("ticket")
+        if isinstance(t, dict) and as_of is not None:
+            dt_cut = ticket_datetime_utc(t, "created_at")
+            if dt_cut is None:
+                continue
+            if dt_cut > as_of:
+                continue
+
+        ex = _build_generic_row(
+            rec,
+            ans,
+            system_text=system_text,
+            y_none=y_none,
+            body_cfg=body_cfg,
+            agent_ids=agent_ids,
+        )
+        if ex is None:
+            continue
+        if (
+            skip_empty_answered_target
+            and bool(ex.get("answered"))
+            and not str(ex.get("assistant_target") or "").strip()
+        ):
+            continue
+        if answered_only and not ex["answered"]:
+            continue
+
+        t_inner = rec.get("ticket")
+        dt = ticket_datetime_utc(t_inner, "created_at") if isinstance(t_inner, dict) else None
+        ex["__ts__"] = dt
+        built.append(ex)
+
+    if split_mode == "temporal":
+        built = [ex for ex in built if ex.get("__ts__") is not None]
+
+    clean_rows: list[dict[str, Any]] = []
+    for ex in built:
+        clean_rows.append({k: v for k, v in ex.items() if not k.startswith("__")})
+
+    source = "manifest" if manifest is not None else "config"
+    return clean_rows, source, None
+
+
+def _compute_token_breakdown_for_dataset(
+    dataset_dir: Path,
+    base_dir: Path,
+    *,
+    ticket_index_cache: dict[Path, dict[int, dict[str, Any]]],
+    manifest: dict[str, Any] | None,
+    answered_only_no_manifest: bool,
+) -> tuple[dict[str, Any] | None, str | None]:
+    rows, source, err = _collect_candidate_generic_rows_for_tokens(
+        dataset_dir,
+        base_dir,
+        ticket_index_cache=ticket_index_cache,
+        manifest=manifest,
+        answered_only_no_manifest=answered_only_no_manifest,
+    )
+    if err is not None:
+        return None, err
+    enc = tiktoken.get_encoding("o200k_base")
+    counts_a = {t: 0 for t in TOKEN_THRESHOLDS}
+    counts_b = {t: 0 for t in TOKEN_THRESHOLDS}
+    for row in rows:
+        msgs_a = build_messages_from_generic_row(row, approach="A")
+        msgs_b = build_messages_from_generic_row(row, approach="B")
+        na = estimate_messages_tokens_openai_ft(msgs_a, enc)
+        nb = estimate_messages_tokens_openai_ft(msgs_b, enc)
+        for t in TOKEN_THRESHOLDS:
+            if na > t:
+                counts_a[t] += 1
+            if nb > t:
+                counts_b[t] += 1
+    return {
+        "rows_counted": len(rows),
+        "approach_a": {f"gt_{t}": counts_a[t] for t in TOKEN_THRESHOLDS},
+        "approach_b": {f"gt_{t}": counts_b[t] for t in TOKEN_THRESHOLDS},
+        "source": source,
+    }, None
+
+
+def _format_token_breakdown_section_html(
+    *,
+    left_label: str,
+    right_label: str,
+    left_bd: dict[str, Any] | None,
+    right_bd: dict[str, Any] | None,
+    left_err: str | None,
+    right_err: str | None,
+) -> str:
+    if left_bd is None and right_bd is None and not left_err and not right_err:
+        return ""
+
+    intro = """
+    <section class="mb-8 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 class="text-lg font-semibold text-slate-900">Proposed SFT tokens (estimate)</h2>
+      <p class="mt-2 text-sm text-slate-600">
+        tiktoken <code class="rounded bg-slate-100 px-1 text-xs">o200k_base</code> —
+        full <code class="rounded bg-slate-100 px-1 text-xs">messages</code> (system + user + assistant)
+        via <code class="rounded bg-slate-100 px-1 text-xs">estimate_messages_tokens_openai_ft</code>.
+        Rows match export-sft filters (including date window / as-of when set); train/val/test split is not applied.
+        Threshold counts are examples with <span class="font-medium">strictly more</span> than N tokens.
+      </p>"""
+
+    def _row_cells(
+        bd: dict[str, Any] | None,
+        err: str | None,
+    ) -> str:
+        if err:
+            return (
+                f'<tr><td colspan="3" class="px-3 py-2 text-sm text-red-800">{html.escape(err)}</td></tr>'
+            )
+        if bd is None:
+            return '<tr><td colspan="3" class="px-3 py-2 text-center text-slate-500">—</td></tr>'
+        aa = bd["approach_a"]
+        ab = bd["approach_b"]
+        parts: list[str] = []
+        for t in TOKEN_THRESHOLDS:
+            parts.append(
+                f"""
+          <tr>
+            <td class="px-3 py-2 font-mono text-xs text-slate-700">&gt; {t}</td>
+            <td class="px-3 py-2 text-right tabular-nums">{aa[f"gt_{t}"]}</td>
+            <td class="px-3 py-2 text-right tabular-nums">{ab[f"gt_{t}"]}</td>
+          </tr>"""
+            )
+        return "\n".join(parts)
+
+    meta_left = ""
+    meta_right = ""
+    if left_bd is not None:
+        meta_left = f'<p class="mt-1 text-xs text-slate-500">Rows counted: {left_bd["rows_counted"]} · source: {html.escape(str(left_bd["source"]))}</p>'
+    if right_bd is not None:
+        meta_right = f'<p class="mt-1 text-xs text-slate-500">Rows counted: {right_bd["rows_counted"]} · source: {html.escape(str(right_bd["source"]))}</p>'
+
+    table_block = ""
+    if left_bd is not None or right_bd is not None or left_err is not None or right_err is not None:
+        table_block = f"""
+      <div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div>
+          <p class="text-sm font-semibold text-slate-800">{html.escape(left_label)}</p>
+          {meta_left}
+          <table class="mt-2 min-w-full border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-700">
+                <th class="px-3 py-2 text-left">Threshold</th>
+                <th class="px-3 py-2 text-right">Approach A</th>
+                <th class="px-3 py-2 text-right">Approach B</th>
+              </tr>
+            </thead>
+            <tbody>
+{_row_cells(left_bd, left_err)}
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <p class="text-sm font-semibold text-slate-800">{html.escape(right_label)}</p>
+          {meta_right}
+          <table class="mt-2 min-w-full border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-700">
+                <th class="px-3 py-2 text-left">Threshold</th>
+                <th class="px-3 py-2 text-right">Approach A</th>
+                <th class="px-3 py-2 text-right">Approach B</th>
+              </tr>
+            </thead>
+            <tbody>
+{_row_cells(right_bd, right_err)}
+            </tbody>
+          </table>
+        </div>
+      </div>"""
+
+    return intro + table_block + "\n    </section>"
 
 
 def _load_answers_by_ticket(path: Path) -> dict[int, _AnswerLite]:
@@ -205,6 +562,7 @@ def _render_report_html(
     right_dir: Path,
     out_path: Path,
     metrics: dict[str, Any],
+    token_section_html: str = "",
 ) -> str:
     cov = metrics["coverage"]
     ans = metrics["answered"]
@@ -314,7 +672,7 @@ def _render_report_html(
         Same answered value but different comment_idx: {cidx['same_answer_diff_comment_idx_count']} ({cidx['same_answer_diff_comment_idx_ratio']:.2f}%)
       </p>
     </section>
-
+{token_section_html}
     <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <h2 class="text-lg font-semibold text-slate-900">Changed tickets (shared IDs)</h2>
@@ -375,6 +733,9 @@ def run_compare_processed(
     left_label: str | None,
     right_label: str | None,
     out_path: Path | None,
+    base_dir: Path | None = None,
+    no_token_breakdown: bool = False,
+    answered_only_no_manifest: bool = False,
 ) -> int:
     left_dir = left_dir.resolve()
     right_dir = right_dir.resolve()
@@ -394,6 +755,39 @@ def run_compare_processed(
     right = _load_answers_by_ticket(right_answers)
     metrics = _compute_metrics(left, right)
 
+    base = (base_dir if base_dir is not None else Path(".")).resolve()
+    token_section_html = ""
+    if not no_token_breakdown:
+        ticket_index_cache: dict[Path, dict[int, dict[str, Any]]] = {}
+        left_manifest = _load_manifest_optional(left_dir)
+        right_manifest = _load_manifest_optional(right_dir)
+        left_bd, left_err = _compute_token_breakdown_for_dataset(
+            left_dir,
+            base,
+            ticket_index_cache=ticket_index_cache,
+            manifest=left_manifest,
+            answered_only_no_manifest=answered_only_no_manifest,
+        )
+        right_bd, right_err = _compute_token_breakdown_for_dataset(
+            right_dir,
+            base,
+            ticket_index_cache=ticket_index_cache,
+            manifest=right_manifest,
+            answered_only_no_manifest=answered_only_no_manifest,
+        )
+        if left_err:
+            print(f"compare-processed: token breakdown (left): {left_err}", file=sys.stderr)
+        if right_err:
+            print(f"compare-processed: token breakdown (right): {right_err}", file=sys.stderr)
+        token_section_html = _format_token_breakdown_section_html(
+            left_label=left_name,
+            right_label=right_name,
+            left_bd=left_bd,
+            right_bd=right_bd,
+            left_err=left_err,
+            right_err=right_err,
+        )
+
     out = out_path.resolve() if out_path is not None else (left_dir / f"compare_{right_name}.html")
     out.parent.mkdir(parents=True, exist_ok=True)
     doc = _render_report_html(
@@ -403,6 +797,7 @@ def run_compare_processed(
         right_dir=right_dir,
         out_path=out,
         metrics=metrics,
+        token_section_html=token_section_html,
     )
     out.write_text(doc, encoding="utf-8")
     print(f"compare-processed: wrote {out}")

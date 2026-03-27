@@ -45,12 +45,49 @@ class PipelineConfig:
 
 
 @dataclass(frozen=True)
+class BoilerplateStripConfig:
+    """Zendesk web UI boilerplate removed after diagnostics (see strip_common)."""
+
+    strip_followup_opener: bool
+
+
+@dataclass(frozen=True)
+class DiagnosticsStripConfig:
+    """Optional pre-pass: SWB support exports and macOS crash pastes (see strip_diagnostics.py).
+
+    ``drop_ticket_if_detected``: when True, Stage 2 omits entire tickets if diagnostic/crash
+    detectors would strip something (see ``ticket_has_diagnostic_or_crash_noise`` in body_strip).
+    """
+
+    enabled: bool
+    swb_support_bundle: bool
+    swb_stacktrace_suffix: bool
+    macos_crash_paste: bool
+    fenced_ns_exception: bool
+    strip_crash_subject: bool
+    strip_csat_subject: bool
+    drop_ticket_if_detected: bool
+
+
+@dataclass(frozen=True)
+class ReplyHeaderStripConfig:
+    """Iterative removal of email ``On … wrote:`` tails (after normalize, before signature)."""
+
+    enabled: bool
+    max_rounds: int
+    patterns: tuple[tuple[str, Pattern[str]], ...]
+
+
+@dataclass(frozen=True)
 class BodyStripConfig:
     schema_version: int
     enabled: bool
     signature: SignatureStripConfig
     pipeline: PipelineConfig
     violations: ViolationsConfig
+    diagnostics: DiagnosticsStripConfig
+    boilerplate: BoilerplateStripConfig
+    reply_header: ReplyHeaderStripConfig
 
 
 def load_body_strip_config(path: Path) -> BodyStripConfig:
@@ -70,8 +107,20 @@ def load_body_strip_config(path: Path) -> BodyStripConfig:
     sig = _parse_signature(doc.get("signature") or {}, path)
     pipe = _parse_pipeline(doc.get("pipeline") or {}, path)
     viol = _parse_violations(doc.get("violations") or {}, path)
+    diag = _parse_diagnostics(doc.get("diagnostics"), path)
+    boil = _parse_boilerplate(doc.get("boilerplate"), path)
+    rh = _parse_reply_header_strip(doc.get("reply_header_strip"), path)
 
-    return BodyStripConfig(schema_version=sv, enabled=enabled, signature=sig, pipeline=pipe, violations=viol)
+    return BodyStripConfig(
+        schema_version=sv,
+        enabled=enabled,
+        signature=sig,
+        pipeline=pipe,
+        violations=viol,
+        diagnostics=diag,
+        boilerplate=boil,
+        reply_header=rh,
+    )
 
 
 def _parse_signature(doc: object, path: Path) -> SignatureStripConfig:
@@ -227,3 +276,96 @@ def _parse_violations(doc: object, path: Path) -> ViolationsConfig:
         social_host_regex=soc,
         max_short_footer_line=msl,
     )
+
+
+def _parse_diagnostics(raw: object, path: Path) -> DiagnosticsStripConfig:
+    """Missing key → all detectors on (see zendesk_body_strip.yaml)."""
+    if raw is None:
+        return DiagnosticsStripConfig(
+            enabled=True,
+            swb_support_bundle=True,
+            swb_stacktrace_suffix=True,
+            macos_crash_paste=True,
+            fenced_ns_exception=True,
+            strip_crash_subject=True,
+            strip_csat_subject=True,
+            drop_ticket_if_detected=True,
+        )
+    if not isinstance(raw, dict):
+        raise ProjectionError(f"body strip config {path}: diagnostics must be a mapping or omitted")
+
+    en = raw.get("enabled", True)
+    if not isinstance(en, bool):
+        raise ProjectionError(f"body strip config {path}: diagnostics.enabled must be a boolean")
+
+    def _bool(key: str, default: bool = True) -> bool:
+        v = raw.get(key, default)
+        if not isinstance(v, bool):
+            raise ProjectionError(f"body strip config {path}: diagnostics.{key} must be a boolean")
+        return v
+
+    drop_td = raw.get("drop_ticket_if_detected", True)
+    if not isinstance(drop_td, bool):
+        raise ProjectionError(
+            f"body strip config {path}: diagnostics.drop_ticket_if_detected must be a boolean"
+        )
+
+    return DiagnosticsStripConfig(
+        enabled=en,
+        swb_support_bundle=_bool("swb_support_bundle", True),
+        swb_stacktrace_suffix=_bool("swb_stacktrace_suffix", True),
+        macos_crash_paste=_bool("macos_crash_paste", True),
+        fenced_ns_exception=_bool("fenced_ns_exception", True),
+        strip_crash_subject=_bool("strip_crash_subject", True),
+        strip_csat_subject=_bool("strip_csat_subject", True),
+        drop_ticket_if_detected=drop_td,
+    )
+
+def _parse_boilerplate(raw: object, path: Path) -> BoilerplateStripConfig:
+    """Missing key → strip follow-up opener on (see zendesk_body_strip.yaml)."""
+    if raw is None:
+        return BoilerplateStripConfig(strip_followup_opener=True)
+    if not isinstance(raw, dict):
+        raise ProjectionError(f"body strip config {path}: boilerplate must be a mapping or omitted")
+    v = raw.get("strip_followup_opener", True)
+    if not isinstance(v, bool):
+        raise ProjectionError(f"body strip config {path}: boilerplate.strip_followup_opener must be a boolean")
+    return BoilerplateStripConfig(strip_followup_opener=v)
+
+
+def _parse_reply_header_strip(raw: object, path: Path) -> ReplyHeaderStripConfig:
+    """Missing section → disabled (older YAML without reply_header_strip)."""
+    if raw is None:
+        return ReplyHeaderStripConfig(enabled=False, max_rounds=12, patterns=())
+    if not isinstance(raw, dict):
+        raise ProjectionError(f"body strip config {path}: reply_header_strip must be a mapping or omitted")
+
+    en = raw.get("enabled", True)
+    if not isinstance(en, bool):
+        raise ProjectionError(f"body strip config {path}: reply_header_strip.enabled must be a boolean")
+
+    mr = raw.get("max_rounds", 12)
+    if not isinstance(mr, int) or mr < 1:
+        raise ProjectionError(
+            f"body strip config {path}: reply_header_strip.max_rounds must be a positive integer"
+        )
+
+    plist = raw.get("patterns")
+    if plist is None:
+        return ReplyHeaderStripConfig(enabled=en, max_rounds=mr, patterns=())
+    if not isinstance(plist, list):
+        raise ProjectionError(f"body strip config {path}: reply_header_strip.patterns must be a list or omitted")
+
+    out: list[tuple[str, Pattern[str]]] = []
+    for i, p in enumerate(plist):
+        if not isinstance(p, dict):
+            raise ProjectionError(f"body strip config {path}: reply_header_strip.patterns[{i}] must be a mapping")
+        pid = p.get("id")
+        raws = p.get("regex")
+        if not isinstance(pid, str) or not pid.strip():
+            raise ProjectionError(f"body strip config {path}: reply_header_strip.patterns[{i}].id must be a non-empty string")
+        pat = _compile_pat(raws, f"reply_header_strip.patterns[{i}].regex", path)
+        out.append((pid.strip(), pat))
+
+    return ReplyHeaderStripConfig(enabled=en, max_rounds=mr, patterns=tuple(out))
+

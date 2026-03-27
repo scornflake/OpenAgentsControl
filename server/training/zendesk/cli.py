@@ -115,13 +115,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="YAML field whitelist (default: config/zendesk_export_fields.yaml); ignored with --full",
     )
     ndj.add_argument(
-        "--strict",
-        action="store_true",
-        help=(
-            "Fail if any ticket would be skipped as spam/scrubbed or oversized (default: skip with stderr log)"
-        ),
-    )
-    ndj.add_argument(
         "--authors-config",
         default="config/zendesk_author_ids.yaml",
         help="YAML mapping author_id -> display name (default: config/zendesk_author_ids.yaml)",

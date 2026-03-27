@@ -88,6 +88,84 @@
       </p>
     </section>
 
+    <section class="mb-8 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 class="text-lg font-semibold text-slate-900">Proposed SFT tokens (estimate)</h2>
+      <p class="mt-2 text-sm text-slate-600">
+        tiktoken <code class="rounded bg-slate-100 px-1 text-xs">o200k_base</code> —
+        full <code class="rounded bg-slate-100 px-1 text-xs">messages</code> (system + user + assistant)
+        via <code class="rounded bg-slate-100 px-1 text-xs">estimate_messages_tokens_openai_ft</code>.
+        Rows match export-sft filters (including date window / as-of when set); train/val/test split is not applied.
+        Threshold counts are examples with <span class="font-medium">strictly more</span> than N tokens.
+      </p>
+      <div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div>
+          <p class="text-sm font-semibold text-slate-800">openai-4o</p>
+          <p class="mt-1 text-xs text-slate-500">Rows counted: 4307 · source: config</p>
+          <table class="mt-2 min-w-full border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-700">
+                <th class="px-3 py-2 text-left">Threshold</th>
+                <th class="px-3 py-2 text-right">Approach A</th>
+                <th class="px-3 py-2 text-right">Approach B</th>
+              </tr>
+            </thead>
+            <tbody>
+
+          <tr>
+            <td class="px-3 py-2 font-mono text-xs text-slate-700">&gt; 1024</td>
+            <td class="px-3 py-2 text-right tabular-nums">494</td>
+            <td class="px-3 py-2 text-right tabular-nums">0</td>
+          </tr>
+
+          <tr>
+            <td class="px-3 py-2 font-mono text-xs text-slate-700">&gt; 2048</td>
+            <td class="px-3 py-2 text-right tabular-nums">208</td>
+            <td class="px-3 py-2 text-right tabular-nums">0</td>
+          </tr>
+
+          <tr>
+            <td class="px-3 py-2 font-mono text-xs text-slate-700">&gt; 4096</td>
+            <td class="px-3 py-2 text-right tabular-nums">83</td>
+            <td class="px-3 py-2 text-right tabular-nums">0</td>
+          </tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <p class="text-sm font-semibold text-slate-800">openai-54mini</p>
+          <p class="mt-1 text-xs text-slate-500">Rows counted: 2376 · source: manifest</p>
+          <table class="mt-2 min-w-full border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-700">
+                <th class="px-3 py-2 text-left">Threshold</th>
+                <th class="px-3 py-2 text-right">Approach A</th>
+                <th class="px-3 py-2 text-right">Approach B</th>
+              </tr>
+            </thead>
+            <tbody>
+
+          <tr>
+            <td class="px-3 py-2 font-mono text-xs text-slate-700">&gt; 1024</td>
+            <td class="px-3 py-2 text-right tabular-nums">352</td>
+            <td class="px-3 py-2 text-right tabular-nums">1</td>
+          </tr>
+
+          <tr>
+            <td class="px-3 py-2 font-mono text-xs text-slate-700">&gt; 2048</td>
+            <td class="px-3 py-2 text-right tabular-nums">128</td>
+            <td class="px-3 py-2 text-right tabular-nums">0</td>
+          </tr>
+
+          <tr>
+            <td class="px-3 py-2 font-mono text-xs text-slate-700">&gt; 4096</td>
+            <td class="px-3 py-2 text-right tabular-nums">41</td>
+            <td class="px-3 py-2 text-right tabular-nums">0</td>
+          </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
     <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <h2 class="text-lg font-semibold text-slate-900">Changed tickets (shared IDs)</h2>

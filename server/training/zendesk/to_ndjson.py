@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 from training.zendesk.authors_config import load_author_map, validate_agent_comment_authors
-from training.zendesk.body_strip import BodyStripConfig, apply_body_strip_to_record, load_body_strip_config
+from training.zendesk.body_strip import (
+    BodyStripConfig,
+    apply_body_strip_to_record,
+    load_body_strip_config,
+    ticket_has_diagnostic_or_crash_noise,
+)
 from training.zendesk.fields_config import (
     FieldsConfig,
     ProjectionError,
@@ -43,19 +48,7 @@ def _ticket_id_from_record(record: dict[str, Any], path: Path) -> int:
     return int(path.stem)
 
 
-def _process_one(
-    path: Path,
-    record: dict[str, Any],
-    *,
-    full: bool,
-    cfg: FieldsConfig | None,
-    body_strip_cfg: BodyStripConfig | None,
-    strip_verbose_emit: Callable[[int, str, str, str], None] | None,
-) -> dict[str, Any]:
-    if full:
-        return dict(record)
-
-    assert cfg is not None
+def _project_record_for_ndjson(path: Path, record: dict[str, Any], cfg: FieldsConfig) -> dict[str, Any]:
     projected = project_record(record, cfg)
     tid = projected["ticket"].get("id")
     if type(tid) is not int:
@@ -64,13 +57,6 @@ def _process_one(
         raise ProjectionError(
             f"ticket.id {tid} does not match source filename {path.name} (expected {path.stem})"
         )
-    if body_strip_cfg is not None:
-        apply_body_strip_to_record(
-            projected,
-            body_strip_cfg,
-            ticket_id=tid,
-            verbose_emit=strip_verbose_emit,
-        )
     return projected
 
 
@@ -78,7 +64,6 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
     data_dir = Path(args.data_dir)
     out_path = Path(args.output)
     full: bool = bool(args.full)
-    strict: bool = bool(args.strict)
 
     if not data_dir.is_dir():
         print(f"to-ndjson: input directory does not exist or is not a directory: {data_dir}", file=sys.stderr)
@@ -150,6 +135,7 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
 
     written = 0
     skipped_spam = 0
+    skipped_diagnostic = 0
     skipped_oversized = 0
     skip_reasons: dict[str, int] = {}
 
@@ -187,20 +173,34 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
                     print(f"to-ndjson: skip ticket {tid} ({reason}) source={path}", file=sys.stderr)
                     skip_reasons[reason] = skip_reasons.get(reason, 0) + 1
                     skipped_spam += 1
-                    if strict:
-                        print("to-ndjson: abort (--strict: filtered skip not allowed)", file=sys.stderr)
-                        return 1
                     continue
 
                 try:
-                    out_obj = _process_one(
-                        path,
-                        record,
-                        full=full,
-                        cfg=cfg,
-                        body_strip_cfg=body_strip_cfg,
-                        strip_verbose_emit=strip_verbose_emit,
-                    )
+                    if full:
+                        out_obj = dict(record)
+                    else:
+                        assert cfg is not None
+                        out_obj = _project_record_for_ndjson(path, record, cfg)
+                        tid = out_obj["ticket"].get("id")
+                        assert isinstance(tid, int)
+                        if body_strip_cfg is not None and ticket_has_diagnostic_or_crash_noise(
+                            out_obj, body_strip_cfg
+                        ):
+                            print(
+                                f"to-ndjson: skip ticket {tid} (diagnostic_or_crash) source={path}",
+                                file=sys.stderr,
+                            )
+                            r = "diagnostic_or_crash"
+                            skip_reasons[r] = skip_reasons.get(r, 0) + 1
+                            skipped_diagnostic += 1
+                            continue
+                        if body_strip_cfg is not None:
+                            apply_body_strip_to_record(
+                                out_obj,
+                                body_strip_cfg,
+                                ticket_id=tid,
+                                verbose_emit=strip_verbose_emit,
+                            )
                     if validate_agent_authors and author_map is not None:
                         validate_agent_comment_authors(
                             out_obj,
@@ -225,12 +225,6 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
                         )
                         skip_reasons[os_reason] = skip_reasons.get(os_reason, 0) + 1
                         skipped_oversized += 1
-                        if strict:
-                            print(
-                                "to-ndjson: abort (--strict: oversized skip not allowed)",
-                                file=sys.stderr,
-                            )
-                            return 1
                         continue
 
                 line = json.dumps(out_obj, ensure_ascii=False, separators=(",", ":"))
@@ -262,6 +256,8 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
     parts = [f"wrote {written} record(s) to {out_path}"]
     if skipped_spam:
         parts.append(f"skipped filtered: {skipped_spam}")
+    if skipped_diagnostic:
+        parts.append(f"skipped diagnostic_or_crash: {skipped_diagnostic}")
     if skipped_oversized:
         parts.append(f"skipped oversized: {skipped_oversized}")
     if skip_reasons:

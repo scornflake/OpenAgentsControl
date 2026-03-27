@@ -124,6 +124,7 @@ class TestExportUnslothData(unittest.TestCase):
 
             rc = run_export_unsloth_data(
                 dataset_dir=dataset_dir,
+                answered_only=True,
                 out_path=out,
                 base_dir=root,
             )
@@ -131,10 +132,10 @@ class TestExportUnslothData(unittest.TestCase):
             self.assertTrue(out.is_file())
 
             rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
-            self.assertEqual(len(rows), 2)
+            self.assertEqual(len(rows), 1)
 
             by_tid = {r["ticket_id"]: r for r in rows}
-            self.assertEqual(set(by_tid.keys()), {101, 102})
+            self.assertEqual(set(by_tid.keys()), {101})
 
             r101 = by_tid[101]
             self.assertEqual(r101["comment_idx"], 1)
@@ -145,7 +146,23 @@ class TestExportUnslothData(unittest.TestCase):
             self.assertEqual(r101["comments_summary"], "cs 101")
             self.assertEqual(r101["created_at"], "2026-01-01T00:00:00+00:00")
 
-            r102 = by_tid[102]
+    def test_export_unsloth_data_unanswered_only(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dataset_dir = self._write_fixture(root)
+            out = dataset_dir / "unsloth-unanswered.jsonl"
+
+            rc = run_export_unsloth_data(
+                dataset_dir=dataset_dir,
+                answered_only=False,
+                out_path=out,
+                base_dir=root,
+            )
+            self.assertEqual(rc, 0)
+            rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
+            self.assertEqual(len(rows), 1)
+            r102 = rows[0]
+            self.assertEqual(r102["ticket_id"], 102)
             self.assertEqual(r102["answered"], False)
             self.assertEqual(r102["answer"], "agent 102")
 
@@ -157,13 +174,14 @@ class TestExportUnslothData(unittest.TestCase):
 
             rc = run_export_unsloth_data(
                 dataset_dir=dataset_dir,
+                answered_only=True,
                 out_path=out,
                 base_dir=root,
                 conversations=True,
             )
             self.assertEqual(rc, 0)
             rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
-            self.assertEqual(len(rows), 2)
+            self.assertEqual(len(rows), 1)
             by_tid = {r["ticket_id"]: r for r in rows}
 
             r101 = by_tid[101]
@@ -172,11 +190,6 @@ class TestExportUnslothData(unittest.TestCase):
             self.assertEqual(turns101[1], {"from": "human", "value": "customer 101"})
             self.assertEqual(turns101[2], {"from": "gpt", "value": "agent 101"})
             self.assertEqual(len(turns101), 3)
-
-            r102 = by_tid[102]
-            turns102 = r102["conversations"]
-            self.assertEqual(turns102[0]["from"], "system")
-            self.assertEqual([t["from"] for t in turns102[1:]], ["human", "gpt"])
 
 
 if __name__ == "__main__":

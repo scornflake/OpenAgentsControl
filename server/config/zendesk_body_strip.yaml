@@ -13,6 +13,27 @@ schema_version: 2
 # Bump only when load_body_strip_config rejects older shapes (see strip_config.py).
 enabled: true
 
+# Pre-pass (runs after normalize, before signature pipeline): SWB support-bundle dumps and
+# macOS crash pastes. Omit this section to use defaults (all enabled).
+diagnostics:
+  enabled: true
+  swb_support_bundle: true
+  # Strip from "Generated exception specifically for backtrace" through EOF (Studio/Instant alerts).
+  swb_stacktrace_suffix: true
+  # Translated Report, EXC_*, Crashed Thread, legacy Process/Identifier iShowU blocks.
+  macos_crash_paste: true
+  fenced_ns_exception: true
+  # Subject-only noise (e.g. email subject "Crashed Thread: 28" with empty body).
+  strip_crash_subject: true
+  # Satisfaction-survey subject only (Request #N: How would you rate…).
+  strip_csat_subject: true
+  # If true, omit the whole ticket from Stage 2 NDJSON when any diagnostic/crash detector would fire.
+  drop_ticket_if_detected: true
+
+# After diagnostics: remove Zendesk web-form follow-up line at start of body.
+boilerplate:
+  strip_followup_opener: true
+
 signature:
   enabled: true
   # Exact line match for classic email "--" delimiter (not longer dash rules like ---).
@@ -65,3 +86,40 @@ pipeline:
     - "Best Regards,"
   # Must match violations.tail_lines_footer (footer substring + Follow Us footer scan share this window).
   footer_substring_last_lines: 8
+
+# -----------------------------------------------------------------------------
+# Reply-header strip (stage-2): after follow-up boilerplate, before signature block.
+# Removes repeated ``On … wrote:`` tails (earliest match per round; bounded gap before date/email
+# signal to avoid bridging from prose like “On The PathProductions…” to a distant year).
+# -----------------------------------------------------------------------------
+reply_header_strip:
+  enabled: true
+  max_rounds: 12
+  # Require the token after "On " to start a real date header (excludes "On a Mac…", "On my…").
+  # Same lookahead for line-start and quoted "> On …" patterns.
+  patterns:
+    - id: on_wrote_line_start
+      regex: '(?is)(?:^|\n)\s*On\s+(?=(?:Mon|Tue|Wed(?:nesday)?|Thu(?:rsday)?|Fri|Sat|Sun),|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b|\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},).{15,450}?(?:<[^>]*@[^>]+>|\d{4}|\+0\d{3}|GMT|:\d{2}\s*(?:AM|PM)|at\s+\d{1,2}:\d{2}).{0,350}?,?\s*wrote\s*:'
+    - id: on_wrote_quoted
+      regex: '(?is)(?:^|\n)\s*(?:>\s*)+On\s+(?=(?:Mon|Tue|Wed(?:nesday)?|Thu(?:rsday)?|Fri|Sat|Sun),|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b|\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},).{15,450}?(?:<[^>]*@[^>]+>|\d{4}|\+0\d{3}|GMT|:\d{2}\s*(?:AM|PM)|at\s+\d{1,2}:\d{2}).{0,350}?,?\s*wrote\s*:'
+
+# -----------------------------------------------------------------------------
+# Reply-header audit (NOT used by stage-2 strip). Used by:
+#   python scripts/audit_reply_headers.py
+# Each pattern is tested against ticket.description and each comments[].body.
+# HTML report highlights from first match through end of field (proposed strip tail).
+# -----------------------------------------------------------------------------
+reply_header_audit:
+  # Apply same normalization as body strip (HTML→text, entities) before matching.
+  normalize_like_stage2: true
+  patterns:
+    # "On … wrote:" must start a line (after optional whitespace). Otherwise (?i)On
+    # matches the suffix of "Johnson", phrasal "carry on with…", etc.
+    - id: on_wrote_relaxed
+      label: "On … wrote (relaxed)"
+      regex: '(?is)(?:^|\n)\s*On\s+.{10,800}?\bwrote\s*:'
+    - id: on_wrote_medium
+      label: "On … wrote (date / email / time)"
+      # Angle-bracket email may span lines after normalize; use [^>]* not [^>\s]+ before @.
+      regex: '(?is)(?:^|\n)\s*On\s+.{15,500}?(?:<[^>]*@[^>]+>|\d{4}|\+0\d{3}|GMT|:\d{2}\s*(?:AM|PM)|at\s+\d{1,2}:\d{2}).{0,350}?,?\s*wrote\s*:'
+

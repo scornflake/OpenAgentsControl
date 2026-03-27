@@ -9,6 +9,7 @@ from training.data.compare_processed import run_compare_processed
 from training.data.export_sft import parse_as_of_cli, run_export_sft
 from training.data.export_unsloth_data import DEFAULT_CONVERSATION_SYSTEM_PROMPT, run_export_unsloth_data
 from training.data.filter_oversized_processed import run_filter_oversized_processed
+from training.data.strip_dropped_answers import run_strip_dropped_answers
 from training.data.select_answers import run_select_answers
 from training.data.visualize_experiment import run_visualize_experiment
 
@@ -214,6 +215,21 @@ def build_parser() -> argparse.ArgumentParser:
             f"(default: {DEFAULT_CONVERSATION_SYSTEM_PROMPT})"
         ),
     )
+    eu_grp = eu.add_mutually_exclusive_group(required=True)
+    eu_grp.add_argument(
+        "--answered",
+        dest="answered_only",
+        action="store_const",
+        const=True,
+        help="Export only rows with answered=true (truthy)",
+    )
+    eu_grp.add_argument(
+        "--unanswered",
+        dest="answered_only",
+        action="store_const",
+        const=False,
+        help="Export only rows with answered=false (falsy)",
+    )
     eu.set_defaults(_run=_run_export_unsloth_data)
 
     fo = sub.add_parser(
@@ -260,6 +276,43 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fo.set_defaults(_run=_run_filter_oversized_processed_cli)
 
+    sd = sub.add_parser(
+        "strip-dropped-answers",
+        help=(
+            "Drop answers.jsonl rows whose ticket_id is not in the tickets NDJSON "
+            "(after regenerating tickets; re-run export-sft / export-unsloth-data without stage 3)"
+        ),
+    )
+    sd.add_argument(
+        "--dataset-dir",
+        type=Path,
+        required=True,
+        help="Processed dataset folder (e.g. data/processed/openai-54mini) with answers.jsonl",
+    )
+    sd.add_argument(
+        "--base-dir",
+        type=Path,
+        default=Path("."),
+        help="Working directory for resolving tickets path from config (default: .)",
+    )
+    sd.add_argument(
+        "--tickets",
+        type=Path,
+        default=None,
+        help="Override tickets NDJSON path (default: answer_selection.yaml input)",
+    )
+    sd.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print counts only; do not write answers.jsonl",
+    )
+    sd.add_argument(
+        "--no-backup",
+        action="store_true",
+        help="Do not write answers.jsonl.bak before overwriting",
+    )
+    sd.set_defaults(_run=_run_strip_dropped_answers_cli)
+
     cp = sub.add_parser(
         "compare-processed",
         help="Stage 4: compare two processed datasets (answers.jsonl) and write an HTML diff report",
@@ -291,6 +344,22 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Output report path (default: <left-dir>/compare_<right-label>.html)",
+    )
+    cp.add_argument(
+        "--base-dir",
+        type=Path,
+        default=Path("."),
+        help="Working directory for resolving configs when sft/export_manifest.json is absent (default: .)",
+    )
+    cp.add_argument(
+        "--no-token-breakdown",
+        action="store_true",
+        help="Skip proposed SFT token estimates (Approach A/B vs export-sft row filters)",
+    )
+    cp.add_argument(
+        "--answered-only",
+        action="store_true",
+        help="When no sft/export_manifest.json: include only answered==true rows (matches export-sft --answered-only)",
     )
     cp.set_defaults(_run=_run_compare_processed_cli)
 
@@ -331,6 +400,16 @@ def _run_filter_oversized_processed_cli(args: argparse.Namespace) -> int:
     )
 
 
+def _run_strip_dropped_answers_cli(args: argparse.Namespace) -> int:
+    return run_strip_dropped_answers(
+        dataset_dir=args.dataset_dir,
+        base_dir=args.base_dir,
+        tickets_path=args.tickets,
+        dry_run=args.dry_run,
+        no_backup=args.no_backup,
+    )
+
+
 def _run_export_sft(args: argparse.Namespace) -> int:
     as_of = parse_as_of_cli(args.as_of)
     return run_export_sft(
@@ -351,6 +430,7 @@ def _run_export_sft(args: argparse.Namespace) -> int:
 def _run_export_unsloth_data(args: argparse.Namespace) -> int:
     return run_export_unsloth_data(
         dataset_dir=args.dataset_dir,
+        answered_only=args.answered_only,
         out_path=args.out,
         conversations=args.conversations,
         conversation_system_prompt=args.conversation_system_prompt,
@@ -364,6 +444,9 @@ def _run_compare_processed_cli(args: argparse.Namespace) -> int:
         left_label=args.left_label,
         right_label=args.right_label,
         out_path=args.out,
+        base_dir=args.base_dir,
+        no_token_breakdown=args.no_token_breakdown,
+        answered_only_no_manifest=args.answered_only,
     )
 
 

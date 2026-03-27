@@ -67,6 +67,7 @@ def _load_agent_ids(cfg: dict[str, Any], *, dataset_dir: Path, base_dir: Path) -
 def run_export_unsloth_data(
     *,
     dataset_dir: Path,
+    answered_only: bool,
     out_path: Path | None = None,
     base_dir: Path = Path("."),
     conversations: bool = False,
@@ -103,6 +104,7 @@ def run_export_unsloth_data(
 
     wrote = 0
     skipped_invalid_answer = 0
+    skipped_answered_filter = 0
     skipped_missing_ticket = 0
     skipped_bad_comment_idx = 0
 
@@ -110,6 +112,10 @@ def run_export_unsloth_data(
         for answer in answers_by_ticket.values():
             if not answer_row_is_valid_mapping(answer):
                 skipped_invalid_answer += 1
+                continue
+
+            if bool(answer.get("answered")) != answered_only:
+                skipped_answered_filter += 1
                 continue
 
             tid = answer.get("ticket_id")
@@ -159,6 +165,7 @@ def run_export_unsloth_data(
             wrote += 1
 
     print(f"export-unsloth-data: dataset={dataset_dir}")
+    print(f"  filter: {'answered=true only' if answered_only else 'answered=false only'}")
     print(f"  mode: {'conversations' if conversations else 'flat'}")
     print(f"  answers: {answers_path}")
     print(f"  tickets: {ndjson_path}")
@@ -167,6 +174,7 @@ def run_export_unsloth_data(
         "  rows: "
         f"written={wrote}, "
         f"skipped_invalid_answer={skipped_invalid_answer}, "
+        f"skipped_answered_filter={skipped_answered_filter}, "
         f"skipped_missing_ticket={skipped_missing_ticket}, "
         f"skipped_bad_comment_idx={skipped_bad_comment_idx}"
     )

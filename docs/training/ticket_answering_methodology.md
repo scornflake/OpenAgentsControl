@@ -254,7 +254,7 @@ Optional **class-frequency weights** (for imbalanced `answered` **classes**—e.
 2. **Tolerance for false automation vs false abstention.** Product tradeoff: **trust-first** (fewer wrong auto-replies) vs **throughput-first** (fewer needless escalations). Sets \(\tau\) in Approach C and how you weight errors in validation.
 3. **Summaries in production.** `ticket_summary` and `comments_summary` **can** both appear at inference if you **pre-summarize** the user question and thread before the reply model. If the **summarization model** changes, you may get **distribution shift**—see [§5.1](#51-technical).
 4. **Agent identity.** Not a primary modeling goal: `author_id` is mainly useful when **preparing data** (e.g. knowing which `comments[]` are staff when picking the gold answer). Style imitation by agent is optional.
-5. **Attachments.** Gold text often references images the vision-free model does not see; **abstention** remains valid. For **measuring** attachment reliance in experiments, see the plan in [plans/extract_attachments_info.md](plans/extract_attachments_info.md) (e.g. surfacing attachment metadata in **stage 4** / report grading).
+5. **Attachments.** Gold text often references images the vision-free model does not see; **abstention** remains valid. For **measuring** attachment reliance in experiments, see the plan in [extract_attachments_info.md](../future/extract_attachments_info.md) (e.g. surfacing attachment metadata in answer-selection rows and HTML reports).
 
 ---
 

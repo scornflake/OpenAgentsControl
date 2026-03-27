@@ -1,4 +1,4 @@
-"""JSON Schema for Stage 4 LLM answer selection (single source of truth)."""
+"""JSON Schema for Stage 3 LLM answer selection (single source of truth)."""
 
 from __future__ import annotations
 

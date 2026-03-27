@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import html
 import re
+import warnings
+
+from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 
 _NAME_TOKEN = re.compile(r"^[A-Za-z][A-Za-z'\-]*$")
 
@@ -105,6 +109,40 @@ def html_br_tags_to_newlines(text: str) -> str:
     return re.sub(r"(?i)<br\s*/?>", "\n", text)
 
 
+# Looks like an HTML tag open (avoid treating "a < b" as HTML).
+_RE_LOOKS_HTML_TAG = re.compile(r"<[a-zA-Z][0-9A-Za-z:-]*(?:\s|/|>)")
+
+
+def html_markup_to_visible_text(text: str) -> str:
+    """Turn HTML-ish bodies into plain text (block boundaries as newlines). Plain text unchanged."""
+    if len(text) < 3 or "<" not in text:
+        return text
+    if _RE_LOOKS_HTML_TAG.search(text) is None:
+        return text
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
+        soup = BeautifulSoup(text, "html.parser")
+    for tag in soup(["script", "style"]):
+        tag.decompose()
+    out = soup.get_text(separator="\n")
+    out = re.sub(r"\n{3,}", "\n\n", out)
+    return out
+
+
+_RE_ZENDESK_FOLLOWUP_OPENER = re.compile(
+    r'(?is)^This is a follow-up to your previous request #\d+\s+"[^"]*"\s*',
+)
+
+
+def strip_zendesk_followup_prefix(text: str) -> str:
+    """Remove leading Zendesk web-form opener (survey / follow-up tickets), once at start."""
+    m = _RE_ZENDESK_FOLLOWUP_OPENER.match(text)
+    if not m:
+        return text
+    rest = text[m.end() :].lstrip()
+    return rest
+
+
 # First word after "Sent from my …" that is not a mobile / mail client signature.
 _SENT_FROM_MY_TAIL_DENYLIST: frozenset[str] = frozenset(
     {
@@ -166,4 +204,10 @@ def line_is_sent_from_my_signature(line: str) -> bool:
 
 def normalize_text(text: str) -> str:
     t = text.replace("\r\n", "\n").replace("\r", "\n")
-    return html_br_tags_to_newlines(t)
+    t = html_br_tags_to_newlines(t)
+    if t.startswith("\ufeff"):
+        t = t[1:]
+    t = html.unescape(t)
+    t = html_markup_to_visible_text(t)
+    t = html.unescape(t)
+    return t

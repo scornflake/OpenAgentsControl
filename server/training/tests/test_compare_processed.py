@@ -7,7 +7,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from training.data.compare_processed import _compute_metrics, _load_answers_by_ticket, run_compare_processed
+from training.data.compare_processed import (
+    _compute_metrics,
+    _load_answers_by_ticket,
+    run_compare_processed,
+)
+
+# server/ — configs resolved via --base-dir in token breakdown tests
+_SERVER_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _write_answers(path: Path, rows: list[dict]) -> None:
@@ -102,6 +109,110 @@ class CompareProcessedTests(unittest.TestCase):
             self.assertIn("Stage 4 compare-processed report", body)
             self.assertIn("left vs right", body)
             self.assertIn("ticket_id", body)
+
+    def test_token_breakdown_section_when_configured(self) -> None:
+        """Token section lists Approach A/B counts vs thresholds when export inputs resolve."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            tickets_path = root / "tickets.ndjson"
+            authors_path = root / "agents.yaml"
+            authors_path.write_text(
+                "schema_version: 1\nauthors:\n  9001: \"Test Agent\"\n",
+                encoding="utf-8",
+            )
+            ticket_obj = {
+                "ticket": {
+                    "id": 4242,
+                    "requester_id": 100,
+                    "subject": "Subject",
+                    "description": "",
+                    "created_at": "2024-06-01T12:00:00Z",
+                },
+                "comments": [
+                    {"id": 1, "author_id": 100, "body": "Customer question", "public": True},
+                    {
+                        "id": 2,
+                        "author_id": 9001,
+                        "body": "Agent reply for training target.",
+                        "public": True,
+                    },
+                ],
+            }
+            tickets_path.write_text(json.dumps(ticket_obj) + "\n", encoding="utf-8")
+
+            def _write_dataset(name: str) -> Path:
+                d = root / name
+                d.mkdir()
+                (d / "select_answer_system.txt").write_text("sys", encoding="utf-8")
+                (d / "select_answer_user.txt").write_text("user", encoding="utf-8")
+                cfg = f"""schema_version: 1
+experiment: {name}
+provider: openai_compat
+generation:
+  temperature: 0.1
+  max_tokens: 100
+system_prompt_file: select_answer_system.txt
+user_prompt_file: select_answer_user.txt
+input: {tickets_path}
+agent_ids_config: {authors_path}
+"""
+                (d / "answer_selection.yaml").write_text(cfg, encoding="utf-8")
+                row = {
+                    "ticket_id": 4242,
+                    "answered": True,
+                    "comment_idx": 1,
+                    "ticket_summary": "summary",
+                    "source": "llm",
+                }
+                _write_answers(d / "answers.jsonl", [row])
+                return d
+
+            left_dir = _write_dataset("left-exp")
+            right_dir = _write_dataset("right-exp")
+            out = root / "out.html"
+            rc = run_compare_processed(
+                left_dir=left_dir,
+                right_dir=right_dir,
+                left_label="L",
+                right_label="R",
+                out_path=out,
+                base_dir=_SERVER_ROOT,
+            )
+            self.assertEqual(rc, 0)
+            body = out.read_text(encoding="utf-8")
+            self.assertIn("Proposed SFT tokens (estimate)", body)
+            self.assertIn("Approach A", body)
+            self.assertIn("Approach B", body)
+            self.assertIn("&gt; 1024", body)
+            self.assertIn("Rows counted: 1", body)
+
+    def test_no_token_breakdown_flag_omits_section(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            left_dir = root / "a"
+            right_dir = root / "b"
+            left_dir.mkdir()
+            right_dir.mkdir()
+            _write_answers(
+                left_dir / "answers.jsonl",
+                [{"ticket_id": 1, "answered": True, "comment_idx": 0}],
+            )
+            _write_answers(
+                right_dir / "answers.jsonl",
+                [{"ticket_id": 1, "answered": True, "comment_idx": 0}],
+            )
+            out = root / "x.html"
+            rc = run_compare_processed(
+                left_dir=left_dir,
+                right_dir=right_dir,
+                left_label=None,
+                right_label=None,
+                out_path=out,
+                no_token_breakdown=True,
+            )
+            self.assertEqual(rc, 0)
+            body = out.read_text(encoding="utf-8")
+            self.assertNotIn("Proposed SFT tokens (estimate)", body)
 
 
 if __name__ == "__main__":

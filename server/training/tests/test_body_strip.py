@@ -27,6 +27,22 @@ class LoadConfigTests(unittest.TestCase):
         self.assertIn("shinywhitebox", cfg.signature.company_line_substrings)
         self.assertTrue(cfg.signature.tail_name_company_enabled)
         self.assertTrue(cfg.signature.tail_regards_comma_company_enabled)
+        self.assertTrue(cfg.boilerplate.strip_followup_opener)
+        self.assertTrue(cfg.diagnostics.strip_csat_subject)
+
+
+class ZendeskBoilerplateStripTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = load_body_strip_config(_DEFAULT_CONFIG)
+
+    def test_strips_followup_opener_after_diagnostics(self) -> None:
+        text = (
+            'This is a follow-up to your previous request #77180 "Trying to upgrade..."\n\n'
+            "Hello support\n"
+        )
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("follow-up to your previous request", got)
+        self.assertIn("Hello support", got)
 
 
 class TailRegardsCommaStripTests(unittest.TestCase):

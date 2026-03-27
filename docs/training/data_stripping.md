@@ -4,8 +4,8 @@ This document describes how ticket descriptions and comment bodies are normalize
 
 ## Where it runs
 
-- **Stage 2 NDJSON** (`python -m training.zendesk to-ndjson`): after field projection, `apply_body_strip_to_record` mutates `ticket.description` and each `comments[].body`.
-- **SFT export** (`export_sft`): the same stripper runs on copied records before building messages.
+- **Stage 2 NDJSON** (`python -m training.zendesk to-ndjson`): after field projection, if **`diagnostics.drop_ticket_if_detected`** is set in [`zendesk_body_strip.yaml`](../../server/config/zendesk_body_strip.yaml), `ticket_has_diagnostic_or_crash_noise` may **skip the entire ticket** (no NDJSON line) when SWB bundles, macOS crash pastes, crash-only subjects, etc. would be stripped — see [`body_strip.py`](../../server/training/zendesk/body_strip.py). Otherwise `apply_body_strip_to_record` mutates `ticket.description` and each `comments[].body`.
+- **SFT export** (`export_sft`): the same probe runs on copied records; dropped tickets yield no row (`ticket_has_diagnostic_or_crash_noise` before strip).
 
 Configuration file: [`server/config/zendesk_body_strip.yaml`](../../server/config/zendesk_body_strip.yaml).
 
@@ -25,7 +25,7 @@ The implementation is split into small modules:
 | [`strip_common.py`](../../server/training/zendesk/strip_common.py) | Shared line heuristics: person-name guess, salutation detection, `line_thanks_*` / `line_regards_*` helpers, HTML `<br>` normalization. |
 | [`strip_violations.py`](../../server/training/zendesk/strip_violations.py) | `violations_post_strip(text, cfg.violations)` — returns human-readable messages if any “removal targets” remain. Used by integration tests and should stay aligned with the stripper. |
 | [`strip_pipeline.py`](../../server/training/zendesk/strip_pipeline.py) | `strip_pipeline_run` — the actual ordered passes (see below). |
-| [`body_strip.py`](../../server/training/zendesk/body_strip.py) | Public API: `load_body_strip_config`, `strip_one_text`, `strip_one_text_with_events`, `apply_body_strip_to_record`. |
+| [`body_strip.py`](../../server/training/zendesk/body_strip.py) | Public API: `load_body_strip_config`, `strip_one_text`, `strip_one_text_with_events`, `apply_body_strip_to_record`, `ticket_has_diagnostic_or_crash_noise`. |
 
 ### Data flow
 

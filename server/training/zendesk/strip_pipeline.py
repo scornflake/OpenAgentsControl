@@ -12,15 +12,48 @@ from training.zendesk.strip_common import (
     line_regards_comma_then_person_name,
     line_thanks_comma_then_person_name,
     normalize_text,
+    strip_zendesk_followup_prefix,
 )
-from training.zendesk.strip_config import BodyStripConfig, SignatureStripConfig, ViolationsConfig
+from training.zendesk.strip_config import BodyStripConfig, ReplyHeaderStripConfig, SignatureStripConfig, ViolationsConfig
+from training.zendesk.strip_diagnostics import strip_diagnostic_noise
 from training.zendesk.strip_violations import violations_post_strip
+
+
+def _strip_reply_header_tails(
+    text: str,
+    rh: ReplyHeaderStripConfig,
+) -> tuple[str, list[tuple[str, str]]]:
+    """Cut from earliest ``On … wrote:`` (or quoted ``> On …``) match to EOF; repeat up to max_rounds."""
+    if not rh.enabled or not rh.patterns:
+        return text, []
+    events: list[tuple[str, str]] = []
+    cur = text
+    for _ in range(rh.max_rounds):
+        best_pos: int | None = None
+        best_id: str | None = None
+        for pid, pat in rh.patterns:
+            m = pat.search(cur)
+            if m is None:
+                continue
+            if best_pos is None or m.start() < best_pos:
+                best_pos = m.start()
+                best_id = pid
+        if best_pos is None:
+            break
+        cur = cur[:best_pos].rstrip()
+        if best_id is not None:
+            events.append(("reply_header", best_id))
+    return cur, events
 
 
 def strip_pipeline_run(text: str, cfg: BodyStripConfig) -> str:
     if not cfg.enabled:
         return text
     cur = normalize_text(text)
+    cur, _ = strip_diagnostic_noise(cur, cfg.diagnostics)
+    if cfg.boilerplate.strip_followup_opener:
+        cur = strip_zendesk_followup_prefix(cur)
+    cur, _ = _strip_reply_header_tails(cur, cfg.reply_header)
     cur = _strip_signature_block(cur, cfg.signature)
     for _ in range(cfg.pipeline.max_rounds):
         prev = cur
@@ -48,6 +81,15 @@ def strip_pipeline_run_with_events(
     if not cfg.enabled:
         return text, events
     cur = normalize_text(text)
+    cur, diag_ev = strip_diagnostic_noise(cur, cfg.diagnostics)
+    events.extend(diag_ev)
+    if cfg.boilerplate.strip_followup_opener:
+        nfu = strip_zendesk_followup_prefix(cur)
+        if nfu != cur:
+            events.append(("boilerplate", "zendesk_followup"))
+        cur = nfu
+    cur, rh_ev = _strip_reply_header_tails(cur, cfg.reply_header)
+    events.extend(rh_ev)
     n0 = _strip_signature_block(cur, cfg.signature)
     if n0 != cur:
         events.append(("signature", "delimiter"))

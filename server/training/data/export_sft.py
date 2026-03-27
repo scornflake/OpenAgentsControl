@@ -26,7 +26,13 @@ from training.data.select_answers import (
     load_existing_answers,
 )
 from training.data.split_ndjson import assign_split
-from training.zendesk.body_strip import BodyStripConfig, apply_body_strip_to_record, load_body_strip_config, strip_one_text
+from training.zendesk.body_strip import (
+    BodyStripConfig,
+    apply_body_strip_to_record,
+    load_body_strip_config,
+    strip_one_text,
+    ticket_has_diagnostic_or_crash_noise,
+)
 
 SplitMode = Literal["hash", "temporal"]
 BucketName = Literal["train", "val", "test"]
@@ -119,6 +125,8 @@ def _build_generic_row(
         return None
 
     rec = copy.deepcopy(ticket_rec)
+    if ticket_has_diagnostic_or_crash_noise(rec, body_cfg):
+        return None
     apply_body_strip_to_record(rec, body_cfg, ticket_id=tid)
 
     ticket = rec.get("ticket")

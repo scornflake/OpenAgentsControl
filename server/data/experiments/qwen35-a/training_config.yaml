@@ -1,7 +1,66 @@
-dataset_dir: data/processed/qwen3.5
-base_model: unsloth/Qwen3.5-9B-GGUF
+# =============================================================================
+# Training config for `./6-train-sft.zsh <this-experiment-dir>`
+#
+# dataset_dir
+#   Root of a processed dataset. Training uses `<dataset_dir>/sft/train.jsonl` and,
+#   if present, `<dataset_dir>/sft/val.jsonl`. Paths are relative to the server/
+#   directory unless absolute. Run stage 5 (`export-sft`) so those files exist.
+#
+# base_model
+#   Hugging Face model id passed to `python -m training.train sft --model`.
+#   VRAM and speed scale with size; Qwen3.5 models are trained in bf16 LoRA (4-bit
+#   is not used for Qwen3.5 in this codebase).
+#
+# approach
+#   Which prompt style was used when building SFT rows (`export-sft`): "A" (full
+#   thread in the user message) or "B" (summary-driven). This value is NOT read by
+#   `6-train-sft.zsh`; it documents alignment with the JSONL so runs stay traceable.
+#
+# max_seq
+#   `--max-seq`: maximum token length after chat templating. Examples longer than
+#   this are dropped from train and validation (not truncated). If more than 8% of
+#   training rows would be dropped, stage 6 prompts to continue unless
+#   SFT_CONTINUE_LARGE_DROP=1 (non-interactive). Higher values use more VRAM; lower
+#   values train faster and may drop more rows.
+#
+# batch
+#   `--batch`: per-device microbatch size (sequences per forward/backward step).
+#   Primary VRAM lever alongside max_seq.
+#
+# grad_accum
+#   `--grad-accum`: gradient accumulation steps. Effective batch size =
+#   batch × grad_accum × (GPU count). Larger effective batch can stabilize training;
+#   increasing grad_accum adds optimizer steps per epoch (slower) without raising
+#   peak memory as much as raising batch.
+#
+# eval_batch
+#   `--eval-batch`: microbatch size for validation only. Defaults to `--batch` if
+#   omitted. Use 1 when eval OOMs at long context; raise when training fits easily.
+#
+# Optional keys (not set below) that `6-train-sft.zsh` passes through when present:
+#   epochs, rank (LoRA rank), precision (4bit|bf16; omit to infer from model family)
+# =============================================================================
+
+dataset_dir: data/processed/openai-4o
+# base_model: Qwen/Qwen3.5-9B  # Doesn't fit on 3090
+# base_model: Qwen/Qwen3.5-4B  # Good, but slower to train
+base_model: Qwen/Qwen3.5-0.8B  # Lets see if it works, at all
 approach: A
-max_seq: 4096
-batch: 2
+# 0.8B bf16 LoRA on ~24GB VRAM: plenty of headroom at 8k context; effective batch 16.
+max_seq: 8192
+batch: 4
 grad_accum: 4
-eval_batch: 1
+eval_batch: 4
+
+# --- 0.8B alternate (from max_seq): shorter context, larger microbatch, same effective batch 16 ---
+# max_seq: 4096
+# batch: 8
+# grad_accum: 2
+# eval_batch: 8
+
+# --- Qwen3.5-4B on 24GB: uncomment base_model and from max_seq ---
+# base_model: Qwen/Qwen3.5-4B
+# max_seq: 8192
+# batch: 2
+# grad_accum: 4
+# eval_batch: 2

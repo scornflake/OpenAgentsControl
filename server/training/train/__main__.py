@@ -9,6 +9,7 @@ import sys
 _COMMANDS: dict[str, str] = {
     "sft": "training.train.sft",
     "continue-sft": "training.train.sft",
+    "openai-finetune": "training.train.openai_finetune",
     "generate-batch": "training.train.generate_batch",
     "judge": "training.train.judge",
     "evaluate": "training.train.evaluate",
@@ -24,9 +25,10 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(argv if argv is not None else sys.argv[1:])
     if not argv:
         print(
-            "usage: python -m training.train {sft|continue-sft|generate-batch|judge|evaluate|compare-evals|training-report|export-gguf|export-merged-hf|chat} ...\n"
+            "usage: python -m training.train {sft|continue-sft|openai-finetune|generate-batch|judge|evaluate|compare-evals|training-report|export-gguf|export-merged-hf|chat} ...\n"
             "  sft               LoRA SFT (messages JSONL)\n"
             "  continue-sft    Continue from previous adapter (--prev-adapter, --new-data)\n"
+            "  openai-finetune OpenAI API supervised fine-tuning (experiment dir)\n"
             "  generate-batch  OpenAI-compatible batch inference\n"
             "  judge           LLM-as-judge over generations\n"
             "  evaluate        Stage 10 run: build eval sets, generate, judge, and report\n"

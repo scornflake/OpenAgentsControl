@@ -1,0 +1,13 @@
+# Dataset: data/processed/qwen3.5 (stage 5 export). Local SFT: ./6-train-sft.zsh data/experiments/qwen35-openai-ft
+# OpenAI API SFT: ./6-openai-finetune.zsh data/experiments/qwen35-openai-ft  (needs OPENAI_API_KEY)
+dataset_dir: data/processed/openai-4o
+base_model: unsloth/Qwen3.5-9B-GGUF 
+approach: A
+max_seq: 4096
+batch: 2
+grad_accum: 4
+eval_batch: 1
+
+openai_finetune:
+  model: gpt-4.1-mini-2025-04-14
+  validation_file: auto

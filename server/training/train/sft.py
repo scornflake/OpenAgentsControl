@@ -96,7 +96,7 @@ def main() -> None:
         "--max-seq",
         default=4096,
         type=int,
-        help="Max sequence length (tokenized). 8192 needs more VRAM; use training_config or this flag.",
+        help="Max sequence length after chat templating; longer examples are dropped (not truncated).",
     )
     parser.add_argument(
         "--precision",
@@ -125,8 +125,11 @@ def main() -> None:
     from datasets import concatenate_datasets, load_dataset
 
     from training.train.sft_common import SftScheduleConfig, train_and_save_adapter, training_args_kwargs
+    from training.train.sft_large_drop import maybe_prompt_large_train_drop
+    from training.train.trl_compat import filter_dataset_by_chat_token_length
     from training.train.unsloth_compat import (
         config_use_bfloat16,
+        ensure_hf_tokenizer,
         fast_language_model,
         is_qwen35_model_id,
         resolve_load_precision,
@@ -220,6 +223,53 @@ def main() -> None:
         else:
             print(f"Warning: --eval-data not found, skipping eval: {ep}")
 
+    hf_tok = ensure_hf_tokenizer(model_name_for_tokenizer, tokenizer)
+    train_rows_before = len(dataset)
+    dataset, skipped_train = filter_dataset_by_chat_token_length(
+        dataset,
+        tokenizer=hf_tok,
+        field="messages",
+        max_seq_length=args.max_seq,
+    )
+    maybe_prompt_large_train_drop(
+        skipped_train=skipped_train,
+        train_rows_before=train_rows_before,
+        max_seq=args.max_seq,
+    )
+    if len(dataset) == 0:
+        print(
+            "SFT: all training examples exceed max_seq; nothing to train.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    print(
+        f"SFT: train {train_rows_before} -> {len(dataset)} rows "
+        f"(dropped {skipped_train} longer than max_seq={args.max_seq} tokens)",
+        file=sys.stderr,
+    )
+
+    skipped_eval = 0
+    eval_rows_before = 0
+    if eval_ds is not None:
+        eval_rows_before = len(eval_ds)
+        eval_ds, skipped_eval = filter_dataset_by_chat_token_length(
+            eval_ds,
+            tokenizer=hf_tok,
+            field="messages",
+            max_seq_length=args.max_seq,
+        )
+        if len(eval_ds) == 0:
+            print(
+                "SFT: all validation examples exceed max_seq; nothing to eval.",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        print(
+            f"SFT: val {eval_rows_before} -> {len(eval_ds)} rows "
+            f"(dropped {skipped_eval} longer than max_seq={args.max_seq} tokens)",
+            file=sys.stderr,
+        )
+
     if prev is None:
         schedule = SftScheduleConfig(
             warmup_steps=10,
@@ -267,6 +317,12 @@ def main() -> None:
         "eval_batch": args.eval_batch,
         "rank": args.rank,
         "max_seq": args.max_seq,
+        "train_rows_before": train_rows_before,
+        "train_rows": len(dataset),
+        "skipped_train": skipped_train,
+        "skipped_eval": skipped_eval,
+        "eval_rows_before": eval_rows_before,
+        "eval_rows": len(eval_ds) if eval_ds is not None else 0,
         "finished_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     if prev is not None:

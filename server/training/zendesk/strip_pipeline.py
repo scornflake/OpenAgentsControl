@@ -7,6 +7,7 @@ import re
 from training.zendesk.strip_common import (
     is_closing_salutation_line,
     is_thanks_only_closing_line,
+    line_is_sent_from_my_signature,
     line_looks_like_person_name,
     line_regards_comma_then_person_name,
     line_thanks_comma_then_person_name,
@@ -32,6 +33,7 @@ def strip_pipeline_run(text: str, cfg: BodyStripConfig) -> str:
         cur = _strip_follow_us_footer(cur, cfg.violations.tail_lines_footer)
         cur = _strip_tail_name_company_block(cur, cfg.signature)
         cur = _strip_footer_bad_lines(cur, cfg.violations)
+        cur = _strip_sent_from_my_lines(cur)
         cur = _strip_tail_thanks_and_closings(cur, cfg.violations, cfg.signature)
         if cur == prev:
             break
@@ -61,6 +63,7 @@ def strip_pipeline_run_with_events(
         cur = _strip_follow_us_footer(cur, cfg.violations.tail_lines_footer)
         cur = _strip_tail_name_company_block(cur, cfg.signature)
         cur = _strip_footer_bad_lines(cur, cfg.violations)
+        cur = _strip_sent_from_my_lines(cur)
         cur = _strip_tail_thanks_and_closings(cur, cfg.violations, cfg.signature)
         if cur != prev:
             events.append(("strip", "pipeline_round"))
@@ -307,6 +310,19 @@ def _strip_follow_us_footer(text: str, last_n_lines: int) -> str:
         if re.search(r"(?i)follow\s+us", lines[i]):
             return "\n".join(lines[:i]).rstrip()
     return text
+
+
+_HTML_SENT_FROM_MY_P = re.compile(r"(?is)<p\b[^>]*>\s*Sent from my\b[^<]*</p>\s*")
+
+
+def _strip_sent_from_my_lines(text: str) -> str:
+    """Remove standalone 'Sent from my …' signature lines (plain text and HTML <p> blocks)."""
+    t = _HTML_SENT_FROM_MY_P.sub("", text)
+    lines = t.split("\n")
+    if not lines:
+        return t
+    kept = [ln for ln in lines if not line_is_sent_from_my_signature(ln)]
+    return "\n".join(kept).rstrip()
 
 
 def _strip_footer_bad_lines(text: str, v: ViolationsConfig) -> str:

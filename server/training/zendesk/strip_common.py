@@ -105,6 +105,65 @@ def html_br_tags_to_newlines(text: str) -> str:
     return re.sub(r"(?i)<br\s*/?>", "\n", text)
 
 
+# First word after "Sent from my …" that is not a mobile / mail client signature.
+_SENT_FROM_MY_TAIL_DENYLIST: frozenset[str] = frozenset(
+    {
+        "perspective",
+        "desk",
+        "house",
+        "office",
+        "car",
+        "home",
+        "team",
+        "boss",
+        "friend",
+        "account",
+        "understanding",
+        "experience",
+        "view",
+        "side",
+        "window",
+        "chair",
+        "computer",
+        "location",
+        "email",
+        "phone",
+        "work",
+        "company",
+        "job",
+        "favourite",
+        "favorite",
+        "mom",
+        "dad",
+        "wife",
+        "husband",
+    }
+)
+
+
+def line_is_sent_from_my_signature(line: str) -> bool:
+    """True if the line is only a mobile / mail 'Sent from my …' signature (plain or HTML <p>)."""
+    s = line.strip()
+    if not s:
+        return False
+    m = re.match(r"(?is)^<p\b[^>]*>(.*)</p>\s*$", s)
+    if m:
+        s = m.group(1).strip()
+    s = re.sub(r"^[\s>*\-–]+", "", s).strip()
+    if len(s) > 100:
+        return False
+    m = re.match(r"(?i)^Sent from my(?:\s+(.*))?\s*$", s)
+    if not m:
+        return False
+    tail = (m.group(1) or "").strip()
+    if not tail:
+        return True
+    first = tail.split()[0].lower().strip(",.;:!?")
+    if first in _SENT_FROM_MY_TAIL_DENYLIST:
+        return False
+    return True
+
+
 def normalize_text(text: str) -> str:
     t = text.replace("\r\n", "\n").replace("\r", "\n")
     return html_br_tags_to_newlines(t)

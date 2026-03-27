@@ -6,6 +6,7 @@ from pathlib import Path
 
 from training.data import __version__
 from training.data.export_sft import parse_as_of_cli, run_export_sft
+from training.data.filter_oversized_processed import run_filter_oversized_processed
 from training.data.select_answers import run_select_answers
 from training.data.visualize_experiment import run_visualize_experiment
 
@@ -13,7 +14,7 @@ from training.data.visualize_experiment import run_visualize_experiment
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m training.data",
-        description="Dataset utilities: answer selection (stage 3), SFT export (post–stage 3), and experiment HTML reports.",
+        description="Dataset utilities: answer selection (stage 3), SFT export (post–stage 3), oversized filtering, and experiment HTML reports.",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
@@ -188,6 +189,50 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ex.set_defaults(_run=_run_export_sft)
 
+    fo = sub.add_parser(
+        "filter-oversized-processed",
+        help=(
+            "Drop tickets over --max-field-tokens from tickets.ndjson and matching rows from "
+            "dataset answers.jsonl (no LLM; rerun export-sft / openai-finetune after)"
+        ),
+    )
+    fo.add_argument(
+        "--dataset-dir",
+        type=Path,
+        required=True,
+        help="Processed dataset folder (e.g. data/processed/openai-4o)",
+    )
+    fo.add_argument(
+        "--base-dir",
+        type=Path,
+        default=Path("."),
+        help="Working directory for resolving tickets path (default: .)",
+    )
+    fo.add_argument(
+        "--tickets",
+        type=Path,
+        default=None,
+        help="Override tickets NDJSON path (default: answer_selection input)",
+    )
+    fo.add_argument(
+        "--max-field-tokens",
+        type=int,
+        default=16384,
+        metavar="N",
+        help="Per-field token ceiling (default: 16384)",
+    )
+    fo.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print drops only; do not write files",
+    )
+    fo.add_argument(
+        "--no-backup",
+        action="store_true",
+        help="Do not write .bak before overwriting",
+    )
+    fo.set_defaults(_run=_run_filter_oversized_processed_cli)
+
     return p
 
 
@@ -211,6 +256,17 @@ def _run_visualize_experiment_cli(args: argparse.Namespace) -> int:
         hide_source=args.hide_source,
         zendesk_subdomain=args.zendesk_subdomain,
         last=args.last,
+    )
+
+
+def _run_filter_oversized_processed_cli(args: argparse.Namespace) -> int:
+    return run_filter_oversized_processed(
+        dataset_dir=args.dataset_dir,
+        base_dir=args.base_dir,
+        tickets_path=args.tickets,
+        max_field_tokens=args.max_field_tokens,
+        dry_run=args.dry_run,
+        no_backup=args.no_backup,
     )
 
 

@@ -7,6 +7,7 @@ import re
 from training.zendesk.strip_common import (
     is_closing_salutation_line,
     is_thanks_only_closing_line,
+    line_is_sent_from_my_signature,
     line_looks_like_person_name,
     line_regards_comma_then_person_name,
     line_thanks_comma_then_person_name,
@@ -27,6 +28,8 @@ def violations_post_strip(text: str, v: ViolationsConfig) -> list[str]:
     tail_foot_n = v.tail_lines_footer
 
     for i, line in enumerate(text.splitlines(), 1):
+        if line_is_sent_from_my_signature(line):
+            out.append(f"sent-from-mobile signature line at line {i}: {line[:160]!r}")
         if line.strip().startswith("**") and bad_star.search(line):
             out.append(f"marketing ** line at line {i}: {line[:160]!r}")
 

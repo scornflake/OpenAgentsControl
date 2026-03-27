@@ -11,6 +11,54 @@ from typing import Any
 from training.train.unsloth_compat import ensure_hf_tokenizer
 
 
+def _plain_text_token_length(processing_or_tokenizer: Any, text: str) -> int:
+    """Token count for a chat-templated string.
+
+    Unsloth may return a ``ProcessorMixin`` (e.g. ``Qwen3VLProcessor``) from
+    ``ensure_hf_tokenizer``: it has ``apply_chat_template`` but plain-text
+    encoding lives on ``.tokenizer``. TRL tokenizes text the same way for SFT.
+    """
+    inner = getattr(processing_or_tokenizer, "tokenizer", None)
+    if inner is not None and hasattr(inner, "encode"):
+        return len(inner.encode(text))
+    if hasattr(processing_or_tokenizer, "encode"):
+        return len(processing_or_tokenizer.encode(text))
+    raise TypeError(
+        f"Cannot compute token length: {type(processing_or_tokenizer).__name__} "
+        "has no .encode and no .tokenizer.encode"
+    )
+
+
+def filter_dataset_by_chat_token_length(
+    dataset: Any,
+    *,
+    tokenizer: Any,
+    field: str,
+    max_seq_length: int,
+) -> tuple[Any, int]:
+    """Drop rows whose chat-templated token length exceeds ``max_seq_length``.
+
+    Uses the same ``apply_chat_template`` + ``encode`` path as training (see
+    ``_map_messages_to_text``). Callers must pass the HF tokenizer from
+    ``ensure_hf_tokenizer`` so lengths match ``SFTTrainer`` tokenization.
+    """
+
+    n_before = len(dataset)
+
+    def _keep(example: dict) -> bool:
+        messages = example[field]
+        text = tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=False,
+        )
+        return _plain_text_token_length(tokenizer, text) <= max_seq_length
+
+    filtered = dataset.filter(_keep)
+    skipped = n_before - len(filtered)
+    return filtered, skipped
+
+
 def _map_messages_to_text(
     dataset: Any,
     *,
@@ -42,6 +90,10 @@ def build_sft_trainer(
     max_seq_length: int,
     dataset_text_field: str = "messages",
 ) -> Any:
+    """Build ``SFTTrainer``. ``train_dataset`` / ``eval_dataset`` must already exclude
+    any row whose chat-templated length exceeds ``max_seq_length`` (see
+    ``filter_dataset_by_chat_token_length`` in ``sft.py``).
+    """
     hf_tok = ensure_hf_tokenizer(model_name_for_tokenizer, tokenizer)
     from trl import SFTConfig, SFTTrainer
 

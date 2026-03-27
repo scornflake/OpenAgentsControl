@@ -18,6 +18,10 @@ from training.zendesk.fields_config import (
     validate_line_roundtrip,
 )
 from training.zendesk.spam import skip_reason_for_stored_export
+from training.zendesk.ticket_field_tokens import (
+    DEFAULT_TIKTOKEN_ENCODING,
+    skip_reason_oversized_fields,
+)
 
 
 def _iter_ticket_paths(data_dir: Path) -> list[Path]:
@@ -146,7 +150,15 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
 
     written = 0
     skipped_spam = 0
+    skipped_oversized = 0
     skip_reasons: dict[str, int] = {}
+
+    max_field_tokens = int(getattr(args, "max_field_tokens", 16384))
+    token_enc = None
+    if max_field_tokens > 0:
+        import tiktoken
+
+        token_enc = tiktoken.get_encoding(DEFAULT_TIKTOKEN_ENCODING)
 
     fd, tmp_name = tempfile.mkstemp(
         suffix=".ndjson.tmp",
@@ -199,6 +211,28 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
                     print(f"to-ndjson: abort {path}: {e}", file=sys.stderr)
                     return 1
 
+                if token_enc is not None:
+                    os_reason = skip_reason_oversized_fields(
+                        out_obj,
+                        enc=token_enc,
+                        max_tokens=max_field_tokens,
+                    )
+                    if os_reason is not None:
+                        tid = _ticket_id_from_record(record, path)
+                        print(
+                            f"to-ndjson: skip ticket {tid} ({os_reason}) source={path}",
+                            file=sys.stderr,
+                        )
+                        skip_reasons[os_reason] = skip_reasons.get(os_reason, 0) + 1
+                        skipped_oversized += 1
+                        if strict:
+                            print(
+                                "to-ndjson: abort (--strict: oversized skip not allowed)",
+                                file=sys.stderr,
+                            )
+                            return 1
+                        continue
+
                 line = json.dumps(out_obj, ensure_ascii=False, separators=(",", ":"))
                 try:
                     validate_line_roundtrip(line)
@@ -228,8 +262,9 @@ def run_to_ndjson(args: argparse.Namespace) -> int:
     parts = [f"wrote {written} record(s) to {out_path}"]
     if skipped_spam:
         parts.append(f"skipped filtered: {skipped_spam}")
-        if skip_reasons:
-            detail = ", ".join(f"{k}={v}" for k, v in sorted(skip_reasons.items()))
-            parts.append(f"({detail})")
-    print("to-ndjson: " + "; ".join(parts))
+    if skipped_oversized:
+        parts.append(f"skipped oversized: {skipped_oversized}")
+    if skip_reasons:
+        detail = ", ".join(f"{k}={v}" for k, v in sorted(skip_reasons.items()))
+        parts.append(f"({detail})")
     return 0

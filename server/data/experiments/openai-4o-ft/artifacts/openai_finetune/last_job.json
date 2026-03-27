@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-03-26T23:07:12.065094+00:00",
+  "experiment_dir": "/home/neil/Development/ai/support-trainer/server/data/experiments/openai-4o-ft",
+  "dataset_dir": "/home/neil/Development/ai/support-trainer/server/data/processed/openai-4o",
+  "training_file_id": "file-KrghxkK9WLi8rwf9qFTrwW",
+  "validation_file_id": "file-47QufhCeHtfXcqv4ex5WKx",
+  "base_model": "gpt-4.1-mini-2025-04-14",
+  "stripped_train_path": "/home/neil/Development/ai/support-trainer/server/data/experiments/openai-4o-ft/artifacts/openai_finetune/train_openai.jsonl",
+  "stripped_val_path": "/home/neil/Development/ai/support-trainer/server/data/experiments/openai-4o-ft/artifacts/openai_finetune/val_openai.jsonl",
+  "train_examples": 3677,
+  "val_examples": 432,
+  "max_example_tokens": 55000,
+  "skipped_train_over_example_tokens": 2,
+  "skipped_val_over_example_tokens": 0,
+  "job_id": "ftjob-xuPqZqNMUkry0GuqB4ZTbAGj",
+  "status": "failed",
+  "finished_at": "2026-03-26T23:09:56.698835+00:00",
+  "fine_tuned_model": null,
+  "job_error": {
+    "code": "exceeded_quota",
+    "message": "Creating this fine-tuning job would exceed your hard limit, please check your plan and billing details.                     Cost of job ftjob-xuPqZqNMUkry0GuqB4ZTbAGj: USD 105.55. Quota remaining for your project proj_26HY61G54GU4qaayDkeWuIeO: USD 18.37.",
+    "param": null
+  },
+  "fine_tuning_events": [
+    {
+      "id": "ftevent-Z8zn0IwKhWVejtVp3ef5VRSq",
+      "level": "error",
+      "message": "Creating this fine-tuning job would exceed your hard limit, please check your plan and billing details.                     Cost of job ftjob-xuPqZqNMUkry0GuqB4ZTbAGj: USD 105.55. Quota remaining for your project proj_26HY61G54GU4qaayDkeWuIeO: USD 18.37.",
+      "created_at": 1774566594,
+      "type": "message",
+      "data": "{'error_code': 'exceeded_quota'}"
+    },
+    {
+      "id": "ftevent-Endm4gPBwxXSSWPOxJnHMHm8",
+      "level": "info",
+      "message": "Validating training file: file-KrghxkK9WLi8rwf9qFTrwW and validation file: file-47QufhCeHtfXcqv4ex5WKx",
+      "created_at": 1774566435,
+      "type": "message",
+      "data": "{}"
+    },
+    {
+      "id": "ftevent-nLgfMfAdFiYEg1nUJ5kc4U7X",
+      "level": "info",
+      "message": "Created fine-tuning job: ftjob-xuPqZqNMUkry0GuqB4ZTbAGj",
+      "created_at": 1774566435,
+      "type": "message",
+      "data": "{}"
+    }
+  ],
+  "failure_event_count": 1
+}

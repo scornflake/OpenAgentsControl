@@ -14,8 +14,8 @@ The folder name equals the `experiment` argument you pass to stage 6/9 tooling (
 
 | File | Purpose |
 |------|---------|
-| `training_config.yaml` | Training config for this run: points at the prepared dataset (processed `.../sft/*.jsonl`), base model id, and optional training knobs. |
-| `artifacts/` | Stage 6–8 and eval outputs: LoRA adapter, checkpoints, `training_run.json`, optional `gguf/` or `hf-sharded/`, merged HF model, `generations/`, `eval_results.jsonl`, etc. |
+| `training_config.yaml` | Training config for this run: points at the prepared dataset (processed `.../sft/*.jsonl`), base model id, and optional training knobs. Optional **`openai_finetune`** block (`model`, `suffix`, `n_epochs`, `validation_file`) configures [OpenAI API supervised fine-tuning](https://developers.openai.com/api/docs/guides/supervised-fine-tuning) via `python -m training.train openai-finetune` or `./6-openai-finetune.zsh`. OpenAI rejects examples where the **whole** `messages` thread does not fit in training context (~65536 tokens); the uploader skips rows over **`--max-example-tokens`** (default 62000, tiktoken). |
+| `artifacts/` | Stage 6–8 and eval outputs: LoRA adapter, checkpoints, `training_run.json`, optional `gguf/` or `hf-sharded/`, merged HF model, `generations/`, `eval_results.jsonl`, optional `openai_finetune/last_job.json` (OpenAI fine-tune job + file ids), etc. |
 
 ### Stage 9 — local chat (`./9-chat.zsh`)
 

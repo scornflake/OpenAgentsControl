@@ -17,6 +17,7 @@ Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then eval
 | `server/config/answer_selection.yaml` | Stage 3 answer-selection config: LLM provider, dataset name, paths |
 | `server/config/prompts/select_answer_system.txt` / `select_answer_user.txt` | Default system and user templates for answer selection (editable) |
 | `server/setup-venv.cmd` / `server/setup-venv.zsh` | Create `.venv` and install [server/requirements.txt](server/requirements.txt) (not numbered — not part of the extract pipeline) |
+| `server/scripts/setup_cuda_nvcc_wsl2.sh` | Optional (Ubuntu / WSL2): install NVIDIA CUDA toolkit (`nvcc`) if a pip package must compile CUDA extensions (e.g. `causal-conv1d`) |
 | `server/activate-venv.cmd` / `server/activate-venv.ps1` / `server/activate-venv.zsh` | Activate the project venv in the **current** shell (see Setup) |
 | `server/1-extract-next.cmd` | Windows: one sample ticket (`pull --next-one`); uses `.venv` Python if present |
 | `server/1-extract-n.cmd` | Windows: `1-extract-n.cmd N` runs `pull --limit N` with a progress bar |
@@ -110,6 +111,19 @@ Copy [`server/.env.example`](server/.env.example) to `server/.env` and edit (Zen
 ### Optional: direnv
 
 Copy [`server/.envrc.example`](server/.envrc.example) to `server/.envrc`, then run `direnv allow` in the `server/` directory so the venv activates when you `cd` there ([direnv](https://direnv.net/) must be installed and hooked into your shell).
+
+### Optional: Unsloth fast-path packages (CUDA)
+
+Unsloth may print that the **fast path** is unavailable until extra packages are installed; training still runs using the PyTorch fallback. With the venv **activated**, install:
+
+```bash
+pip install flash-linear-attention causal-conv1d
+```
+
+- **`flash-linear-attention`** — efficient linear-attention kernels ([fla-org/flash-linear-attention](https://github.com/fla-org/flash-linear-attention)).
+- **`causal-conv1d`** — dependency for some fused paths ([Dao-AILab/causal-conv1d](https://github.com/Dao-AILab/causal-conv1d)).
+
+If `pip` cannot find a prebuilt wheel for `causal-conv1d` and tries to compile from source, you need **`nvcc`** (NVIDIA CUDA toolkit). On **Ubuntu / WSL2**, run [`server/scripts/setup_cuda_nvcc_wsl2.sh`](server/scripts/setup_cuda_nvcc_wsl2.sh) (see script header), add the printed `PATH` / `LD_LIBRARY_PATH` to your shell config, open a new terminal, then retry `pip install causal-conv1d`.
 
 ## Zendesk pull (stage 1)
 

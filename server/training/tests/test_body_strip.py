@@ -326,6 +326,53 @@ class TrailerStripTests(unittest.TestCase):
         self.assertIn("Join our community", got)
 
 
+class SentFromMyStripTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = load_body_strip_config(_DEFAULT_CONFIG)
+
+    def test_strips_plain_sent_from_my_iphone(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}Please cancel.\n\nSent from my iPhone"
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("Sent from my", got)
+        self.assertIn("Please cancel", got)
+
+    def test_strips_sent_from_my_with_leading_dash(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}Matt Silva\n-Sent from my iPhone"
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("Sent from my", got)
+        self.assertIn("Matt Silva", got)
+
+    def test_strips_lowercase_sent_from_my(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}Mary\n\nsent from my iPhone\n703-946-2892"
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("sent from my", got)
+        self.assertIn("703-946-2892", got)
+        self.assertIn("Mary", got)
+
+    def test_strips_html_p_sent_from_my_block(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}Hello\n\n<p dir=\"auto\">Sent from my iPhone</p>\n\nThanks"
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("Sent from my", got)
+        self.assertIn("Hello", got)
+
+    def test_does_not_strip_sent_from_my_perspective(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}Sent from my perspective this is wrong."
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("Sent from my perspective", got)
+
+    def test_sent_from_strip_idempotent(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}Body.\n\nSent from my iPad"
+        once = strip_one_text(text, self.cfg)
+        twice = strip_one_text(once, self.cfg)
+        self.assertEqual(once, twice)
+
+
 class ProjectionErrorTests(unittest.TestCase):
     def test_invalid_max_rounds(self) -> None:
         with tempfile.NamedTemporaryFile(

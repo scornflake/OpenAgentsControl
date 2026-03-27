@@ -117,7 +117,9 @@ def build_parser() -> argparse.ArgumentParser:
     ndj.add_argument(
         "--strict",
         action="store_true",
-        help="Fail if any ticket would be skipped as spam/scrubbed (default: skip with stderr log)",
+        help=(
+            "Fail if any ticket would be skipped as spam/scrubbed or oversized (default: skip with stderr log)"
+        ),
     )
     ndj.add_argument(
         "--authors-config",
@@ -141,6 +143,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--body-strip-verbose",
         action="store_true",
         help="Log each strip to stderr (ticket id, field, rule)",
+    )
+    ndj.add_argument(
+        "--max-field-tokens",
+        type=int,
+        default=16384,
+        metavar="N",
+        help=(
+            "Skip tickets where ticket.description or any comment body exceeds N tokens "
+            "(tiktoken o200k_base). 0 disables (default: 16384)."
+        ),
     )
     ndj.set_defaults(_run=lambda a: run_to_ndjson(a))
 

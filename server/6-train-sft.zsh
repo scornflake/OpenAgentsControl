@@ -18,6 +18,9 @@
 # or shorten context: --max-seq 4096
 # Unsloth: if training dies with "No or negligible GPU memory available for fused cross entropy",
 # sft.py sets UNSLOTH_CE_LOSS_TARGET_GB=0.5 when unset; override in the environment if needed.
+#
+# Long examples: rows longer than --max-seq are dropped. If that removes >8% of training
+# rows, you get an interactive prompt; in CI or scripts set SFT_CONTINUE_LARGE_DROP=1 to proceed.
 set -euo pipefail
 cd "$(dirname "$0")" || exit 1
 HERE="$(pwd -P 2>/dev/null || pwd)"

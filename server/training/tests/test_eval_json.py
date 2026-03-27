@@ -8,7 +8,7 @@ from training.train.generate_batch import (
     GENERATION_SCHEMA_VERSION,
     validate_generation_row,
 )
-from training.train.judge import parse_judgment_json
+from training.train.judge import JUDGE_PROMPT, judge_cache_key, parse_judgment_json
 
 
 class TestJudgeJsonSchema(unittest.TestCase):
@@ -33,6 +33,51 @@ class TestJudgeJsonSchema(unittest.TestCase):
     def test_parse_invalid_json_raises(self) -> None:
         with self.assertRaises(ValueError):
             parse_judgment_json("not-json")
+
+
+class TestJudgeCacheKey(unittest.TestCase):
+    def test_cache_key_stable(self) -> None:
+        k1 = judge_cache_key(
+            judge_model="m",
+            max_tokens=300,
+            temperature=0.0,
+            ticket="t",
+            gold="a",
+            generated="b",
+            prompt_template=JUDGE_PROMPT,
+        )
+        k2 = judge_cache_key(
+            judge_model="m",
+            max_tokens=300,
+            temperature=0.0,
+            ticket="t",
+            gold="a",
+            generated="b",
+            prompt_template=JUDGE_PROMPT,
+        )
+        self.assertEqual(k1, k2)
+        self.assertEqual(len(k1), 64)
+
+    def test_cache_key_differs_on_generated(self) -> None:
+        k1 = judge_cache_key(
+            judge_model="m",
+            max_tokens=300,
+            temperature=0.0,
+            ticket="t",
+            gold="a",
+            generated="b",
+            prompt_template=JUDGE_PROMPT,
+        )
+        k2 = judge_cache_key(
+            judge_model="m",
+            max_tokens=300,
+            temperature=0.0,
+            ticket="t",
+            gold="a",
+            generated="c",
+            prompt_template=JUDGE_PROMPT,
+        )
+        self.assertNotEqual(k1, k2)
 
 
 class TestGenerationSchema(unittest.TestCase):

@@ -41,6 +41,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from training.openai_endpoints import completion_token_limit_kwargs
+
 GENERATION_SCHEMA_VERSION = 2
 GENERATION_REQUIRED_KEYS = (
     "schema_version",
@@ -64,12 +66,14 @@ def generate_reply(
     *,
     max_tokens: int,
     temperature: float,
+    completion_tokens_param: str = "max_tokens",
 ) -> str:
+    tok = completion_token_limit_kwargs(max_tokens, completion_tokens_param)
     resp = client.chat.completions.create(
         model=model,
         messages=messages,
-        max_tokens=max_tokens,
         temperature=temperature,
+        **tok,
     )
     choice = resp.choices[0].message
     content = choice.content
@@ -135,6 +139,7 @@ def run_generate_batch(
     model: str,
     max_tokens: int = 1024,
     temperature: float = 0.0,
+    completion_tokens_param: str = "max_tokens",
     dataset_name: str = "",
     evaluation_id: str = "",
     progress_label: str = "generate",
@@ -191,6 +196,7 @@ def run_generate_batch(
             prompt_messages,
             max_tokens=max_tokens,
             temperature=temperature,
+            completion_tokens_param=completion_tokens_param,
         )
         ticket = eval_ticket_text(example)
         gold = gold_text(example)
@@ -318,6 +324,7 @@ def main() -> None:
         model=args.model,
         max_tokens=args.max_tokens,
         temperature=args.temperature,
+        completion_tokens_param="max_tokens",
         dataset_name=args.dataset_name,
         evaluation_id=args.evaluation_id,
         parallel=args.parallel,

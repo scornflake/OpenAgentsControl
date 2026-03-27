@@ -23,11 +23,6 @@
             <input id="subject" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2" />
           </label>
 
-          <label class="block text-sm">
-            <span class="mb-1 block text-slate-300">Tags (comma-separated)</span>
-            <input id="tags" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2" />
-          </label>
-
           <label id="requestRow" class="hidden block text-sm">
             <span class="mb-1 block text-slate-300">Request</span>
             <textarea id="request" class="min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2"></textarea>
@@ -94,7 +89,6 @@
 
     const fields = {
       subject: document.getElementById("subject"),
-      tags: document.getElementById("tags"),
       request: document.getElementById("request"),
       summary: document.getElementById("summary"),
       userTextOverride: document.getElementById("userTextOverride"),
@@ -117,7 +111,6 @@
     function getFieldState() {
       return {
         subject: fields.subject.value,
-        tags: fields.tags.value,
         request: fields.request.value,
         summary: fields.summary.value,
         userTextOverride: fields.userTextOverride.value,
@@ -129,7 +122,6 @@
     function applyFieldState(state) {
       if (!state || typeof state !== "object") return;
       fields.subject.value = state.subject || "";
-      fields.tags.value = state.tags || "";
       fields.request.value = state.request || "";
       fields.summary.value = state.summary || "";
       fields.userTextOverride.value = state.userTextOverride || "";
@@ -211,7 +203,6 @@
     function resetFieldsToDefaults() {
       applyFieldState({
         subject: "",
-        tags: "",
         request: "",
         summary: "",
         userTextOverride: "",
@@ -243,7 +234,6 @@
       setStatus("Generating...");
       const payload = {
         subject: fields.subject.value,
-        tags: fields.tags.value,
         request: fields.request.value,
         summary: fields.summary.value,
         user_text_override: fields.userTextOverride.value,

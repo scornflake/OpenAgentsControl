@@ -16,6 +16,7 @@ from typing import Any
 import yaml
 
 from training.openai_endpoints import resolve_named_openai_endpoint
+from training.prompts.ticket_user_prompt import build_messages_from_generic_row
 from training.train.evaluation_report_html import write_evaluation_html
 from training.train.generate_batch import run_generate_batch
 from training.train.judge import run_judge
@@ -204,20 +205,20 @@ def _ticket_dates_from_manifest(dataset_dir: Path) -> dict[int, datetime]:
     return by_tid
 
 
-def _len_bucket(row: dict[str, Any]) -> str:
-    ticket = row.get("ticket_prompt")
-    if not isinstance(ticket, str) or not ticket.strip():
-        msgs = row.get("messages")
-        if isinstance(msgs, list):
-            bits = []
-            for m in msgs:
-                if isinstance(m, dict) and m.get("role") == "user":
-                    c = m.get("content")
-                    if isinstance(c, str):
-                        bits.append(c)
-            ticket = "\n".join(bits)
-        else:
-            ticket = ""
+def _user_prompt_from_generic_row(row: dict[str, Any], approach: str) -> str:
+    try:
+        msgs = build_messages_from_generic_row(row, approach=approach)
+    except ValueError:
+        return ""
+    if len(msgs) < 2:
+        return ""
+    user_msg = msgs[1]
+    c = user_msg.get("content")
+    return c if isinstance(c, str) else ""
+
+
+def _len_bucket(row: dict[str, Any], approach: str) -> str:
+    ticket = _user_prompt_from_generic_row(row, approach)
     n = len(ticket)
     if n < 700:
         return "short"
@@ -234,14 +235,14 @@ def _era_bucket(dt: datetime) -> str:
     return "2024+"
 
 
-def _sample_hash_benchmark(rows: list[dict[str, Any]], n: int, seed: int) -> list[dict[str, Any]]:
+def _sample_hash_benchmark(rows: list[dict[str, Any]], n: int, seed: int, approach: str) -> list[dict[str, Any]]:
     keyed: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         dt = row.get("__created_at")
         if not isinstance(dt, datetime):
             continue
         answered = "answered_true" if bool(row.get("answered")) else "answered_false"
-        key = (_era_bucket(dt), answered, _len_bucket(row))
+        key = (_era_bucket(dt), answered, _len_bucket(row, approach))
         keyed[key].append(row)
     groups = sorted(keyed.items(), key=lambda kv: kv[0])
     if not groups:
@@ -322,6 +323,40 @@ def _counts_from_judgments(path: Path) -> dict[str, int]:
     return {"A": int(counts["A"]), "B": int(counts["B"]), "TIE": int(counts["TIE"]), "total": int(total)}
 
 
+def _read_answers_sha256(dataset_dir: Path) -> str:
+    mp = dataset_dir / "sft" / "export_manifest.json"
+    if not mp.is_file():
+        raise SystemExit(f"evaluate: missing {mp} (run export-sft)")
+    data = json.loads(mp.read_text(encoding="utf-8"))
+    h = data.get("answers_sha256")
+    if not isinstance(h, str) or len(h) != 64:
+        raise SystemExit(f"evaluate: invalid or missing answers_sha256 in {mp}")
+    return h
+
+
+def _write_hash_benchmark_file(
+    path: Path,
+    *,
+    answers_sha256: str,
+    seed: int,
+    hash_rows: list[dict[str, Any]],
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    freeze = {
+        "schema_version": 2,
+        "answers_sha256": answers_sha256,
+        "seed": seed,
+        "size": len(hash_rows),
+        "created_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "rows": [
+            {"ticket_id": int(r.get("ticket_id", -1)), "comment_idx": int(r.get("comment_idx", -1))}
+            for r in hash_rows
+            if isinstance(r.get("ticket_id"), int) and isinstance(r.get("comment_idx"), int)
+        ],
+    }
+    path.write_text(json.dumps(freeze, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 @dataclass
 class EvalPaths:
     eval_dir: Path
@@ -371,8 +406,17 @@ def main() -> None:
         "--hash-manifest",
         type=Path,
         default=None,
-        help="Optional frozen hash manifest path (default: data/evaluations/hash_benchmark_v1.json)",
+        help="Override frozen hash benchmark JSON (default: data/evaluations/hash_benchmarks/<answers_sha256>.json)",
     )
+    here_default = _here()
+    _default_judge_cache = here_default / "data" / "eval_cache" / "judge"
+    p.add_argument(
+        "--judge-cache-dir",
+        type=Path,
+        default=_default_judge_cache,
+        help=f"Disk cache for judge API responses (default: {_default_judge_cache})",
+    )
+    p.add_argument("--no-judge-cache", action="store_true", help="Disable judge disk cache")
     args = p.parse_args()
     run_started = time.monotonic()
 
@@ -389,8 +433,12 @@ def main() -> None:
     dataset_dir_raw = train_cfg.get("dataset_dir")
     if not isinstance(dataset_dir_raw, str) or not dataset_dir_raw.strip():
         raise SystemExit(f"evaluate: missing dataset_dir in {exp_dir / 'training_config.yaml'}")
+    approach = train_cfg.get("approach")
+    if approach not in ("A", "B"):
+        raise SystemExit(f"evaluate: training_config.yaml must set approach: A|B (got {approach!r})")
     dataset_dir = (here / dataset_dir_raw).resolve() if not Path(dataset_dir_raw).is_absolute() else Path(dataset_dir_raw).resolve()
     log.info(f"dataset_dir={dataset_dir}")
+    log.info(f"approach={approach}")
 
     rows = _load_rows_for_eval(dataset_dir)
     if not rows:
@@ -418,12 +466,37 @@ def main() -> None:
     paths, run_n = _init_eval_paths(eval_root, exp_dir.name)
     log.info(f"output={paths.eval_dir} (run #{run_n})")
 
-    # frozen hash benchmark manifest shared across runs (unless overridden)
-    hash_manifest = args.hash_manifest.resolve() if args.hash_manifest is not None else (eval_root / "hash_benchmark_v1.json")
-    if hash_manifest.is_file():
-        log.info(f"loading frozen hash benchmark {hash_manifest}")
-        manifest_data = json.loads(hash_manifest.read_text(encoding="utf-8"))
-        ids = {(int(x["ticket_id"]), int(x["comment_idx"])) for x in manifest_data.get("rows", []) if isinstance(x, dict)}
+    answers_sha256 = _read_answers_sha256(dataset_dir)
+    keyed_hash_path = eval_root / "hash_benchmarks" / f"{answers_sha256}.json"
+    legacy_hash_path = eval_root / "hash_benchmark_v1.json"
+    explicit_hash_override = args.hash_manifest is not None
+
+    if args.hash_manifest is not None:
+        load_path = args.hash_manifest.resolve()
+    else:
+        if keyed_hash_path.is_file():
+            load_path = keyed_hash_path
+        elif legacy_hash_path.is_file():
+            log.info(f"evaluate: using legacy hash benchmark {legacy_hash_path}; prefer {keyed_hash_path} after migration")
+            load_path = legacy_hash_path
+        else:
+            load_path = keyed_hash_path
+
+    hash_manifest_path_used: Path
+    if load_path.is_file():
+        log.info(f"loading frozen hash benchmark {load_path}")
+        manifest_data = json.loads(load_path.read_text(encoding="utf-8"))
+        file_ans = manifest_data.get("answers_sha256")
+        if file_ans is not None and file_ans != answers_sha256:
+            raise SystemExit(
+                f"evaluate: hash benchmark {load_path} has answers_sha256={file_ans!r} "
+                f"but {dataset_dir / 'sft' / 'export_manifest.json'} has {answers_sha256!r}"
+            )
+        ids = {
+            (int(x["ticket_id"]), int(x["comment_idx"]))
+            for x in manifest_data.get("rows", [])
+            if isinstance(x, dict) and isinstance(x.get("ticket_id"), int) and isinstance(x.get("comment_idx"), int)
+        }
         hash_rows = [
             r
             for r in enriched
@@ -431,25 +504,31 @@ def main() -> None:
             and isinstance(r.get("comment_idx"), int)
             and (int(r["ticket_id"]), int(r["comment_idx"])) in ids
         ]
+        if file_ans is None and not keyed_hash_path.is_file():
+            _write_hash_benchmark_file(
+                keyed_hash_path,
+                answers_sha256=answers_sha256,
+                seed=int(manifest_data.get("seed", args.seed)),
+                hash_rows=hash_rows,
+            )
+            log.info(f"evaluate: migrated hash benchmark (schema v2) → {keyed_hash_path}")
+        if explicit_hash_override:
+            hash_manifest_path_used = load_path
+        else:
+            hash_manifest_path_used = keyed_hash_path if keyed_hash_path.is_file() else load_path
     else:
         log.info(
             f"evaluate: creating frozen hash benchmark (size target={args.hash_size}, seed={args.seed}) "
-            f"at {hash_manifest}"
+            f"at {load_path}"
         )
-        hash_rows = _sample_hash_benchmark(enriched, n=args.hash_size, seed=args.seed)
-        hash_manifest.parent.mkdir(parents=True, exist_ok=True)
-        freeze = {
-            "schema_version": 1,
-            "seed": args.seed,
-            "size": len(hash_rows),
-            "created_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "rows": [
-                {"ticket_id": int(r.get("ticket_id", -1)), "comment_idx": int(r.get("comment_idx", -1))}
-                for r in hash_rows
-                if isinstance(r.get("ticket_id"), int) and isinstance(r.get("comment_idx"), int)
-            ],
-        }
-        hash_manifest.write_text(json.dumps(freeze, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        hash_rows = _sample_hash_benchmark(enriched, n=args.hash_size, seed=args.seed, approach=approach)
+        _write_hash_benchmark_file(
+            keyed_hash_path,
+            answers_sha256=answers_sha256,
+            seed=args.seed,
+            hash_rows=hash_rows,
+        )
+        hash_manifest_path_used = keyed_hash_path
     log.phase_done(extra=f"eval_id={paths.eval_dir.name}")
 
     log.phase_start("Dataset build")
@@ -464,7 +543,18 @@ def main() -> None:
     for idx, (ds_name, ds_rows) in enumerate(ds_def, 1):
         log.info(f"[{idx}/{len(ds_def)}] prepare {ds_name} rows={len(ds_rows)}")
         dataset_path = paths.datasets_dir / f"{ds_name}.jsonl"
-        clean_rows = [{k: v for k, v in r.items() if not k.startswith("__")} for r in ds_rows]
+        clean_rows: list[dict[str, Any]] = []
+        for r in ds_rows:
+            msgs = build_messages_from_generic_row(r, approach=approach)
+            clean_rows.append(
+                {
+                    "messages": msgs,
+                    "ticket_id": r.get("ticket_id"),
+                    "comment_idx": r.get("comment_idx"),
+                    "answered": bool(r.get("answered")),
+                    "ticket_prompt": msgs[1]["content"] if len(msgs) > 1 else "",
+                }
+            )
         _write_jsonl(dataset_path, clean_rows)
         dataset_paths[ds_name] = dataset_path
     log.phase_done(extra=f"datasets={len(ds_def)}")
@@ -484,6 +574,7 @@ def main() -> None:
             model=gen_ep["model"],
             max_tokens=args.max_new_tokens,
             temperature=args.temperature,
+            completion_tokens_param=str(gen_ep.get("completion_tokens_param", "max_tokens")),
             dataset_name=ds_name,
             evaluation_id=paths.eval_dir.name,
             progress_label=f"generate:{ds_name}",
@@ -491,6 +582,8 @@ def main() -> None:
             parallel=int(gen_ep["parallel"]),
         )
     log.phase_done(extra=f"datasets={len(generated_dirs)}")
+
+    judge_cache_dir: Path | None = None if args.no_judge_cache else args.judge_cache_dir.resolve()
 
     log.phase_start("Judging")
     for idx, (ds_name, ds_rows) in enumerate(ds_def, 1):
@@ -507,6 +600,8 @@ def main() -> None:
             progress_label=f"judge:{ds_name}",
             progress_every=25,
             parallel=int(judge_ep["parallel"]),
+            cache_dir=judge_cache_dir,
+            completion_tokens_param=str(judge_ep.get("completion_tokens_param", "max_tokens")),
         )
         counts = _counts_from_judgments(judge_out)
         log.info(
@@ -541,9 +636,11 @@ def main() -> None:
         "experiment": exp_dir.name,
         "experiment_dir": str(exp_dir),
         "dataset_dir": str(dataset_dir),
+        "answers_sha256": answers_sha256,
         "policy": "dual_temporal_hash",
+        "approach": approach,
         "temporal_windows": windows,
-        "hash_manifest": str(hash_manifest),
+        "hash_manifest": str(hash_manifest_path_used.resolve()),
         "seed": args.seed,
         "endpoint": gen_ep["name"],
         "judge_endpoint": judge_ep["name"],
@@ -558,6 +655,10 @@ def main() -> None:
             "max_tokens": args.judge_max_tokens,
             "temperature": args.judge_temperature,
             "parallel": int(judge_ep["parallel"]),
+        },
+        "judge_cache": {
+            "enabled": judge_cache_dir is not None,
+            "dir": str(judge_cache_dir) if judge_cache_dir is not None else None,
         },
         "created_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "config_hash_sha256": hashlib.sha256((exp_dir / "training_config.yaml").read_bytes()).hexdigest(),

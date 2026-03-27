@@ -7,7 +7,7 @@ import threading
 import time
 from typing import Any
 
-from training.openai_endpoints import resolve_named_openai_endpoint
+from training.openai_endpoints import completion_token_limit_kwargs, resolve_named_openai_endpoint
 from training.data.select_answer_schema import SELECT_ANSWER_JSON_SCHEMA
 
 
@@ -99,6 +99,7 @@ class OpenAICompatProvider:
         retry_base_seconds: float | None = None
         retry_max_seconds: float | None = None
         retry_jitter_seconds: float | None = None
+        completion_tokens_param = "max_tokens"
         if isinstance(endpoint_name, str) and endpoint_name.strip():
             resolved = resolve_named_openai_endpoint(endpoint_name.strip())
             oc = {
@@ -113,6 +114,7 @@ class OpenAICompatProvider:
             retry_base_seconds = resolved.get("retry_base_seconds")
             retry_max_seconds = resolved.get("retry_max_seconds")
             retry_jitter_seconds = resolved.get("retry_jitter_seconds")
+            completion_tokens_param = str(resolved.get("completion_tokens_param", "max_tokens"))
 
         base_url = oc.get("base_url")
         if not base_url:
@@ -141,6 +143,8 @@ class OpenAICompatProvider:
         self._total_rate_limit_events = 0
         self._total_backoff_seconds = 0.0
         self._total_pacing_wait_seconds = 0.0
+        self._completion_tokens_param = completion_tokens_param
+        self._last_pacer_log_at = 0.0
 
     @property
     def model_display_name(self) -> str:
@@ -195,15 +199,19 @@ class OpenAICompatProvider:
             "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe."
         )
         try:
+            tok = completion_token_limit_kwargs(
+                min(256, int(gen_cfg.get("max_tokens", 512))),
+                self._completion_tokens_param,
+            )
             resp = self._client.chat.completions.create(
                 model=self._model,
                 messages=[
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
-                max_tokens=min(256, gen_cfg.get("max_tokens", 512)),
                 temperature=0.0,
                 response_format=self._response_format(),
+                **tok,
             )
         except Exception as e:
             extra = _openai_compat_error_hints(e)
@@ -253,10 +261,17 @@ class OpenAICompatProvider:
                 self._total_pacing_wait_seconds += wait_s
                 if not reason:
                     reason = "RPM pacing"
-            print(
-                f"  RATE LIMIT PACER: waiting {wait_s:.2f}s due to {reason} (configured endpoint limit).",
-                flush=True,
-            )
+            should_log = False
+            now_for_log = time.monotonic()
+            with self._lock:
+                if now_for_log - self._last_pacer_log_at >= 2.0:
+                    self._last_pacer_log_at = now_for_log
+                    should_log = True
+            if should_log:
+                print(
+                    f"  RATE LIMIT PACER: waiting {wait_s:.2f}s due to {reason} (configured endpoint limit).",
+                    flush=True,
+                )
             time.sleep(wait_s)
 
     def _extract_http_status(self, exc: BaseException) -> int | None:
@@ -322,15 +337,19 @@ class OpenAICompatProvider:
             attempts += 1
             self._sleep_for_pacing(system=system, user=user, gen_cfg=gen_cfg)
             try:
+                tok = completion_token_limit_kwargs(
+                    int(gen_cfg.get("max_tokens", 512)),
+                    self._completion_tokens_param,
+                )
                 resp = self._client.chat.completions.create(
                     model=self._model,
                     messages=[
                         {"role": "system", "content": system},
                         {"role": "user", "content": user},
                     ],
-                    max_tokens=gen_cfg.get("max_tokens", 512),
                     temperature=gen_cfg.get("temperature", 0.1),
                     response_format=self._response_format(),
+                    **tok,
                 )
                 if not resp.choices:
                     raise RuntimeError(f"Completion returned no choices: {resp!r}")

@@ -17,6 +17,11 @@ generation:
   temperature: 0.1
   max_tokens: 2048
 
+# Optional data-quality filter:
+# Drop rows where Stage 3 reasoning indicates non-agent fallback selection:
+# "LLM chose non-agent comment X; fell back to first agent comment Y".
+drop_non_agent_fallback_rows: false
+
 system_prompt_file: select_answer_system.txt
 user_prompt_file: select_answer_user.txt
 

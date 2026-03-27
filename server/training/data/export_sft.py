@@ -1,4 +1,4 @@
-"""Post–stage-3 export: join tickets NDJSON + experiment answers.jsonl → messages JSONL for SFT."""
+"""Post–stage-3 export: join tickets NDJSON + experiment answers.jsonl → generic JSONL for SFT."""
 
 from __future__ import annotations
 
@@ -26,15 +26,13 @@ from training.data.select_answers import (
     load_existing_answers,
 )
 from training.data.split_ndjson import assign_split
-from training.prompts.ticket_user_prompt import format_approach_a, format_approach_b
 from training.zendesk.body_strip import BodyStripConfig, apply_body_strip_to_record, load_body_strip_config, strip_one_text
 
-ApproachName = Literal["A", "B"]
 SplitMode = Literal["hash", "temporal"]
 BucketName = Literal["train", "val", "test"]
 
 # Bump when ``export_manifest.json`` fields change incompatibly.
-EXPORT_MANIFEST_SCHEMA_VERSION = 1
+EXPORT_MANIFEST_SCHEMA_VERSION = 2
 
 
 def _load_yaml_mapping(path: Path) -> dict[str, Any]:
@@ -101,12 +99,11 @@ def _load_agent_ids(path: Path) -> set[int]:
     return out
 
 
-def _build_messages(
+def _build_generic_row(
     ticket_rec: dict[str, Any],
     answer: dict[str, Any],
     *,
     system_text: str,
-    approach: ApproachName,
     y_none: str,
     body_cfg: BodyStripConfig,
     agent_ids: set[int],
@@ -141,14 +138,9 @@ def _build_messages(
     k = idx_val
     # Temporal cut: prompt uses only comments [0, k-1]
     answered = bool(answer.get("answered"))
-
-    if approach == "A":
-        user_content = format_approach_a(ticket, comments, roles, up_to=k)
-    else:
-        ts = answer.get("ticket_summary")
-        if not isinstance(ts, str):
-            ts = ""
-        user_content = format_approach_b(ticket, ts)
+    ts = answer.get("ticket_summary")
+    if not isinstance(ts, str):
+        ts = ""
 
     if answered:
         body_raw = (comments[k].get("body") or "") if k < len(comments) else ""
@@ -158,21 +150,38 @@ def _build_messages(
     else:
         assistant_content = y_none.strip()
 
-    messages: list[dict[str, str]] = [
-        {"role": "system", "content": system_text},
-        {"role": "user", "content": user_content},
-        {"role": "assistant", "content": assistant_content},
-    ]
+    prior_comments: list[dict[str, Any]] = []
+    for i in range(k):
+        if i >= len(comments):
+            break
+        c = comments[i]
+        role = roles[i] if i < len(roles) else "Unknown"
+        body = (c.get("body") or "") if isinstance(c, dict) else ""
+        pub = bool(c.get("public", True)) if isinstance(c, dict) else True
+        prior_comments.append(
+            {
+                "role": role,
+                "public": pub,
+                "body": str(body).strip(),
+            }
+        )
 
-    ticket_prompt = user_content
+    ticket_payload: dict[str, Any] = {
+        "subject": str(ticket.get("subject") or "").strip(),
+        "tags": [],
+        "description": str(ticket.get("description") or "").strip(),
+    }
 
     return {
-        "messages": messages,
+        "system_prompt": system_text,
+        "ticket": ticket_payload,
+        "prior_comments": prior_comments,
+        "ticket_summary": ts.strip(),
+        "assistant_target": assistant_content,
         "ticket_id": tid,
-        "ticket_prompt": ticket_prompt,
-        "approach": approach,
-        "answered": answered,
         "comment_idx": k,
+        "answered": answered,
+        "target_public": bool(comments[k].get("public", True)) if isinstance(comments[k], dict) else True,
     }
 
 
@@ -227,7 +236,6 @@ def run_export_sft(
     *,
     dataset_dir: Path,
     sft_config_path: Path | None,
-    approach: ApproachName,
     answered_only: bool,
     split_mode: SplitMode,
     seed: str,
@@ -318,11 +326,10 @@ def run_export_sft(
                 skipped_as_of += 1
                 continue
 
-        ex = _build_messages(
+        ex = _build_generic_row(
             rec,
             ans,
             system_text=system_text,
-            approach=approach,
             y_none=y_none,
             body_cfg=body_cfg,
             agent_ids=agent_ids,
@@ -391,7 +398,6 @@ def run_export_sft(
         "body_strip_config": str(body_strip_path),
         "system_prompt_file": sys_rel,
         "system_prompt_sha256": system_prompt_sha256,
-        "approach": approach,
         "answered_only": answered_only,
         "split_mode": split_mode,
         "seed": seed,
@@ -421,7 +427,7 @@ def run_export_sft(
     header = format_date_window_header(bounds) if bounds else "(no date_window filter)"
     print(
         f"export-sft: wrote {out_root}/train.jsonl, val.jsonl, test.jsonl "
-        f"(approach {approach}, split {split_mode})\n"
+        f"(generic rows, split {split_mode})\n"
         f"  Date window: {header}\n"
         f"  Counts: train={len(buckets['train'])} val={len(buckets['val'])} test={len(buckets['test'])}\n"
         f"  Skipped: no_ticket={skipped_no_ticket} invalid={skipped_invalid} "

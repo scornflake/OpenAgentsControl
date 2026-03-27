@@ -47,13 +47,19 @@ train_cfg="$exp_dir/training_config.yaml"
 # training_config.yaml fields (minimal):
 # - dataset_dir: path to data/processed/<dataset_id> (relative to server/ is ok)
 # - base_model: Hugging Face model id passed to `training.train sft --model`
+# - approach: prompt mode ("A" or "B") used to materialize messages from generic SFT rows
 # Optional knobs (passed through when present):
 # - epochs, batch, grad_accum, precision (4bit|bf16), rank, max_seq, eval_batch
 dataset_dir="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('dataset_dir',''))" "$train_cfg")"
 base_model="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('base_model',''))" "$train_cfg")"
+approach="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('approach',''))" "$train_cfg")"
 
 [[ -n "$dataset_dir" ]] || { echo "${0:t}: training_config.yaml missing dataset_dir" >&2; exit 1; }
 [[ -n "$base_model" ]] || { echo "${0:t}: training_config.yaml missing base_model" >&2; exit 1; }
+if [[ "$approach" != "A" && "$approach" != "B" ]]; then
+  echo "${0:t}: training_config.yaml must set approach: A|B (got: ${approach:-<missing>})" >&2
+  exit 1
+fi
 
 if [[ "$dataset_dir" != /* ]]; then
   dataset_dir="$HERE/$dataset_dir"
@@ -94,7 +100,7 @@ login(token=token, add_to_git_credential=False)
 print('6-train-sft: Hugging Face hub login OK (HF_TOKEN from .env)', file=sys.stderr)
 "
 
-cmd_args=(--data "$train" --model "$base_model" --output "$default_out")
+cmd_args=(--data "$train" --model "$base_model" --approach "$approach" --output "$default_out")
 
 # Optional config defaults (only pass when present/non-empty).
 eval "$("$PY" -c "import yaml,sys,shlex; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); 

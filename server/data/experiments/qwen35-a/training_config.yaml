@@ -46,21 +46,15 @@ dataset_dir: data/processed/openai-4o
 # base_model: Qwen/Qwen3.5-4B  # Good, but slower to train
 base_model: Qwen/Qwen3.5-0.8B  # Lets see if it works, at all
 approach: A
-# 0.8B bf16 LoRA on ~24GB VRAM: plenty of headroom at 8k context; effective batch 16.
-max_seq: 8192
+# 0.8B bf16 LoRA on ~24GB VRAM.
+max_seq: 6144
 batch: 4
 grad_accum: 4
-eval_batch: 4
-
-# --- 0.8B alternate (from max_seq): shorter context, larger microbatch, same effective batch 16 ---
-# max_seq: 4096
-# batch: 8
-# grad_accum: 2
-# eval_batch: 8
+eval_batch: 1
 
 # --- Qwen3.5-4B on 24GB: uncomment base_model and from max_seq ---
 # base_model: Qwen/Qwen3.5-4B
-# max_seq: 8192
+# max_seq: 4096
 # batch: 2
 # grad_accum: 4
-# eval_batch: 2
+# eval_batch: 1

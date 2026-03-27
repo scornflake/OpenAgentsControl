@@ -30,7 +30,7 @@ def main() -> None:
         description=(
             "Continue LoRA SFT from a previous adapter."
             if cont
-            else "Supervised fine-tuning (LoRA) on messages JSONL."
+            else "Supervised fine-tuning (LoRA) on generic SFT JSONL."
         ),
     )
     parser.add_argument("--model", default="meta-llama/Llama-3.1-8B-Instruct", type=str)
@@ -50,13 +50,19 @@ def main() -> None:
         "--data",
         required=not cont,
         type=str,
-        help="Training JSONL (messages field), e.g. data/experiments/<exp>/sft/train.jsonl",
+        help="Training JSONL (generic Stage-5 schema), e.g. data/experiments/<exp>/sft/train.jsonl",
     )
     parser.add_argument(
         "--new-data",
         default=None,
         type=str,
         help="Alias for --data (continue-sft compatibility).",
+    )
+    parser.add_argument(
+        "--approach",
+        required=True,
+        choices=("A", "B"),
+        help="Prompting approach to materialize training messages from generic rows.",
     )
     parser.add_argument(
         "--replay",
@@ -127,6 +133,7 @@ def main() -> None:
     from training.train.sft_common import SftScheduleConfig, train_and_save_adapter, training_args_kwargs
     from training.train.sft_large_drop import maybe_prompt_large_train_drop
     from training.train.trl_compat import filter_dataset_by_chat_token_length
+    from training.prompts.ticket_user_prompt import build_messages_from_generic_row
     from training.train.unsloth_compat import (
         config_use_bfloat16,
         ensure_hf_tokenizer,
@@ -224,6 +231,25 @@ def main() -> None:
             print(f"Warning: --eval-data not found, skipping eval: {ep}")
 
     hf_tok = ensure_hf_tokenizer(model_name_for_tokenizer, tokenizer)
+    def _row_to_messages(example: dict[str, object]) -> dict[str, object]:
+        try:
+            msgs = build_messages_from_generic_row(example, approach=args.approach)
+        except ValueError as e:
+            tid = example.get("ticket_id")
+            cidx = example.get("comment_idx")
+            raise SystemExit(
+                f"SFT: invalid generic row for approach {args.approach} "
+                f"(ticket_id={tid!r}, comment_idx={cidx!r}): {e}"
+            ) from e
+        return {
+            "messages": msgs,
+            "ticket_prompt": msgs[1]["content"],
+        }
+
+    dataset = dataset.map(_row_to_messages)
+    if eval_ds is not None:
+        eval_ds = eval_ds.map(_row_to_messages)
+
     train_rows_before = len(dataset)
     dataset, skipped_train = filter_dataset_by_chat_token_length(
         dataset,

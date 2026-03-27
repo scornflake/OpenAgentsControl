@@ -25,6 +25,7 @@ the ticket from ``parse_failures.jsonl`` allows a retry.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -49,6 +50,11 @@ from training.data.data_preparation_layout import (
 from training.data.providers import get_provider
 from training.data.select_answer_schema import parse_select_answer_json
 from training.zendesk.authors_config import load_author_map
+
+_NON_AGENT_FALLBACK_REASON_RE = re.compile(
+    r"LLM chose non-agent comment\s+\d+\s*;\s*fell back to first agent comment\s+\d+",
+    re.IGNORECASE,
+)
 
 # ---------------------------------------------------------------------------
 # Config loading
@@ -182,11 +188,10 @@ def build_user_prompt(
     formatted_comments: str,
 ) -> str:
     """Fill user template with ticket thread fields only."""
-    tags = ticket.get("tags") or []
     return template.format(
         subject=ticket.get("subject", ""),
         status=ticket.get("status", ""),
-        tags=", ".join(tags) if tags else "(none)",
+        tags="(none)",
         formatted_comments=formatted_comments,
     )
 
@@ -232,6 +237,21 @@ def answer_row_is_valid_mapping(rec: dict[str, Any]) -> bool:
 
 def ticket_ids_with_valid_mapping(by_ticket: dict[int, dict[str, Any]]) -> set[int]:
     return {tid for tid, rec in by_ticket.items() if answer_row_is_valid_mapping(rec)}
+
+
+def is_non_agent_fallback_row(rec: dict[str, Any]) -> bool:
+    """True when an answer row came from non-agent fallback selection."""
+    if rec.get("source") != "llm":
+        return False
+    reason = rec.get("reasoning")
+    if not isinstance(reason, str):
+        return False
+    return bool(_NON_AGENT_FALLBACK_REASON_RE.search(reason))
+
+
+def should_drop_non_agent_fallback_row(rec: dict[str, Any], *, enabled: bool) -> bool:
+    """Config-gated predicate used before appending to answers.jsonl."""
+    return enabled and is_non_agent_fallback_row(rec)
 
 
 def process_single_ticket(
@@ -436,6 +456,7 @@ def write_summary(
     skipped_no_agent: int,
     parse_failures: int,
     api_failures: int,
+    dropped_non_agent_fallback_rows: int,
     confidence_counts: dict[str, int],
     *,
     not_answered_count: int = 0,
@@ -493,6 +514,7 @@ def write_summary(
         f"- Skipped (no agent comments): {skipped_no_agent}",
         f"- Parse failures (this run): {parse_failures}",
         f"- API failures (this run): {api_failures}",
+        f"- Dropped (non-agent fallback rows): {dropped_non_agent_fallback_rows}",
         f"- Retry attempts (provider): {retry_attempts_total}",
         f"- Rate-limit events (provider): {rate_limit_events_total}",
         f"- Pacing wait seconds (provider): {pacing_wait_seconds_total:.2f}",
@@ -547,6 +569,7 @@ def run_select_answers(
     no_progress: bool = False,
 ) -> int:
     cfg = load_config(config_path)
+    drop_non_agent_fallback_rows = bool(cfg.get("drop_non_agent_fallback_rows", False))
 
     input_path = Path(cfg["input"])
     if not input_path.is_file():
@@ -625,6 +648,7 @@ def run_select_answers(
             limit_note = f"Limit {limit} requested; {len(unmapped)} unmapped ticket(s) to process (all fit under limit)."
 
     print(f"select-answers: experiment '{cfg['experiment']}'")
+    print(f"  Drop non-agent fallback rows: {'on' if drop_non_agent_fallback_rows else 'off'}")
     if bounds is not None:
         print(f"  Date window: {format_date_window_header(bounds)}")
         print(
@@ -700,6 +724,7 @@ def run_select_answers(
     stats_skipped = 0
     stats_parse_fail = 0
     stats_api_fail = 0
+    stats_drop_non_agent_fallback = 0
     mapped_this_run = 0
 
     pbar = tqdm(
@@ -713,19 +738,32 @@ def run_select_answers(
     def _handle_result(
         result: tuple[dict[str, Any] | None, str, list[str], dict[str, Any] | None],
     ) -> None:
-        nonlocal stats_skipped, stats_llm, mapped_this_run, stats_parse_fail, stats_api_fail
+        nonlocal stats_skipped, stats_llm, mapped_this_run, stats_parse_fail, stats_api_fail, stats_drop_non_agent_fallback
         record, outcome, msgs, fail_detail = result
         for m in msgs:
             tqdm.write(m, file=sys.stderr)
+        dropped = False
+        if record is not None and outcome == "llm" and should_drop_non_agent_fallback_row(
+            record,
+            enabled=drop_non_agent_fallback_rows,
+        ):
+            dropped = True
+            stats_drop_non_agent_fallback += 1
+            tqdm.write(
+                f"  DROP ticket {record.get('ticket_id')}: non-agent fallback reasoning row removed by config",
+                file=sys.stderr,
+            )
         if record is not None:
-            append_answer(answers_path, record)
+            if not dropped:
+                append_answer(answers_path, record)
         if outcome == "parse_fail" and fail_detail is not None:
             append_parse_failure(parse_failures_path, fail_detail)
         if outcome == "skip":
             stats_skipped += 1
         elif outcome == "llm":
             stats_llm += 1
-            mapped_this_run += 1
+            if not dropped:
+                mapped_this_run += 1
         elif outcome == "parse_fail":
             stats_parse_fail += 1
         elif outcome == "api_fail":
@@ -736,6 +774,7 @@ def run_select_answers(
             skip=stats_skipped,
             fail=stats_parse_fail,
             api_fail=stats_api_fail,
+            drop=stats_drop_non_agent_fallback,
         )
 
     if parallel_requests == 1:
@@ -797,6 +836,7 @@ def run_select_answers(
         skipped_no_agent=stats_skipped,
         parse_failures=stats_parse_fail,
         api_failures=stats_api_fail,
+        dropped_non_agent_fallback_rows=stats_drop_non_agent_fallback,
         confidence_counts=confidence_counts,
         not_answered_count=not_answered_total,
         limit_note=limit_note,
@@ -816,7 +856,8 @@ def run_select_answers(
     print(
         f"\nselect-answers: done. "
         f"mapped={mapped_this_run} (llm={stats_llm}), "
-        f"skipped={stats_skipped}, parse_failures={stats_parse_fail}, api_failures={stats_api_fail}"
+        f"skipped={stats_skipped}, parse_failures={stats_parse_fail}, "
+        f"api_failures={stats_api_fail}, dropped_non_agent_fallback={stats_drop_non_agent_fallback}"
     )
     print(f"  Answers:  {answers_path}")
     print(f"  Parse failures (JSONL):  {parse_failures_path}")

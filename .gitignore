@@ -29,6 +29,9 @@ build/
 server/models/*
 !server/models/.gitkeep
 
+# Stage 10 judge disk cache (regenerable)
+server/data/eval_cache/
+
 # Experiment training / export artifacts (under data/experiments/<exp>/artifacts/)
 server/data/experiments/*/artifacts/gguf/
 server/data/experiments/*/artifacts/hf-sharded/

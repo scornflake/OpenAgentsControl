@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from training.data import __version__
+from training.data.compare_processed import run_compare_processed
 from training.data.export_sft import parse_as_of_cli, run_export_sft
 from training.data.filter_oversized_processed import run_filter_oversized_processed
 from training.data.select_answers import run_select_answers
@@ -114,7 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ex = sub.add_parser(
         "export-sft",
-        help="After stage 3: join tickets + answers.jsonl → train/val/test messages JSONL (Approach A or B)",
+        help="After stage 3: join tickets + answers.jsonl → train/val/test generic SFT JSONL",
     )
     ex.add_argument(
         "--dataset-dir",
@@ -127,12 +128,6 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="SFT export YAML (default: config/sft_export.yaml)",
-    )
-    ex.add_argument(
-        "--approach",
-        choices=("A", "B"),
-        default="A",
-        help="A = full-thread user prompt; B = ticket_summary-conditioned (default: A)",
     )
     ex.add_argument(
         "--answered-only",
@@ -233,6 +228,40 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fo.set_defaults(_run=_run_filter_oversized_processed_cli)
 
+    cp = sub.add_parser(
+        "compare-processed",
+        help="Stage 4: compare two processed datasets (answers.jsonl) and write an HTML diff report",
+    )
+    cp.add_argument(
+        "--left-dir",
+        type=Path,
+        required=True,
+        help="Left processed dataset folder (e.g. data/processed/openai-4o)",
+    )
+    cp.add_argument(
+        "--right-dir",
+        type=Path,
+        required=True,
+        help="Right processed dataset folder (e.g. data/processed/openai-54mini)",
+    )
+    cp.add_argument(
+        "--left-label",
+        default=None,
+        help="Display label for left dataset (default: left folder name)",
+    )
+    cp.add_argument(
+        "--right-label",
+        default=None,
+        help="Display label for right dataset (default: right folder name)",
+    )
+    cp.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Output report path (default: <left-dir>/compare_<right-label>.html)",
+    )
+    cp.set_defaults(_run=_run_compare_processed_cli)
+
     return p
 
 
@@ -275,7 +304,6 @@ def _run_export_sft(args: argparse.Namespace) -> int:
     return run_export_sft(
         dataset_dir=args.dataset_dir,
         sft_config_path=args.config,
-        approach=args.approach,
         answered_only=args.answered_only,
         split_mode=args.split_mode,
         seed=args.seed,
@@ -285,6 +313,16 @@ def _run_export_sft(args: argparse.Namespace) -> int:
         as_of=as_of,
         out_dir=args.out_dir,
         base_dir=args.base_dir,
+    )
+
+
+def _run_compare_processed_cli(args: argparse.Namespace) -> int:
+    return run_compare_processed(
+        left_dir=args.left_dir,
+        right_dir=args.right_dir,
+        left_label=args.left_label,
+        right_label=args.right_label,
+        out_path=args.out,
     )
 
 

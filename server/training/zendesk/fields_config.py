@@ -178,6 +178,8 @@ def _project_ticket(raw_ticket: dict[str, Any], cfg: FieldsConfig) -> dict[str, 
     base = _project_object(raw_ticket, include_eff, cfg.ticket_required, "ticket")
 
     if not has_via:
+        if "tags" in cfg.ticket_include:
+            base["tags"] = []
         return base
 
     raw_via = raw_ticket.get("via")
@@ -188,6 +190,9 @@ def _project_ticket(raw_ticket: dict[str, Any], cfg: FieldsConfig) -> dict[str, 
         base["via"] = project_via_paths(raw_via, via_paths)
     else:
         base["via"] = raw_via
+
+    if "tags" in cfg.ticket_include:
+        base["tags"] = []
 
     return base
 

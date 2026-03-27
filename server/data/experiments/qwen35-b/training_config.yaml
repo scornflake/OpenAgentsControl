@@ -1,7 +1,7 @@
 dataset_dir: data/processed/openai-4o
 base_model: Qwen/Qwen3.5-0.8B  
 approach: B
-max_seq: 8192
+max_seq: 6144
 batch: 4
 grad_accum: 4
-eval_batch: 4
+eval_batch: 1

@@ -1,5 +1,6 @@
 # Stage 2 projection: whitelist keys copied from raw per-ticket JSON into NDJSON.
 # Same top-level shape as stage 1 (ticket, comments, + root metadata). Omit keys not listed.
+# Global no-tags policy: keep ticket.tags in schema for compatibility, but emitted values are always [].
 # If `required` is omitted under ticket or comments.each, every key in `include` is required in the source.
 #
 # When `via` is listed under ticket.include, use `via_pick` (dot paths relative to ticket.via) to keep only

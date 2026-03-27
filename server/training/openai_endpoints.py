@@ -70,6 +70,37 @@ def _parse_rate_limit(
     )
 
 
+VALID_COMPLETION_TOKENS_PARAMS = frozenset({"max_tokens", "max_completion_tokens"})
+
+
+def _parse_completion_tokens_param(
+    value: Any,
+    *,
+    endpoint_name: str,
+    reg_path: Path,
+) -> str:
+    """Which Chat Completions API field carries the output token budget (server-specific)."""
+    if value is None:
+        return "max_tokens"
+    if isinstance(value, str):
+        s = value.strip()
+        if s in VALID_COMPLETION_TOKENS_PARAMS:
+            return s
+    raise SystemExit(
+        f"openai-endpoints: endpoint '{endpoint_name}' has invalid 'completion_tokens_param' in {reg_path} "
+        f"(expected 'max_tokens' or 'max_completion_tokens', got {value!r})"
+    )
+
+
+def completion_token_limit_kwargs(limit: int, completion_tokens_param: str) -> dict[str, int]:
+    """Build kwargs for chat.completions.create for the output token limit."""
+    if completion_tokens_param == "max_completion_tokens":
+        return {"max_completion_tokens": limit}
+    if completion_tokens_param == "max_tokens":
+        return {"max_tokens": limit}
+    raise ValueError(f"invalid completion_tokens_param: {completion_tokens_param!r}")
+
+
 def _parse_number(
     value: Any,
     *,
@@ -220,12 +251,18 @@ def resolve_named_openai_endpoint(
             f"openai-endpoints: endpoint '{endpoint_name}' has invalid 'parallel' in {reg['path']} "
             f"(expected positive integer, got {parallel_raw!r})"
         )
+    completion_tokens_param = _parse_completion_tokens_param(
+        entry.get("completion_tokens_param"),
+        endpoint_name=endpoint_name,
+        reg_path=reg["path"],
+    )
     return {
         "name": endpoint_name,
         "base_url": base_url,
         "api_key": api_key,
         "model": model,
         "parallel": parallel_raw,
+        "completion_tokens_param": completion_tokens_param,
         "rate_limit_rpm": rate_limit_rpm,
         "rate_limit_tpm": rate_limit_tpm,
         "retry_max_retries": retry_max_retries,

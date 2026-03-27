@@ -1,6 +1,7 @@
 """Interactive chat with a model under ``data/experiments/<exp>/artifacts/``.
 
-Uses ``sft/export_manifest.json`` (stage 5) so system + user prompts match training.
+Uses experiment ``training_config.yaml`` approach (A/B) and ``sft/export_manifest.json``
+for system prompt provenance.
 
 CLI: ``python -m training.train chat --experiment <name>``
 """
@@ -55,7 +56,7 @@ def resolve_experiment_dir(artifacts: Path) -> Path:
     return artifacts
 
 
-def load_export_manifest(experiment_dir: Path) -> dict[str, Any]:
+def load_training_context(experiment_dir: Path) -> tuple[dict[str, Any], str]:
     here = _here()
 
     train_cfg = experiment_dir / "training_config.yaml"
@@ -65,6 +66,9 @@ def load_export_manifest(experiment_dir: Path) -> dict[str, Any]:
     cfg = yaml.safe_load(train_cfg.read_text(encoding="utf-8"))
     if not isinstance(cfg, dict):
         raise SystemExit(f"chat: invalid training_config.yaml (not a YAML mapping): {train_cfg}")
+    approach = cfg.get("approach")
+    if approach not in ("A", "B"):
+        raise SystemExit(f"chat: training_config.yaml must set approach: A|B (got {approach!r})")
     raw_dataset_dir = cfg.get("dataset_dir")
     if not isinstance(raw_dataset_dir, str) or not raw_dataset_dir.strip():
         raise SystemExit(f"chat: training_config.yaml missing dataset_dir: {train_cfg}")
@@ -82,7 +86,7 @@ def load_export_manifest(experiment_dir: Path) -> dict[str, Any]:
     data = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise SystemExit(f"chat: invalid manifest (not an object): {p}")
-    return data
+    return data, approach
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -194,9 +198,9 @@ def _run_hf_chat(
     temperature: float,
     here: Path,
     manifest: dict[str, Any],
+    approach: str,
     debug_prompt: bool,
     subject: str,
-    tags_csv: str | None,
     summary_one_shot: str | None,
     user_file: Path | None,
     stdin_user: bool,
@@ -206,14 +210,10 @@ def _run_hf_chat(
 
     from training.prompts.ticket_user_prompt import format_approach_b, ticket_stub
 
-    approach = manifest.get("approach")
-    if approach not in ("A", "B"):
-        raise SystemExit(f"chat: unsupported manifest approach: {approach!r} (expected A or B)")
-
     system_text = load_system_prompt(here, manifest)
 
     print(f"chat: loading {model_dir} …", file=sys.stderr)
-    tok = AutoTokenizer.from_pretrained(str(model_dir), trust_remote_code=True)
+    tok = AutoTokenizer.from_pretrained(str(model_dir), trust_remote_code=True, fix_mistral_regex=True)
     try:
         model = AutoModelForCausalLM.from_pretrained(
             str(model_dir),
@@ -234,8 +234,6 @@ def _run_hf_chat(
     if getattr(tok, "pad_token", None) is None:
         tok.pad_token = tok.eos_token
 
-    tags_list = [t.strip() for t in (tags_csv or "").split(",") if t.strip()]
-
     one_shot = (user_file is not None) or stdin_user or (summary_one_shot is not None)
 
     if approach == "A" and not one_shot:
@@ -247,7 +245,7 @@ def _run_hf_chat(
     elif approach == "B" and not one_shot:
         print(
             "chat: Approach B — enter Problem summary text; "
-            f"{_END_MARKER} on its own line. Subject/tags from --subject / --tags for this session.",
+            f"{_END_MARKER} on its own line. Subject from --subject for this session.",
             file=sys.stderr,
         )
 
@@ -270,7 +268,7 @@ def _run_hf_chat(
                     continue
         elif approach == "B":
             if summary_one_shot is not None:
-                user_text = format_approach_b(ticket_stub(subject=subject, tags=tags_list), summary_one_shot)
+                user_text = format_approach_b(ticket_stub(subject=subject), summary_one_shot)
             else:
                 try:
                     summary = _read_multiline_input()
@@ -279,7 +277,7 @@ def _run_hf_chat(
                     break
                 if not summary:
                     continue
-                user_text = format_approach_b(ticket_stub(subject=subject, tags=tags_list), summary)
+                user_text = format_approach_b(ticket_stub(subject=subject), summary)
         else:
             raise SystemExit(f"chat: unsupported approach {approach!r}")
 
@@ -320,7 +318,7 @@ def _load_hf_model_and_tokenizer(model_dir: Path) -> tuple[Any, Any]:
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     print(f"chat: loading {model_dir} ...", file=sys.stderr)
-    tok = AutoTokenizer.from_pretrained(str(model_dir), trust_remote_code=True)
+    tok = AutoTokenizer.from_pretrained(str(model_dir), trust_remote_code=True, fix_mistral_regex=True)
     try:
         model = AutoModelForCausalLM.from_pretrained(
             str(model_dir),
@@ -406,9 +404,9 @@ def _run_hf_web(
     @app.get("/api/meta")
     def meta() -> dict[str, Any]:
         if approach == "A":
-            fields = ["subject", "tags", "request", "user_text_override"]
+            fields = ["subject", "request", "user_text_override"]
         elif approach == "B":
-            fields = ["subject", "tags", "summary"]
+            fields = ["subject", "summary"]
         else:
             raise HTTPException(status_code=500, detail=f"Unsupported approach {approach!r}")
         return {
@@ -424,7 +422,6 @@ def _run_hf_web(
     @app.post("/api/chat")
     def chat(req: dict[str, Any] = Body(default_factory=dict)) -> dict[str, Any]:
         subject = str(req.get("subject") or "")
-        tags_csv = str(req.get("tags") or "")
         request_text = str(req.get("request") or "")
         summary = str(req.get("summary") or "")
         user_text_override = str(req.get("user_text_override") or "")
@@ -442,7 +439,6 @@ def _run_hf_web(
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="temperature must be a number.")
 
-        tags_list = [t.strip() for t in tags_csv.split(",") if t.strip()]
         if approach == "A":
             if user_text_override.strip():
                 user_text = user_text_override.strip()
@@ -451,14 +447,13 @@ def _run_hf_web(
                     raise HTTPException(status_code=400, detail="Approach A requires Request.")
                 user_text = format_approach_a_web(
                     subject=subject,
-                    tags=tags_list,
                     request=request_text,
                 )
         elif approach == "B":
             if not summary.strip():
                 raise HTTPException(status_code=400, detail="Approach B requires Problem summary.")
             user_text = format_approach_b(
-                ticket_stub(subject=subject, tags=tags_list),
+                ticket_stub(subject=subject),
                 summary,
             )
         else:
@@ -508,11 +503,6 @@ def main() -> None:
         help="Approach B: ticket subject (optional)",
     )
     p.add_argument(
-        "--tags",
-        default=None,
-        help="Approach B: comma-separated tags (optional)",
-    )
-    p.add_argument(
         "--summary",
         default=None,
         metavar="TEXT",
@@ -534,7 +524,7 @@ def main() -> None:
     here = _here()
     artifacts = resolve_artifacts_dir(args.experiment)
     exp_dir = resolve_experiment_dir(artifacts)
-    manifest = load_export_manifest(exp_dir)
+    manifest, approach = load_training_context(exp_dir)
 
     target, kind = pick_inference_target(artifacts)
     if kind == "gguf":
@@ -551,9 +541,6 @@ def main() -> None:
     if args.web:
         if args.summary is not None or args.user_file is not None or args.stdin_user:
             raise SystemExit("chat: --summary/--user-file/--stdin-user are terminal-only options. Use --no-web.")
-        approach = manifest.get("approach")
-        if approach not in ("A", "B"):
-            raise SystemExit(f"chat: unsupported manifest approach: {approach!r} (expected A or B)")
         system_text = load_system_prompt(here, manifest)
         _run_hf_web(
             model_dir=target,
@@ -572,9 +559,9 @@ def main() -> None:
         temperature=args.temperature,
         here=here,
         manifest=manifest,
+        approach=approach,
         debug_prompt=args.debug_prompt,
         subject=args.subject,
-        tags_csv=args.tags,
         summary_one_shot=args.summary,
         user_file=args.user_file,
         stdin_user=args.stdin_user,

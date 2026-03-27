@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 import json
 import os
+import secrets
 import time
 from pathlib import Path
 from typing import Any
 
+from training.openai_endpoints import completion_token_limit_kwargs
+
 JUDGMENT_SCHEMA_VERSION = 2
+JUDGE_PROMPT_VERSION = 1
 VALID_WINNERS = {"A", "B", "TIE"}
 SCORE_KEYS = (
     "relevance_correctness",
@@ -91,6 +96,63 @@ def parse_judgment_json(raw: str) -> dict[str, Any]:
     }
 
 
+def judge_prompt_fingerprint(prompt_template: str) -> str:
+    return hashlib.sha256(prompt_template.encode("utf-8")).hexdigest()
+
+
+def judge_cache_key(
+    *,
+    judge_model: str,
+    max_tokens: int,
+    temperature: float,
+    ticket: str,
+    gold: str,
+    generated: str,
+    prompt_template: str,
+    completion_tokens_param: str = "max_tokens",
+) -> str:
+    payload = {
+        "v": JUDGE_PROMPT_VERSION,
+        "p": judge_prompt_fingerprint(prompt_template),
+        "model": judge_model,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "ctp": completion_tokens_param,
+        "ticket": ticket,
+        "gold": gold,
+        "generated": generated,
+    }
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def read_judge_cache(cache_dir: Path, key: str) -> str | None:
+    path = cache_dir / key[:2] / f"{key}.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+    raw = data.get("raw")
+    return raw if isinstance(raw, str) else None
+
+
+def write_judge_cache(cache_dir: Path, key: str, raw: str) -> None:
+    path = cache_dir / key[:2] / f"{key}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{secrets.token_hex(8)}.tmp"
+    try:
+        tmp.write_text(json.dumps({"raw": raw}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
 def score_with_judge(
     client: Any,
     model: str,
@@ -101,16 +163,37 @@ def score_with_judge(
     prompt_template: str = JUDGE_PROMPT,
     max_tokens: int = 300,
     temperature: float = 0.0,
+    cache_dir: Path | None = None,
+    completion_tokens_param: str = "max_tokens",
 ) -> str:
+    key: str | None = None
+    if cache_dir is not None:
+        key = judge_cache_key(
+            judge_model=model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            ticket=ticket,
+            gold=gold,
+            generated=generated,
+            prompt_template=prompt_template,
+            completion_tokens_param=completion_tokens_param,
+        )
+        hit = read_judge_cache(cache_dir, key)
+        if hit is not None:
+            return hit
     prompt = prompt_template.format(ticket=ticket, gold=gold, generated=generated)
+    tok = completion_token_limit_kwargs(max_tokens, completion_tokens_param)
     resp = client.chat.completions.create(
         model=model,
         messages=[{"role": "user", "content": prompt}],
-        max_tokens=max_tokens,
         temperature=temperature,
+        **tok,
     )
     content = resp.choices[0].message.content
-    return (content or "").strip()
+    out = (content or "").strip()
+    if cache_dir is not None and key is not None:
+        write_judge_cache(cache_dir, key, out)
+    return out
 
 
 def run_judge(
@@ -126,6 +209,8 @@ def run_judge(
     progress_label: str = "judge",
     progress_every: int = 25,
     parallel: int = 1,
+    cache_dir: Path | None = None,
+    completion_tokens_param: str = "max_tokens",
 ) -> Path:
     if not api_key:
         raise SystemExit("Set OPENAI_API_KEY or pass --api-key")
@@ -162,6 +247,8 @@ def run_judge(
                 prompt_template=prompt_template,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                cache_dir=cache_dir,
+                completion_tokens_param=completion_tokens_param,
             )
             parsed = parse_judgment_json(judgment)
             row: dict[str, Any] = {
@@ -246,6 +333,25 @@ def main() -> None:
         default=1,
         help="Max in-flight requests (default: 1)",
     )
+    here = Path(__file__).resolve().parents[2]
+    default_cache = here / "data" / "eval_cache" / "judge"
+    parser.add_argument(
+        "--judge-cache-dir",
+        type=Path,
+        default=default_cache,
+        help=f"Disk cache for judge raw JSON (default: {default_cache})",
+    )
+    parser.add_argument(
+        "--no-judge-cache",
+        action="store_true",
+        help="Disable judge disk cache",
+    )
+    parser.add_argument(
+        "--judge-completion-tokens-param",
+        default="max_tokens",
+        choices=("max_tokens", "max_completion_tokens"),
+        help="Chat completions field for output limit (gpt-5.x needs max_completion_tokens)",
+    )
     args = parser.parse_args()
 
     if args.experiment_dir:
@@ -260,6 +366,8 @@ def main() -> None:
             "judge: pass --experiment-dir data/experiments/<exp>, or both --generations-dir and --output"
         )
 
+    cache_dir: Path | None = None if args.no_judge_cache else args.judge_cache_dir.resolve()
+
     run_judge(
         gen_dir=gen_dir,
         out_path=out_path,
@@ -269,6 +377,8 @@ def main() -> None:
         max_tokens=args.max_tokens,
         temperature=args.temperature,
         parallel=args.parallel,
+        cache_dir=cache_dir,
+        completion_tokens_param=args.judge_completion_tokens_param,
     )
 
 

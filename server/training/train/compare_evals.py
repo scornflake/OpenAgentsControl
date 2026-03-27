@@ -16,6 +16,8 @@ from openai import OpenAI
 from training.train.evaluation_report_html import write_comparison_html
 from training.train.judge import parse_judgment_json, score_with_judge
 
+VALID_JUDGE_COMPLETION_TOKENS = frozenset({"max_tokens", "max_completion_tokens"})
+
 
 class Stage10Logger:
     def __init__(self) -> None:
@@ -143,6 +145,21 @@ def main() -> None:
     p.add_argument("--api-key", default="", help="API key (or OPENAI_API_KEY)")
     p.add_argument("--max-tokens", type=int, default=300, help="Judge max output tokens")
     p.add_argument("--temperature", type=float, default=0.0, help="Judge temperature")
+    here = Path(__file__).resolve().parents[2]
+    default_judge_cache = here / "data" / "eval_cache" / "judge"
+    p.add_argument(
+        "--judge-cache-dir",
+        type=Path,
+        default=default_judge_cache,
+        help=f"Disk cache for judge API responses (default: {default_judge_cache})",
+    )
+    p.add_argument("--no-judge-cache", action="store_true", help="Disable judge disk cache")
+    p.add_argument(
+        "--judge-completion-tokens-param",
+        default="max_tokens",
+        choices=sorted(VALID_JUDGE_COMPLETION_TOKENS),
+        help="Chat completions field for output token limit (gpt-5.x needs max_completion_tokens)",
+    )
     args = p.parse_args()
     run_started = time.monotonic()
 
@@ -152,6 +169,7 @@ def main() -> None:
     if not api_key:
         raise SystemExit("compare-evals: missing API key")
     client = OpenAI(base_url=base_url, api_key=api_key)
+    judge_cache_dir: Path | None = None if args.no_judge_cache else args.judge_cache_dir.resolve()
 
     left = Path(args.left).resolve()
     right = Path(args.right).resolve()
@@ -204,6 +222,8 @@ def main() -> None:
                     prompt_template=COMPARE_PROMPT,
                     max_tokens=args.max_tokens,
                     temperature=args.temperature,
+                    cache_dir=judge_cache_dir,
+                    completion_tokens_param=args.judge_completion_tokens_param,
                 )
                 parsed = parse_judgment_json(judgment)
                 w = parsed.get("winner")
@@ -251,6 +271,11 @@ def main() -> None:
         "left_eval": str(left),
         "right_eval": str(right),
         "judge_model": args.judge_model,
+        "judge_completion_tokens_param": args.judge_completion_tokens_param,
+        "judge_cache": {
+            "enabled": judge_cache_dir is not None,
+            "dir": str(judge_cache_dir) if judge_cache_dir is not None else None,
+        },
         "created_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     (comp_dir / "comparison_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

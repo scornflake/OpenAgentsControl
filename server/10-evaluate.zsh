@@ -1,6 +1,8 @@
 #!/usr/bin/env zsh
 # Stage 10 — Evaluate an experiment into data/evaluations/<experiment>-N with HTML output.
 # Runs dual temporal+hash datasets, generation, judge scoring, and writes evaluation.html.
+# Frozen hash benchmark: data/evaluations/hash_benchmarks/<answers_sha256>.json (from dataset sft/export_manifest.json).
+# Judge disk cache: data/eval_cache/judge/ (disable with --no-judge-cache).
 #
 # Usage:
 #   ./10-evaluate.zsh <experiment> --endpoint <generation-endpoint-name> [--judge-endpoint <judge-endpoint-name>] [extra evaluate args...]

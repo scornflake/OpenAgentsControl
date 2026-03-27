@@ -23,6 +23,13 @@ generation:
   temperature: 0.1
   max_tokens: 512
 
+# Optional data-quality filter:
+# When true, rows with reasoning like
+# "LLM chose non-agent comment X; fell back to first agent comment Y"
+# are dropped from answers.jsonl (X/Y are variable indices).
+# Useful when fallback selects empty/private agent notes.
+drop_non_agent_fallback_rows: false
+
 system_prompt_file: config/prompts/select_answer_system.txt
 user_prompt_file: config/prompts/select_answer_user.txt
 

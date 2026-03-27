@@ -9,7 +9,9 @@ from training.data.select_answers import (
     answer_row_is_valid_mapping,
     build_system_prompt,
     build_user_prompt,
+    is_non_agent_fallback_row,
     parse_llm_response,
+    should_drop_non_agent_fallback_row,
     ticket_ids_with_valid_mapping,
 )
 
@@ -113,6 +115,44 @@ class AnswerRowValidMappingTests(unittest.TestCase):
         self.assertEqual(ticket_ids_with_valid_mapping(by_t), {10})
 
 
+class NonAgentFallbackRowTests(unittest.TestCase):
+    def test_matches_variable_indices(self) -> None:
+        rec = {
+            "source": "llm",
+            "reasoning": "LLM chose non-agent comment 9; fell back to first agent comment 1",
+        }
+        self.assertTrue(is_non_agent_fallback_row(rec))
+
+    def test_matches_different_indices_and_case(self) -> None:
+        rec = {
+            "source": "llm",
+            "reasoning": "llm chose non-agent comment 42; fell back to first agent comment 7",
+        }
+        self.assertTrue(is_non_agent_fallback_row(rec))
+
+    def test_non_matching_reasoning(self) -> None:
+        rec = {
+            "source": "llm",
+            "reasoning": "Model selected strongest agent clarification directly.",
+        }
+        self.assertFalse(is_non_agent_fallback_row(rec))
+
+    def test_non_llm_source_not_matched(self) -> None:
+        rec = {
+            "source": "manual",
+            "reasoning": "LLM chose non-agent comment 9; fell back to first agent comment 1",
+        }
+        self.assertFalse(is_non_agent_fallback_row(rec))
+
+    def test_should_drop_respects_toggle(self) -> None:
+        rec = {
+            "source": "llm",
+            "reasoning": "LLM chose non-agent comment 9; fell back to first agent comment 1",
+        }
+        self.assertTrue(should_drop_non_agent_fallback_row(rec, enabled=True))
+        self.assertFalse(should_drop_non_agent_fallback_row(rec, enabled=False))
+
+
 class BuildPromptTests(unittest.TestCase):
     def test_system_agent_comment_indices_and_json_braces(self) -> None:
         template = 'Allowlist: {agent_comment_indices}\nExample: {{"answered":true}}'
@@ -132,7 +172,8 @@ class BuildPromptTests(unittest.TestCase):
             "Comment 0 [Agent]: hi",
         )
         self.assertIn("Comment 0 [Agent]: hi", out)
-        self.assertIn("Tags: a", out)
+        self.assertIn("Tags: (none)", out)
+        self.assertNotIn("Tags: a", out)
         self.assertIn("Subj: S", out)
         self.assertIn("Status: open", out)
 

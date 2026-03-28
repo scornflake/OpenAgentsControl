@@ -56,7 +56,7 @@ def resolve_experiment_dir(artifacts: Path) -> Path:
     return artifacts
 
 
-def load_training_context(experiment_dir: Path) -> tuple[dict[str, Any], str]:
+def load_training_context(experiment_dir: Path) -> tuple[dict[str, Any], str, bool]:
     here = _here()
 
     train_cfg = experiment_dir / "training_config.yaml"
@@ -86,7 +86,12 @@ def load_training_context(experiment_dir: Path) -> tuple[dict[str, Any], str]:
     data = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise SystemExit(f"chat: invalid manifest (not an object): {p}")
-    return data, approach
+    raw_enable_thinking = cfg.get("enable_thinking", False)
+    if not isinstance(raw_enable_thinking, bool):
+        raise SystemExit(
+            f"chat: training_config.yaml enable_thinking must be true/false (got {raw_enable_thinking!r})"
+        )
+    return data, approach, raw_enable_thinking
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -196,6 +201,7 @@ def _run_hf_chat(
     *,
     max_new_tokens: int,
     temperature: float,
+    enable_thinking: bool,
     here: Path,
     manifest: dict[str, Any],
     approach: str,
@@ -213,6 +219,7 @@ def _run_hf_chat(
         messages_for_inference,
         ticket_stub,
     )
+    from training.train.chat_template_compat import apply_chat_template_with_thinking
 
     system_text = load_system_prompt(here, manifest)
 
@@ -330,10 +337,12 @@ def _run_hf_chat(
                 ticket=ticket_o,
                 prior_comments=prior_o,
             )
-            prompt = tok.apply_chat_template(
+            prompt = apply_chat_template_with_thinking(
+                tok,
                 messages,
                 tokenize=False,
                 add_generation_prompt=True,
+                enable_thinking=enable_thinking,
             )
             if debug_prompt:
                 print("chat: --- prompt (debug) ---\n", prompt, "\nchat: --- end prompt ---", file=sys.stderr, sep="")
@@ -372,10 +381,12 @@ def _run_hf_chat(
                 ticket=ticket_stub(subject=subject),
                 ticket_summary=summary,
             )
-            prompt = tok.apply_chat_template(
+            prompt = apply_chat_template_with_thinking(
+                tok,
                 messages,
                 tokenize=False,
                 add_generation_prompt=True,
+                enable_thinking=enable_thinking,
             )
             if debug_prompt:
                 print("chat: --- prompt (debug) ---\n", prompt, "\nchat: --- end prompt ---", file=sys.stderr, sep="")
@@ -402,10 +413,12 @@ def _run_hf_chat(
             {"role": "system", "content": system_text},
             {"role": "user", "content": user_text},
         ]
-        prompt = tok.apply_chat_template(
+        prompt = apply_chat_template_with_thinking(
+            tok,
             messages,
             tokenize=False,
             add_generation_prompt=True,
+            enable_thinking=enable_thinking,
         )
         if debug_prompt:
             print("chat: --- prompt (debug) ---\n", prompt, "\nchat: --- end prompt ---", file=sys.stderr, sep="")
@@ -492,6 +505,7 @@ def _generate_reply(
     user_text: str,
     max_new_tokens: int,
     temperature: float,
+    enable_thinking: bool,
 ) -> str:
     return _generate_reply_messages(
         model=model,
@@ -502,6 +516,7 @@ def _generate_reply(
         ],
         max_new_tokens=max_new_tokens,
         temperature=temperature,
+        enable_thinking=enable_thinking,
     )
 
 
@@ -528,13 +543,17 @@ def _generate_reply_messages(
     messages: list[dict[str, str]],
     max_new_tokens: int,
     temperature: float,
+    enable_thinking: bool,
 ) -> str:
     import torch
+    from training.train.chat_template_compat import apply_chat_template_with_thinking
 
-    prompt = tok.apply_chat_template(
+    prompt = apply_chat_template_with_thinking(
+        tok,
         messages,
         tokenize=False,
         add_generation_prompt=True,
+        enable_thinking=enable_thinking,
     )
     inputs = tok(prompt, return_tensors="pt")
     dev = next(model.parameters()).device
@@ -559,6 +578,7 @@ def _run_hf_web(
     system_text: str,
     max_new_tokens: int,
     temperature: float,
+    enable_thinking: bool,
     host: str,
     port: int,
 ) -> None:
@@ -597,6 +617,7 @@ def _run_hf_web(
         return {
             "approach": approach,
             "system_prompt": system_text,
+            "enable_thinking": enable_thinking,
             "fields": fields,
             "defaults": {
                 "max_new_tokens": max_new_tokens,
@@ -651,6 +672,7 @@ def _run_hf_web(
                 user_text=user_text,
                 max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
                 temperature=req_temperature if req_temperature is not None else temperature,
+                enable_thinking=enable_thinking,
             )
             return {"reply": reply, "user_text": user_text}
         elif approach == "C":
@@ -671,6 +693,7 @@ def _run_hf_web(
                     messages=chat_msgs,
                     max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
                     temperature=req_temperature if req_temperature is not None else temperature,
+                    enable_thinking=enable_thinking,
                 )
                 return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
             if customer_message:
@@ -695,6 +718,7 @@ def _run_hf_web(
                     messages=chat_msgs,
                     max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
                     temperature=req_temperature if req_temperature is not None else temperature,
+                    enable_thinking=enable_thinking,
                 )
                 return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
             if not ticket_json.strip() or not prior_comments_json.strip():
@@ -724,6 +748,7 @@ def _run_hf_web(
                 messages=chat_msgs,
                 max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
                 temperature=req_temperature if req_temperature is not None else temperature,
+                enable_thinking=enable_thinking,
             )
             return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
         elif approach == "D":
@@ -741,6 +766,7 @@ def _run_hf_web(
                 messages=chat_msgs,
                 max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
                 temperature=req_temperature if req_temperature is not None else temperature,
+                enable_thinking=enable_thinking,
             )
             return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
         else:
@@ -753,6 +779,7 @@ def _run_hf_web(
             user_text=user_text,
             max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
             temperature=req_temperature if req_temperature is not None else temperature,
+            enable_thinking=enable_thinking,
         )
         return {"reply": reply, "user_text": user_text}
 
@@ -811,7 +838,7 @@ def main() -> None:
     here = _here()
     artifacts = resolve_artifacts_dir(args.experiment)
     exp_dir = resolve_experiment_dir(artifacts)
-    manifest, approach = load_training_context(exp_dir)
+    manifest, approach, enable_thinking = load_training_context(exp_dir)
 
     target, kind = pick_inference_target(artifacts)
     if kind == "gguf":
@@ -835,6 +862,7 @@ def main() -> None:
             system_text=system_text,
             max_new_tokens=args.max_new_tokens,
             temperature=args.temperature,
+            enable_thinking=enable_thinking,
             host=args.web_host,
             port=args.web_port,
         )
@@ -844,6 +872,7 @@ def main() -> None:
         target,
         max_new_tokens=args.max_new_tokens,
         temperature=args.temperature,
+        enable_thinking=enable_thinking,
         here=here,
         manifest=manifest,
         approach=approach,

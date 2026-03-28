@@ -65,6 +65,7 @@ if cfg.get('precision') is not None:
 # - write_sharegpt: optional true|false — pass --write-sharegpt / --no-write-sharegpt (omit for approach defaults: C/D write audit JSONL)
 # Optional knobs (passed through when present):
 # - epochs, batch, grad_accum, base_load (base load: 4bit|non_quantized — see docs/training/terms.md), rank, max_seq, eval_batch
+# - enable_thinking: optional true|false — pass --enable-thinking / --no-enable-thinking
 dataset_dir="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('dataset_dir',''))" "$train_cfg")"
 base_model="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('base_model',''))" "$train_cfg")"
 approach="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('approach',''))" "$train_cfg")"
@@ -131,6 +132,7 @@ pr('rank', cfg.get('rank'))
 pr('max_seq', cfg.get('max_seq'))
 pr('eval_batch', cfg.get('eval_batch'))
 pr('base_load', cfg.get('base_load'))
+pr('enable_thinking', cfg.get('enable_thinking'))
 pr('write_sharegpt', cfg.get('write_sharegpt'))" "$train_cfg")"
 
 if [[ -n "$epochs" ]]; then cmd_args+=(--epochs "$epochs"); fi
@@ -140,6 +142,13 @@ if [[ -n "$rank" ]]; then cmd_args+=(--rank "$rank"); fi
 if [[ -n "$max_seq" ]]; then cmd_args+=(--max-seq "$max_seq"); fi
 if [[ -n "$eval_batch" ]]; then cmd_args+=(--eval-batch "$eval_batch"); fi
 if [[ -n "$base_load" ]]; then cmd_args+=(--base-load "$base_load"); fi
+if [[ -n "$enable_thinking" ]]; then
+  if [[ "$enable_thinking" == "True" ]]; then
+    cmd_args+=(--enable-thinking)
+  elif [[ "$enable_thinking" == "False" ]]; then
+    cmd_args+=(--no-enable-thinking)
+  fi
+fi
 if [[ -n "$write_sharegpt" ]]; then
   if [[ "$write_sharegpt" == "True" ]]; then
     cmd_args+=(--write-sharegpt)

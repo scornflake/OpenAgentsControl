@@ -46,6 +46,7 @@
 dataset_dir: data/processed/openai-54mini
 # base_model: Qwen/Qwen3.5-9B  # Doesn't fit on 3090
 approach: A
+enable_thinking: false
 
 # --- Qwen3.5-4B on 24GB: uncomment base_model and from max_seq ---
 base_model: Qwen/Qwen3.5-4B

@@ -1,0 +1,39 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "SFT: qwen35-c (debug, matches 6-train-sft.zsh)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "training.train",
+      "cwd": "${workspaceFolder}/server",
+      "python": "${workspaceFolder}/server/.venv/bin/python",
+      "args": [
+        "sft",
+        "--data",
+        "${workspaceFolder}/server/data/processed/openai-54mini/sft/train.jsonl",
+        "--eval-data",
+        "${workspaceFolder}/server/data/processed/openai-54mini/sft/val.jsonl",
+        "--model",
+        "Qwen/Qwen3.5-0.8B",
+        "--approach",
+        "C",
+        "--output",
+        "${workspaceFolder}/server/data/experiments/qwen35-c/artifacts",
+        "--max-seq",
+        "6144",
+        "--batch",
+        "4",
+        "--grad-accum",
+        "4",
+        "--eval-batch",
+        "1"
+      ],
+      "envFile": "${workspaceFolder}/server/.env",
+      "env": {
+        "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
+      },
+      "console": "integratedTerminal"
+    }
+  ]
+}

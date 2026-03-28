@@ -161,6 +161,12 @@ def main() -> None:
         help="Max sequence length after chat templating; longer examples are dropped (not truncated).",
     )
     parser.add_argument(
+        "--enable-thinking",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Pass enable_thinking to chat template rendering when the tokenizer/template supports it.",
+    )
+    parser.add_argument(
         "--base-load",
         default=None,
         dest="base_load",
@@ -348,6 +354,7 @@ def main() -> None:
         tokenizer=hf_tok,
         field="messages",
         max_seq_length=args.max_seq,
+        enable_thinking=bool(args.enable_thinking),
     )
     maybe_prompt_large_train_drop(
         skipped_train=skipped_train,
@@ -382,6 +389,7 @@ def main() -> None:
             tokenizer=hf_tok,
             field="messages",
             max_seq_length=args.max_seq,
+            enable_thinking=bool(args.enable_thinking),
         )
         if len(eval_ds) == 0:
             print(
@@ -432,6 +440,7 @@ def main() -> None:
         training_args_kwargs_dict=ta,
         max_seq_length=args.max_seq,
         output_dir=output_dir,
+        enable_thinking=bool(args.enable_thinking),
         resume_from_checkpoint=resume_from_checkpoint,
     )
 
@@ -450,6 +459,7 @@ def main() -> None:
         "eval_batch": args.eval_batch,
         "rank": args.rank,
         "max_seq": args.max_seq,
+        "enable_thinking": bool(args.enable_thinking),
         "train_rows_before": train_rows_before,
         "train_rows": len(dataset),
         "skipped_train": skipped_train,

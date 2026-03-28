@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from training.train.chat_template_compat import apply_chat_template_with_thinking
 from training.train.unsloth_compat import ensure_hf_tokenizer
 
 
@@ -35,6 +36,7 @@ def filter_dataset_by_chat_token_length(
     tokenizer: Any,
     field: str,
     max_seq_length: int,
+    enable_thinking: bool = False,
 ) -> tuple[Any, int]:
     """Drop rows whose chat-templated token length exceeds ``max_seq_length``.
 
@@ -47,10 +49,12 @@ def filter_dataset_by_chat_token_length(
 
     def _keep(example: dict) -> bool:
         messages = example[field]
-        text = tokenizer.apply_chat_template(
+        text = apply_chat_template_with_thinking(
+            tokenizer,
             messages,
             tokenize=False,
             add_generation_prompt=False,
+            enable_thinking=enable_thinking,
         )
         return _plain_text_token_length(tokenizer, text) <= max_seq_length
 
@@ -64,13 +68,20 @@ def _map_messages_to_text(
     *,
     field: str,
     tokenizer: Any,
+    enable_thinking: bool = False,
 ) -> Any:
     """Batched map: one formatted string per row (chat template, no generation prompt)."""
 
     def _batch(examples: dict) -> dict:
         col = examples[field]
         texts = [
-            tokenizer.apply_chat_template(m, tokenize=False, add_generation_prompt=False)
+            apply_chat_template_with_thinking(
+                tokenizer,
+                m,
+                tokenize=False,
+                add_generation_prompt=False,
+                enable_thinking=enable_thinking,
+            )
             for m in col
         ]
         return {"text": texts}
@@ -89,6 +100,7 @@ def build_sft_trainer(
     training_args_kwargs: dict,
     max_seq_length: int,
     dataset_text_field: str = "messages",
+    enable_thinking: bool = False,
 ) -> Any:
     """Build ``SFTTrainer``. ``train_dataset`` / ``eval_dataset`` must already exclude
     any row whose chat-templated length exceeds ``max_seq_length`` (see
@@ -97,9 +109,19 @@ def build_sft_trainer(
     hf_tok = ensure_hf_tokenizer(model_name_for_tokenizer, tokenizer)
     from trl import SFTConfig, SFTTrainer
 
-    train_ds = _map_messages_to_text(train_dataset, field=dataset_text_field, tokenizer=hf_tok)
+    train_ds = _map_messages_to_text(
+        train_dataset,
+        field=dataset_text_field,
+        tokenizer=hf_tok,
+        enable_thinking=enable_thinking,
+    )
     eval_ds = (
-        _map_messages_to_text(eval_dataset, field=dataset_text_field, tokenizer=hf_tok)
+        _map_messages_to_text(
+            eval_dataset,
+            field=dataset_text_field,
+            tokenizer=hf_tok,
+            enable_thinking=enable_thinking,
+        )
         if eval_dataset is not None
         else None
     )

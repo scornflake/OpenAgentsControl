@@ -69,13 +69,16 @@ def generate_reply(
     max_tokens: int,
     temperature: float,
     completion_tokens_param: str = "max_tokens",
+    enable_thinking: bool = False,
 ) -> str:
     tok = completion_token_limit_kwargs(max_tokens, completion_tokens_param)
+    request_kwargs: dict[str, Any] = {"extra_body": {"enable_thinking": enable_thinking}}
     resp = client.chat.completions.create(
         model=model,
         messages=messages,
         temperature=temperature,
         **tok,
+        **request_kwargs,
     )
     choice = resp.choices[0].message
     content = choice.content
@@ -150,6 +153,7 @@ def run_generate_batch(
     progress_every: int = 25,
     parallel: int = 1,
     platinum_by_ticket: dict[int, Any] | None = None,
+    enable_thinking: bool = False,
 ) -> Path:
     if not api_key:
         raise SystemExit("Set OPENAI_API_KEY or pass --api-key")
@@ -202,6 +206,7 @@ def run_generate_batch(
             max_tokens=max_tokens,
             temperature=temperature,
             completion_tokens_param=completion_tokens_param,
+            enable_thinking=enable_thinking,
         )
         ticket = eval_ticket_text(example)
         gold = gold_text(example)
@@ -324,6 +329,12 @@ def main() -> None:
         type=str,
         help="Platinum JSONL (default: data/evaluations/platinum/platinum.jsonl under server/)",
     )
+    parser.add_argument(
+        "--enable-thinking",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Pass enable_thinking to the OpenAI-compatible endpoint when supported.",
+    )
     args = parser.parse_args()
 
     test_path = Path(args.test).resolve()
@@ -354,6 +365,7 @@ def main() -> None:
         evaluation_id=args.evaluation_id,
         parallel=args.parallel,
         platinum_by_ticket=platinum if platinum else None,
+        enable_thinking=bool(args.enable_thinking),
     )
 
 

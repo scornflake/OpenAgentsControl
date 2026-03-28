@@ -3,6 +3,7 @@
 dataset_dir: data/processed/openai-54mini
 base_model: Qwen/Qwen3.5-0.8B  
 approach: C
+enable_thinking: false
 max_seq: 6144
 batch: 4
 grad_accum: 4

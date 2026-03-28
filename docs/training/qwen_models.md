@@ -35,7 +35,25 @@ Repo ids matching `qwen3[._-]5` (case-insensitive) are classified as Qwen3.5 in 
 
 [`6-train-sft.zsh`](../../server/6-train-sft.zsh) reads `<experiment>/training_config.yaml` and passes `base_model` as `--model`, along with `dataset_dir`, `approach`, and optional `epochs`, `batch`, `grad_accum`, `max_seq`, `eval_batch`, `base_load`, `rank`. **Extra arguments after the experiment directory are appended last** and override YAML (e.g. `--model Qwen/...`, `--batch 2`). Invoking `sft.py` directly, the default `--model` is `meta-llama/Llama-3.1-8B-Instruct`.
 
-**Defaults in `sft.py`:** `--batch 4`, `--grad-accum 2` → effective batch **8**; `--max-seq 4096`. Longer sequences increase memory use.
+**Defaults in `sft.py`:** `--batch 4`, `--grad-accum 2` → effective batch **8**; `--max-seq 4096`; `--enable-thinking` defaults to **false**. Longer sequences increase memory use.
+
+---
+
+## `enable_thinking`
+
+`training_config.yaml` can set:
+
+```yaml
+enable_thinking: false
+```
+
+This is a **chat-template formatting** option, not a separate training mode. In this repo it is threaded through:
+
+- **Stage 6 / SFT**: chat templating for token-length filtering and TRL `text` construction
+- **Stage 9 / chat**: local HF chat prompt rendering
+- **Stage 10 / evaluate**: generation requests to OpenAI-compatible endpoints
+
+For ticket-reply SFT, the default should usually stay **false** because gold `assistant_target` text is plain customer-visible prose, not reasoning traces. Current Qwen3.5 experiment configs set the key explicitly so the behavior is visible and reproducible.
 
 ---
 

@@ -80,6 +80,7 @@ def train_and_save_adapter(
     training_args_kwargs_dict: dict[str, Any],
     max_seq_length: int,
     output_dir: Path,
+    enable_thinking: bool = False,
     resume_from_checkpoint: bool = False,
 ) -> Any:
     trainer = build_sft_trainer(
@@ -91,6 +92,7 @@ def train_and_save_adapter(
         training_args_kwargs=training_args_kwargs_dict,
         max_seq_length=max_seq_length,
         dataset_text_field="messages",
+        enable_thinking=enable_thinking,
     )
     train_kw: dict[str, Any] = {}
     if resume_from_checkpoint and "resume_from_checkpoint" in inspect.signature(trainer.train).parameters:

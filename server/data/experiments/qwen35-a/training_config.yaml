@@ -48,6 +48,7 @@ dataset_dir: data/processed/openai-54mini
 # base_model: Qwen/Qwen3.5-4B  # Good, but slower to train
 base_model: Qwen/Qwen3.5-0.8B  # Lets see if it works, at all
 approach: A
+enable_thinking: false
 # 0.8B non–4-bit LoRA on ~24GB VRAM.
 max_seq: 6144
 batch: 4

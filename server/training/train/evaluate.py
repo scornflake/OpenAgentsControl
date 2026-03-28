@@ -494,9 +494,16 @@ def main() -> None:
     approach = train_cfg.get("approach")
     if approach not in ("A", "B", "C", "D"):
         raise SystemExit(f"evaluate: training_config.yaml must set approach: A|B|C|D (got {approach!r})")
+    raw_enable_thinking = train_cfg.get("enable_thinking", False)
+    if not isinstance(raw_enable_thinking, bool):
+        raise SystemExit(
+            f"evaluate: training_config.yaml enable_thinking must be true/false (got {raw_enable_thinking!r})"
+        )
+    enable_thinking = raw_enable_thinking
     dataset_dir = (here / dataset_dir_raw).resolve() if not Path(dataset_dir_raw).is_absolute() else Path(dataset_dir_raw).resolve()
     log.info(f"dataset_dir={dataset_dir}")
     log.info(f"approach={approach}")
+    log.info(f"enable_thinking={enable_thinking}")
 
     rows = _load_rows_for_eval(dataset_dir)
     if not rows:
@@ -651,6 +658,7 @@ def main() -> None:
             progress_every=25,
             parallel=int(gen_ep["parallel"]),
             platinum_by_ticket=platinum if platinum else None,
+            enable_thinking=enable_thinking,
         )
     log.phase_done(extra=f"datasets={len(generated_dirs)}")
 
@@ -734,6 +742,7 @@ def main() -> None:
             "max_new_tokens": args.max_new_tokens,
             "temperature": args.temperature,
             "parallel": int(gen_ep["parallel"]),
+            "enable_thinking": enable_thinking,
         },
         "judge": {
             "max_tokens": args.judge_max_tokens,

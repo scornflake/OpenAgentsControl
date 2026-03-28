@@ -8,7 +8,7 @@ This document is the **field-level** reference for on-disk artifacts used to bui
 2. [`answers.jsonl`](#2-answersjsonl-per-experiment) — stage 4: one labeled row per ticket (subset of tickets), keyed by `ticket_id`.
 3. [Join and label use](#3-join-and-how-labels-map-to-the-thread) — how `comment_idx` relates to `comments[]`.
 4. [Approach A vs B](#4-approach-a-full-thread-vs-approach-b-summary-conditioned) — what differs when you build prompts (see [ticket_answering_methodology.md](ticket_answering_methodology.md) for full detail).
-5. [Derived `messages` JSONL](#5-derived-messages-jsonl-sft--trl) — chat JSONL for TRL / Unsloth (`train.jsonl`, eval files).
+5. [SFT JSONL (generic export vs training)](#5-sft-jsonl-generic-export-vs-training) — `train.jsonl` / eval files from `export-sft`, then Stage 6 materialization.
 
 Paths below are relative to the **`server/`** directory unless stated otherwise.
 
@@ -98,68 +98,43 @@ Both use the same **`answers.jsonl`** labels; they differ in **what goes into th
 
 | | **Approach A** | **Approach B** |
 |---|----------------|----------------|
-| **Prompt** | Serialized thread `comments[0..comment_idx-1]` + ticket metadata (subject, tags, etc.). | Primarily `ticket_summary` (+ optional `subject` / tags); **omit** or minimize full `comments[]` unless you add a small grounding snippet. |
+| **Prompt** | Serialized thread `comments[0..comment_idx-1]` as `prior_comments` + ticket metadata (subject, description; tags line in code is fixed — see [Approach A.md](Approach%20A.md)). | **`ticket_summary`** from `answers.jsonl` plus subject; no full thread in the user prompt ([Approach B.md](Approach%20B.md)). |
 | **Target** | Normalized `comments[comment_idx].body`, or a canonical abstention string when `answered == false`. | Same targets. |
 | **Tradeoff** | Richest context; best for nuanced threads. | Cheaper inference; **summaries are LLM-generated** — distribution shift if the summarizer changes. |
 
-Details, loss, and evaluation: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3-three-possible-training--testing-approaches).
+Details: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3-three-possible-training--testing-approaches), [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md).
 
 ---
 
-## 5. Derived `messages` JSONL (SFT / TRL)
+## 5. SFT JSONL (generic export vs training)
 
-Downstream tools (e.g. [`python -m training.train sft`](../../server/training/train/sft.py)) expect **JSON lines** where each object has a `messages` array: `system`, `user`, `assistant` (and optionally extra turns). Exporter rows may also include **`ticket_id`**, **`ticket_prompt`** (duplicate of the user turn for eval/judge), **`approach`**, and **`answered`** — optional but recommended.
+**Stage 5** (`python -m training.data export-sft`) writes **generic** JSON lines under `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl` (see [`export_sft.py`](../../server/training/data/export_sft.py)). Each object includes **`system_prompt`**, **`ticket`**, **`prior_comments`**, **`ticket_summary`**, **`assistant_target`**, **`ticket_id`**, **`comment_idx`**, **`answered`**, etc. There is **no** `messages` field on disk.
 
-There is **no single** global user template: the **user** `content` must match the approach (A or B) and the **template version** you commit to for inference.
+**Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads that JSONL and passes **`--approach A`** or **`--approach B`**. It materializes a **`messages`** array (`[system, user, assistant]`) per row, then the trainer maps `messages` → templated **`text`**. See [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md).
 
-- **Loss masking:** Typically train cross-entropy only on the **assistant** span (gold reply or \(y_{\mathrm{none}}\)).
-- **Inference / eval:** Build prompts with `messages[:-1]` (drop gold assistant) so the model predicts the reply.
+- **Loss masking:** Cross-entropy on the **assistant** span (gold reply or \(y_{\mathrm{none}}\)); see TRL/Unsloth behavior in that doc.
+- **Inference / eval:** Build prompts with `messages[:-1]` (drop gold assistant) so the model predicts the reply; **`evaluate.py`** builds `messages` from generic rows using the experiment’s `approach`.
 
-### Example sketch — Approach A (full thread)
-
-Illustrative only; field order and wording should stay consistent across train and inference.
+### Example sketch — generic row (Stage 5)
 
 ```json
 {
-  "messages": [
-    {
-      "role": "system",
-      "content": "You are a support agent for …"
-    },
-    {
-      "role": "user",
-      "content": "Subject: …\n\nThread so far:\n[Customer] …\n[Agent] …\n\nWrite the next agent reply."
-    },
-    {
-      "role": "assistant",
-      "content": "<normalized text from comments[comment_idx].body, or canonical abstention if answered is false>"
-    }
-  ]
+  "system_prompt": "…",
+  "ticket": { "subject": "…", "tags": [], "description": "…" },
+  "prior_comments": [ { "role": "Customer", "public": true, "body": "…" } ],
+  "ticket_summary": "…",
+  "assistant_target": "<normalized reply or y_none>",
+  "ticket_id": 1,
+  "comment_idx": 1,
+  "answered": true
 }
 ```
 
-### Example sketch — Approach B (summary-conditioned)
+### Example sketch — three-turn `messages` after materialization
 
-```json
-{
-  "messages": [
-    {
-      "role": "system",
-      "content": "You are a support agent for …"
-    },
-    {
-      "role": "user",
-      "content": "Subject: …\n\nProblem summary:\n<ticket_summary from answers.jsonl>\n\nWrite the next agent reply."
-    },
-    {
-      "role": "assistant",
-      "content": "<same as Approach A>"
-    }
-  ]
-}
-```
+The same generic row yields different `user` content for A vs B; wording is fixed in [`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py). Full detail: [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md).
 
-Default output: `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl` from `python -m training.data export-sft` (see [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)). Point `python -m training.train sft` at `.../sft/train.jsonl` (and optionally `.../sft/val.jsonl` for eval).
+Default output path: `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl`. Use `./6-train-sft.zsh <experiment-dir>` so `training_config.yaml` supplies `dataset_dir`, `base_model`, and **`approach`** (passed through as `--approach`).
 
 ---
 

@@ -68,6 +68,29 @@ Temperature scaling divides logits by \(T > 0\) before softmax to sharpen or fla
 
 ---
 
+## AMP — automatic mixed precision
+
+**Automatic mixed precision (AMP)** means the training loop runs most forward/backward math in a **narrower float format** (typically **16-bit**) instead of **float32** everywhere, while keeping numerically sensitive pieces in higher precision where frameworks choose to. In PyTorch this is usually driven by **`torch.autocast`**; in Hugging Face **Transformers**, [`TrainingArguments`](https://huggingface.co/docs/transformers/main_classes/trainer) exposes two **separate** switches: **`bf16`** (bfloat16) and **`fp16`** (IEEE half). They are **different dtypes** — not two names for the same thing.
+
+**Intuition:** Instead of doing every multiplication with **full calculator precision**, the trainer uses a **shorter number format** for the heavy lifting so the GPU finishes faster and uses less memory — but it still avoids blowing up the loss by being careful **where** it uses the short format.
+
+---
+
+## Base load vs training AMP
+
+These are **orthogonal** controls; confusing the labels causes broken mental models.
+
+| Idea | What it answers | Typical knobs (Hugging Face / this repo) |
+|------|-----------------|------------------------------------------|
+| **Base weight load** | How the **frozen pretrained** weights are **placed in VRAM** for fine-tuning: full float vs **quantized** (e.g. 4-bit NF4 for QLoRA-style setups). | `load_in_4bit`, `load_in_8bit`, or neither; in this repo, YAML/CLI `precision` and manifest `load_precision` select **4-bit** vs **non-4-bit** load via Unsloth ([`unsloth_load_kwargs`](../../server/training/train/unsloth_compat.py)). |
+| **Training AMP** | Whether the **trainer** uses **bf16** or **fp16** mixed precision for the compute graph ([AMP](#amp--automatic-mixed-precision)). | `TrainingArguments(bf16=True)` vs `fp16=True`; here often inferred from the model config via [`config_use_bfloat16`](../../server/training/train/unsloth_compat.py). |
+
+**QLoRA pattern:** the **base** can be **4-bit** while **adapter** weights still train in higher precision — so “base load” and “training AMP” are still different layers.
+
+**Intuition:** **Base load** is *which truck you use to deliver the furniture* (compact vs full-size). **Training AMP** is *whether the movers use power tools or hand tools* for the assembly — related to speed and space, but not the same decision.
+
+---
+
 ## WFT — ambiguous acronym
 
 **“WFT” is not a single standard acronym** in the same way as CE or BCE. In documentation here it may mean either:
@@ -187,4 +210,4 @@ Deterministic cleanup applied to raw Zendesk `body` (and sometimes metadata) bef
 - **RLHF / DPO**: preference-based training; uses different losses than plain CE on a single gold string. **Intuition:** Instead of one “right answer,” humans pick **which of two drafts** they prefer; the model learns **taste**, not just copying a single template.
 - **Conformal prediction**: statistical method to produce **prediction sets** with valid coverage; related to uncertainty quantification. **Intuition:** Instead of one guess, output a **small list** of plausible answers guaranteed to contain the truth often enough — like “the answer is one of these three” when you’re honestly unsure.
 
-More training-data terms used in [ticket_answering_methodology.md](ticket_answering_methodology.md): [gold target](#gold--reference-target), [canonical abstention](#canonical-abstention--escalation-string-y_none), [teacher forcing](#teacher-forcing), [prompt/completion](#prompt-and-completion), [normalization](#text-normalization-for-training), [masking](#loss-masking-label-masking).
+More training-data terms used in [ticket_answering_methodology.md](ticket_answering_methodology.md): [gold target](#gold--reference-target), [canonical abstention](#canonical-abstention--escalation-string-y_none), [teacher forcing](#teacher-forcing), [prompt/completion](#prompt-and-completion), [normalization](#text-normalization-for-training), [masking](#loss-masking-label-masking). Fine-tuning numerics: [AMP](#amp--automatic-mixed-precision), [base load vs training AMP](#base-load-vs-training-amp).

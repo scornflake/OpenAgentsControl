@@ -1,54 +1,48 @@
-# Training with Qwen3.5 models
+# Qwen3.5 in SFT
 
-## Training stack
+LoRA fine-tuning uses **CUDA + Unsloth + TRL** (`python -m training.train sft` from the `server/` tree, typically via [`server/6-train-sft.zsh`](../../server/6-train-sft.zsh)). Use the project venv at `server/.venv`.
 
-Fine-tuning uses **CUDA + Unsloth + TRL** in the project venv (see repo `README.md` for setup). There is **no** Apple Silicon MLX training path in this repository—use **WSL2** (Windows) or Linux with an NVIDIA GPU.
-
----
-
-This document covers using Qwen3.5 as a base model instead of the default `meta-llama/Llama-3.1-8B-Instruct`, including VRAM requirements, recommended settings for a 24GB GPU (e.g. RTX 3090), and why Qwen3.5 is a strong choice for this task.
-
-Related:
-
-- Stage 6 wrapper: [`server/6-train-sft.zsh`](../../server/6-train-sft.zsh)
-- CLI entry point: [`server/training/train/sft.py`](../../server/training/train/sft.py)
+**Entry points:** [`server/6-train-sft.zsh`](../../server/6-train-sft.zsh) · [`server/training/train/sft.py`](../../server/training/train/sft.py) · Qwen detection / defaults: [`server/training/train/unsloth_compat.py`](../../server/training/train/unsloth_compat.py)
 
 ---
 
-## 1. What is Qwen3.5?
+## How the trainer treats Qwen3.5
 
-Qwen3.5 is Alibaba's third-generation language model series (released mid-2025), succeeding Qwen2.5. Key improvements relevant to fine-tuning:
+Repo ids matching `qwen3[._-]5` (case-insensitive) are classified as Qwen3.5 in [`unsloth_compat.py`](../../server/training/train/unsloth_compat.py).
 
-- **Native 262,144-token context window** — well beyond Llama 3.1's 128K
-- **Stronger base benchmarks** at equivalent parameter counts vs Llama 3.1
-- **Full Unsloth support** — the CUDA/Unsloth path in this repo works without any code changes
-- **Dense small variants** suitable for a 24GB GPU: 0.8B, 2B, **4B**, **9B**
+| Behavior | Detail |
+|----------|--------|
+| Default load precision | **bf16** LoRA (Unsloth-style: `load_in_16bit=True`). Non–Qwen3.5 bases default to **4-bit** when `--precision` is omitted. |
+| `--precision 4bit` | **Rejected** for Qwen3.5 (`sft.py` exits with an error). |
+| Manifest | `artifacts/training_run.json` records `load_precision` so later loads (export, chat, etc.) stay consistent. |
 
-The experiment naming convention `baseline-qwen35-s` refers to the *data pipeline*, not the base model. The base model is set via `--model`; the default in `sft.py` remains `meta-llama/Llama-3.1-8B-Instruct` unless overridden.
+**Continue-SFT:** if `--precision` is omitted and `--prev-adapter` is set, resolution can use the previous run’s `training_run.json` (see `resolve_load_precision` in `unsloth_compat.py`).
+
+[`6-train-sft.zsh`](../../server/6-train-sft.zsh) reads `<experiment>/training_config.yaml` and passes `base_model` as `--model`, along with `dataset_dir`, `approach`, and optional `epochs`, `batch`, `grad_accum`, `max_seq`, `eval_batch`, `precision`, `rank`. **Extra arguments after the experiment directory are appended last** and override YAML (e.g. `--model Qwen/...`, `--batch 2`). Invoking `sft.py` directly, the default `--model` is `meta-llama/Llama-3.1-8B-Instruct`.
+
+**Defaults in `sft.py`:** `--batch 4`, `--grad-accum 2` → effective batch **8**; `--max-seq 4096`. Longer sequences increase memory use.
 
 ---
 
-## 2. VRAM requirements on CUDA (Unsloth, bf16 LoRA)
+## VRAM (bf16 LoRA, rule of thumb)
 
-These figures are from Unsloth's documentation for bf16 LoRA fine-tuning:
+Approximate Unsloth-style bf16 LoRA figures; real usage depends on `--max-seq`, microbatch, dataset, and driver overhead.
 
-| Model | VRAM (bf16 LoRA) | Fits on RTX 3090 (24GB)? |
-|---|---|---|
-| Qwen3.5-0.8B | ~3 GB | Yes — lots of headroom |
+| Model | ~VRAM | Fits RTX 3090 (24GB)? |
+|-------|-------|------------------------|
+| Qwen3.5-0.8B | ~3 GB | Yes |
 | Qwen3.5-2B | ~5 GB | Yes |
-| Qwen3.5-4B | ~10 GB | Yes — comfortable, room for large batch |
-| Qwen3.5-9B | ~22 GB | Yes — tight, needs reduced batch |
-| Qwen3.5-27B | ~56 GB | No |
+| Qwen3.5-4B | ~10 GB | Yes |
+| Qwen3.5-9B | ~22 GB | Yes — tight; prefer smaller `--batch` / `--eval-batch` if needed |
+| Qwen3.5-27B | ~56 GB | No (typical single-GPU setup) |
 
-**Qwen3.5-9B** is the recommended choice for a 3090: it's the most capable model that fits, and the 2GB headroom is enough for batch size 1–2 with gradient accumulation.
-
-**Qwen3.5-4B** is a good alternative if you want faster iteration or larger batches without memory pressure.
+On 24GB, **9B** is the largest listed size that usually fits; **4B** is easier if you want larger microbatches or headroom. If training or eval OOMs, reduce `--batch` and increase `--grad-accum` to keep the same effective batch, and/or set `--eval-batch 1` (see comments in `6-train-sft.zsh`).
 
 ---
 
-## 3. Recommended stage 6 commands
+## Example: stage 6 from `server/`
 
-### Qwen3.5-9B on RTX 3090 (tight fit — reduced batch)
+**9B (tighter — matches script guidance for long context / eval):**
 
 ```bash
 ./6-train-sft.zsh data/experiments/baseline-qwen35-s \
@@ -56,24 +50,19 @@ These figures are from Unsloth's documentation for bf16 LoRA fine-tuning:
   --batch 2 --grad-accum 4
 ```
 
-Effective batch size: 8 (same as defaults). The reduced microbatch keeps peak activation memory within 24GB.
+Effective batch remains 8 (same as `4×2` defaults).
 
-If you still hit OOM, drop to `--batch 1 --grad-accum 8`.
-
-### Qwen3.5-4B on RTX 3090 (comfortable)
+**4B (more headroom — defaults often suffice):**
 
 ```bash
 ./6-train-sft.zsh data/experiments/baseline-qwen35-s \
-  --model Qwen/Qwen3.5-4B-Instruct \
-  --batch 4 --grad-accum 2
+  --model Qwen/Qwen3.5-4B-Instruct
 ```
 
-Default batch settings work fine. You could push `--batch 8` if you want higher throughput.
+Use the HF id that matches your task (e.g. `-Instruct` variants for chat-style SFT). `baseline-qwen35-s` is only the example experiment path used in repo scripts; your `training_config.yaml` must point at the right `dataset_dir` and `base_model`.
 
 ---
 
-## 4. Base model and load precision
+## Implementation note
 
-Training uses Unsloth + TRL (`SFTConfig` + `processing_class` in [`server/training/train/trl_compat.py`](../../server/training/train/trl_compat.py)). Pass `--model` with a Qwen3.5 Hugging Face id (e.g. `Qwen/Qwen3.5-9B-Instruct`) like in the commands above.
-
-**Load precision:** [`server/training/train/sft.py`](../../server/training/train/sft.py) supports `--precision {4bit,bf16}`. If you omit it, **Qwen3.5 defaults to bf16** (aligned with Unsloth’s bf16 LoRA guidance and the VRAM table in §2). Other bases default to 4-bit. **Explicit `--precision 4bit` is rejected for Qwen3.5** (QLoRA is not recommended on that family). The manifest `training_run.json` records `load_precision` so export steps reload the adapter consistently.
+Training uses TRL/Unsloth with a `processing_class` that may be a tokenizer or a processor (e.g. Qwen VL processors); see [`server/training/train/trl_compat.py`](../../server/training/train/trl_compat.py).

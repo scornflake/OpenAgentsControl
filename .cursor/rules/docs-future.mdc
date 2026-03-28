@@ -1,0 +1,14 @@
+---
+description: docs/future/ is backlog only — not authoritative for code or codebase analysis
+alwaysApply: true
+---
+
+# `docs/future/` is not a specification
+
+[`docs/future/`](docs/future/) holds speculative ideas and scratch notes. See [`docs/future/AGENTS.md`](docs/future/AGENTS.md).
+
+- **Do not** treat files there as requirements, API contracts, or descriptions of current behavior.
+- **Do not** change application code, configs, or tests to align with `docs/future/` unless the user explicitly requests it.
+- When explaining how the project works, **prefer** source code, tests, and docs outside `docs/future/`.
+
+You may still read or edit `docs/future/` when the task is explicitly about those notes.

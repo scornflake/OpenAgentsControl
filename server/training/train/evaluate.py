@@ -16,6 +16,7 @@ from typing import Any
 import yaml
 
 from training.openai_endpoints import resolve_named_openai_endpoint
+from training.platinum_store import default_platinum_path, load_platinum
 from training.prompts.ticket_user_prompt import build_messages_from_generic_row
 from training.train.evaluation_report_html import write_evaluation_html
 from training.train.generate_batch import run_generate_batch
@@ -303,6 +304,53 @@ def _apply_temporal_windows(
     return temporal_val, temporal_test, windows
 
 
+def _platinum_counts_for_rows(
+    ds_rows: list[dict[str, Any]], platinum: dict[int, Any]
+) -> tuple[int, int]:
+    """Returns (count using platinum gold, count using SFT gold only)."""
+    if not platinum:
+        return 0, len(ds_rows)
+    pids = frozenset(platinum.keys())
+    pc = 0
+    for r in ds_rows:
+        tid = r.get("ticket_id")
+        if isinstance(tid, int) and tid in pids:
+            pc += 1
+    return pc, len(ds_rows) - pc
+
+
+def run_preflight_confirm(
+    *,
+    log: Stage10Logger,
+    platinum_path: Path,
+    platinum: dict[int, Any],
+    ds_def: list[tuple[str, list[dict[str, Any]]]],
+    dataset_dir: Path,
+    exp_name: str,
+    auto_yes: bool,
+) -> None:
+    lines: list[str] = [
+        "Stage10 preflight",
+        f"  experiment={exp_name}",
+        f"  dataset_dir={dataset_dir}",
+        f"  platinum_path={platinum_path}",
+        f"  platinum_rows_loaded={len(platinum)}",
+    ]
+    for ds_name, ds_rows in ds_def:
+        pg, sf = _platinum_counts_for_rows(ds_rows, platinum)
+        lines.append(f"  {ds_name}: total_rows={len(ds_rows)} gold_from_platinum={pg} gold_from_sft_only={sf}")
+    for line in lines:
+        log.info(line)
+    if auto_yes:
+        return
+    try:
+        ans = input("Continue with evaluation? [y/N] ").strip().lower()
+    except EOFError:
+        ans = ""
+    if ans not in ("y", "yes"):
+        raise SystemExit("evaluate: aborted by user (no confirmation)")
+
+
 def _counts_from_judgments(path: Path) -> dict[str, int]:
     counts: Counter[str] = Counter()
     total = 0
@@ -417,6 +465,17 @@ def main() -> None:
         help=f"Disk cache for judge API responses (default: {_default_judge_cache})",
     )
     p.add_argument("--no-judge-cache", action="store_true", help="Disable judge disk cache")
+    p.add_argument(
+        "--platinum-path",
+        type=Path,
+        default=None,
+        help="Platinum JSONL (default: data/evaluations/platinum/platinum.jsonl under server/)",
+    )
+    p.add_argument(
+        "--yes",
+        action="store_true",
+        help="Skip interactive preflight confirmation (for scripts/CI)",
+    )
     args = p.parse_args()
     run_started = time.monotonic()
 
@@ -531,13 +590,25 @@ def main() -> None:
         hash_manifest_path_used = keyed_hash_path
     log.phase_done(extra=f"eval_id={paths.eval_dir.name}")
 
-    log.phase_start("Dataset build")
-    dataset_paths: dict[str, Path] = {}
-    ds_def = [
+    platinum_path = args.platinum_path.resolve() if args.platinum_path is not None else default_platinum_path(here)
+    platinum = load_platinum(platinum_path)
+    ds_def: list[tuple[str, list[dict[str, Any]]]] = [
         ("temporal_val_recent", temporal_val),
         ("temporal_test_recent", temporal_test),
         ("hash_benchmark", hash_rows),
     ]
+    run_preflight_confirm(
+        log=log,
+        platinum_path=platinum_path,
+        platinum=platinum,
+        ds_def=ds_def,
+        dataset_dir=dataset_dir,
+        exp_name=exp_dir.name,
+        auto_yes=bool(args.yes),
+    )
+
+    log.phase_start("Dataset build")
+    dataset_paths: dict[str, Path] = {}
     dataset_rows: list[dict[str, Any]] = []
     overall = Counter()
     for idx, (ds_name, ds_rows) in enumerate(ds_def, 1):
@@ -580,6 +651,7 @@ def main() -> None:
             progress_label=f"generate:{ds_name}",
             progress_every=25,
             parallel=int(gen_ep["parallel"]),
+            platinum_by_ticket=platinum if platinum else None,
         )
     log.phase_done(extra=f"datasets={len(generated_dirs)}")
 
@@ -609,7 +681,16 @@ def main() -> None:
             f"A={counts.get('A',0)} B={counts.get('B',0)} TIE={counts.get('TIE',0)} total={counts.get('total',0)}"
         )
         overall.update(counts)
-        dataset_rows.append({"name": ds_name, "rows": len(ds_rows), "counts": counts})
+        pg, sf = _platinum_counts_for_rows(ds_rows, platinum)
+        dataset_rows.append(
+            {
+                "name": ds_name,
+                "rows": len(ds_rows),
+                "counts": counts,
+                "platinum_gold_rows": pg,
+                "sft_gold_rows": sf,
+            }
+        )
     log.phase_done(extra=f"datasets={len(ds_def)}")
 
     metrics = {
@@ -624,6 +705,10 @@ def main() -> None:
             "judgment_schema_version": 2,
             "strict_json": True,
             "invalid_rows": 0,
+        },
+        "platinum": {
+            "path": str(platinum_path.resolve()),
+            "rows_loaded": len(platinum),
         },
         "datasets": dataset_rows,
     }
@@ -662,6 +747,10 @@ def main() -> None:
         },
         "created_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "config_hash_sha256": hashlib.sha256((exp_dir / "training_config.yaml").read_bytes()).hexdigest(),
+        "platinum": {
+            "path": str(platinum_path.resolve()),
+            "rows_loaded": len(platinum),
+        },
     }
     (paths.eval_dir / "evaluation_manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",

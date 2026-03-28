@@ -1,0 +1,91 @@
+"""Tests for platinum JSONL load/save and last-wins semantics."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from training.platinum_store import (
+    PlatinumRow,
+    load_platinum,
+    remove_platinum,
+    save_platinum,
+    upsert_platinum,
+)
+
+
+class TestPlatinumStore(unittest.TestCase):
+    def test_missing_file_returns_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "platinum.jsonl"
+            self.assertEqual(load_platinum(p), {})
+
+    def test_empty_file_returns_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "platinum.jsonl"
+            p.write_text("", encoding="utf-8")
+            self.assertEqual(load_platinum(p), {})
+
+    def test_last_wins_same_ticket(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "platinum.jsonl"
+            p.write_text(
+                json.dumps(
+                    {
+                        "ticket_id": 1,
+                        "ideal_response": "first",
+                        "rubric_points": [],
+                        "updated_at": "2020-01-01T00:00:00Z",
+                        "source": "manual",
+                    }
+                )
+                + "\n"
+                + json.dumps(
+                    {
+                        "ticket_id": 1,
+                        "ideal_response": "second",
+                        "rubric_points": [],
+                        "updated_at": "2020-01-02T00:00:00Z",
+                        "source": "manual",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            rows = load_platinum(p)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[1].ideal_response, "second")
+
+    def test_save_roundtrip_and_remove(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "platinum.jsonl"
+            rows = {
+                10: PlatinumRow(
+                    ticket_id=10,
+                    ideal_response="hello",
+                    rubric_points=(),
+                    updated_at="2024-01-01T12:00:00Z",
+                    source="manual",
+                )
+            }
+            save_platinum(p, rows)
+            loaded = load_platinum(p)
+            self.assertEqual(loaded[10].ideal_response, "hello")
+            self.assertTrue(remove_platinum(p, 10))
+            self.assertEqual(load_platinum(p), {})
+            self.assertFalse(remove_platinum(p, 10))
+
+    def test_upsert(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "platinum.jsonl"
+            r = upsert_platinum(p, ticket_id=5, ideal_response="x", source="manual")
+            self.assertEqual(r.ticket_id, 5)
+            self.assertEqual(r.ideal_response, "x")
+            loaded = load_platinum(p)
+            self.assertEqual(loaded[5].ideal_response, "x")
+
+
+if __name__ == "__main__":
+    unittest.main()

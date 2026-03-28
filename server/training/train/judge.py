@@ -110,6 +110,7 @@ def judge_cache_key(
     generated: str,
     prompt_template: str,
     completion_tokens_param: str = "max_tokens",
+    gold_source: str = "sft",
 ) -> str:
     payload = {
         "v": JUDGE_PROMPT_VERSION,
@@ -121,6 +122,7 @@ def judge_cache_key(
         "ticket": ticket,
         "gold": gold,
         "generated": generated,
+        "gold_source": gold_source,
     }
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -165,6 +167,7 @@ def score_with_judge(
     temperature: float = 0.0,
     cache_dir: Path | None = None,
     completion_tokens_param: str = "max_tokens",
+    gold_source: str = "sft",
 ) -> str:
     key: str | None = None
     if cache_dir is not None:
@@ -177,6 +180,7 @@ def score_with_judge(
             generated=generated,
             prompt_template=prompt_template,
             completion_tokens_param=completion_tokens_param,
+            gold_source=gold_source,
         )
         hit = read_judge_cache(cache_dir, key)
         if hit is not None:
@@ -238,6 +242,8 @@ def run_judge(
 
         def _judge_one(idx: int, item: dict[str, Any]) -> tuple[int, dict[str, Any]]:
             current = idx + 1
+            gs = item.get("gold_source")
+            gold_source = gs if isinstance(gs, str) and gs in ("sft", "platinum") else "sft"
             judgment = score_with_judge(
                 client,
                 judge_model,
@@ -249,6 +255,7 @@ def run_judge(
                 temperature=temperature,
                 cache_dir=cache_dir,
                 completion_tokens_param=completion_tokens_param,
+                gold_source=gold_source,
             )
             parsed = parse_judgment_json(judgment)
             row: dict[str, Any] = {

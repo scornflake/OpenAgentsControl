@@ -54,12 +54,46 @@ def write_evaluation_html(
     dataset_rows: list[dict[str, Any]],
 ) -> None:
     top = metrics.get("overall_counts") if isinstance(metrics.get("overall_counts"), dict) else {}
+    platinum_block = ""
+    pm = metrics.get("platinum") if isinstance(metrics.get("platinum"), dict) else None
+    if pm:
+        ppath = html.escape(str(pm.get("path", "")))
+        pr = html.escape(str(pm.get("rows_loaded", "")))
+        platinum_block = f"""
+<section class="mb-8">
+  <h2 class="text-lg font-semibold mb-2">Platinum ground truth</h2>
+  <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+    <table class="w-full text-sm">
+      <tbody>
+        <tr><td class="px-3 py-2 font-medium">File</td><td class="px-3 py-2"><code class="text-xs">{ppath}</code></td></tr>
+        <tr><td class="px-3 py-2">Rows loaded</td><td class="px-3 py-2">{pr}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+"""
     ds_sections = []
     for row in dataset_rows:
         name = str(row.get("name", "dataset"))
         counts = row.get("counts")
         if isinstance(counts, dict):
             ds_sections.append(_section_table(f"Dataset: {name}", counts))
+        pg = row.get("platinum_gold_rows")
+        sf = row.get("sft_gold_rows")
+        if isinstance(pg, int) and isinstance(sf, int):
+            ds_sections.append(
+                f"""
+<section class="mb-6">
+  <h3 class="text-md font-medium mb-1 text-slate-700">{html.escape(name)} — gold source</h3>
+  <div class="bg-white border border-slate-200 rounded-lg overflow-hidden text-sm">
+    <table class="w-full"><tbody>
+      <tr><td class="px-3 py-2">Platinum gold</td><td class="px-3 py-2">{pg}</td></tr>
+      <tr><td class="px-3 py-2">SFT gold only</td><td class="px-3 py-2">{sf}</td></tr>
+    </tbody></table>
+  </div>
+</section>
+"""
+            )
 
     validation = metrics.get("validation") if isinstance(metrics.get("validation"), dict) else None
     validation_block = ""
@@ -93,6 +127,7 @@ def write_evaluation_html(
       <h1 class="text-2xl font-bold">{html.escape(str(manifest.get("evaluation_id", out_path.parent.name)))}</h1>
       <p class="text-xs text-slate-500 mt-1">Generated {html.escape(generated_utc)}</p>
     </header>
+    {platinum_block}
     {_section_table("Overall A/B/TIE", top if isinstance(top, dict) else {})}
     {''.join(ds_sections)}
     {validation_block}

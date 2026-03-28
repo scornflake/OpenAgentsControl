@@ -128,6 +128,7 @@ python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/e
 ## Docs
 
 - [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — NDJSON, answers, SFT JSONL
+- [docs/training/evaluation.md](docs/training/evaluation.md) — Stage 10 evaluation, judge, platinum ground truth
 - [docs/training/qwen_models.md](docs/training/qwen_models.md) — CUDA / WSL2 / VRAM
 - [docs/features/zendesk.md](docs/features/zendesk.md) — pull, sync, fields
 - [docs/initial_review.md](docs/initial_review.md) — checklist

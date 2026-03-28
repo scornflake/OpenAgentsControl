@@ -1,6 +1,6 @@
 # Data formats (processed tickets, labels, and SFT export)
 
-This document is the **field-level** reference for on-disk artifacts used to build training and evaluation data. **Training methodology** (temporal cut, abstention target \(y_{\mathrm{none}}\), splits, metrics) lives in [ticket_answering_methodology.md](ticket_answering_methodology.md).
+This document is the **field-level** reference for on-disk artifacts used to build training and evaluation data. **Training methodology** (temporal cut, abstention target \(y_{\mathrm{none}}\), splits, metrics) lives in [ticket_answering_methodology.md](ticket_answering_methodology.md). **Stage 10 evaluation and platinum overrides** are documented in [evaluation.md](evaluation.md).
 
 **Layout:**
 
@@ -135,6 +135,26 @@ Details: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3
 The same generic row yields different `user` content for A vs B; wording is fixed in [`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py). Full detail: [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md).
 
 Default output path: `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl`. Use `./6-train-sft.zsh <experiment-dir>` so `training_config.yaml` supplies `dataset_dir`, `base_model`, and **`approach`** (passed through as `--approach`).
+
+---
+
+## 6. Platinum ground truth (`platinum.jsonl`)
+
+**Location:** `server/data/evaluations/platinum/platinum.jsonl` (relative to `server/`).
+
+**Role:** Optional **manual** gold replies keyed by `ticket_id`. When present, Stage 10 uses `ideal_response` as the judge’s reference (**A**) instead of the SFT assistant target for that ticket. Empty or missing file means “no overrides.”
+
+**Format:** One JSON object per line; **last row per `ticket_id` wins** (same append-only convention as `answers.jsonl`).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `ticket_id` | int | Join key to `tickets.ndjson` / SFT rows. |
+| `ideal_response` | string | Canonical reply text (platinum gold). |
+| `rubric_points` | array of strings | Reserved; use `[]` until wired (see [evaluation.md](evaluation.md)). |
+| `updated_at` | string | ISO 8601 timestamp. |
+| `source` | string (optional) | e.g. `manual`, `imported`. |
+
+**Strategy and pipeline behavior:** [evaluation.md](evaluation.md).
 
 ---
 

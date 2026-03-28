@@ -1,4 +1,4 @@
-"""Tests for strict v2 JSON schemas in evaluation pipeline."""
+"""Tests for strict generation/judge JSON schemas in evaluation pipeline."""
 
 from __future__ import annotations
 
@@ -79,6 +79,29 @@ class TestJudgeCacheKey(unittest.TestCase):
         )
         self.assertNotEqual(k1, k2)
 
+    def test_cache_key_differs_on_gold_source(self) -> None:
+        k1 = judge_cache_key(
+            judge_model="m",
+            max_tokens=300,
+            temperature=0.0,
+            ticket="t",
+            gold="same",
+            generated="b",
+            prompt_template=JUDGE_PROMPT,
+            gold_source="sft",
+        )
+        k2 = judge_cache_key(
+            judge_model="m",
+            max_tokens=300,
+            temperature=0.0,
+            ticket="t",
+            gold="same",
+            generated="b",
+            prompt_template=JUDGE_PROMPT,
+            gold_source="platinum",
+        )
+        self.assertNotEqual(k1, k2)
+
 
 class TestGenerationSchema(unittest.TestCase):
     def test_validate_generation_row_ok(self) -> None:
@@ -94,6 +117,7 @@ class TestGenerationSchema(unittest.TestCase):
             "evaluation_id": "eval-1",
             "model_name": "model/x",
             "prompt_hash": "abc",
+            "gold_source": "sft",
         }
         validate_generation_row(row)
 

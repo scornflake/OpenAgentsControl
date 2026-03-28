@@ -42,8 +42,9 @@ from pathlib import Path
 from typing import Any
 
 from training.openai_endpoints import completion_token_limit_kwargs
+from training.platinum_store import default_platinum_path, load_platinum
 
-GENERATION_SCHEMA_VERSION = 2
+GENERATION_SCHEMA_VERSION = 3
 GENERATION_REQUIRED_KEYS = (
     "schema_version",
     "id",
@@ -56,6 +57,7 @@ GENERATION_REQUIRED_KEYS = (
     "evaluation_id",
     "model_name",
     "prompt_hash",
+    "gold_source",
 )
 
 
@@ -121,9 +123,11 @@ def validate_generation_row(row: dict[str, Any]) -> None:
         raise ValueError(f"invalid schema_version: {row.get('schema_version')!r}")
     if not isinstance(row.get("id"), int):
         raise ValueError("id must be int")
-    for k in ("ticket", "gold", "generated", "dataset_name", "evaluation_id", "model_name", "prompt_hash"):
+    for k in ("ticket", "gold", "generated", "dataset_name", "evaluation_id", "model_name", "prompt_hash", "gold_source"):
         if not isinstance(row.get(k), str):
             raise ValueError(f"{k} must be str")
+    if row.get("gold_source") not in ("sft", "platinum"):
+        raise ValueError("gold_source must be 'sft' or 'platinum'")
     if row.get("ticket_id") is not None and not isinstance(row.get("ticket_id"), int):
         raise ValueError("ticket_id must be int|null")
     if row.get("comment_idx") is not None and not isinstance(row.get("comment_idx"), int):
@@ -145,6 +149,7 @@ def run_generate_batch(
     progress_label: str = "generate",
     progress_every: int = 25,
     parallel: int = 1,
+    platinum_by_ticket: dict[int, Any] | None = None,
 ) -> Path:
     if not api_key:
         raise SystemExit("Set OPENAI_API_KEY or pass --api-key")
@@ -200,11 +205,20 @@ def run_generate_batch(
         )
         ticket = eval_ticket_text(example)
         gold = gold_text(example)
+        gold_source = "sft"
+        tid = example.get("ticket_id")
+        if platinum_by_ticket is not None and isinstance(tid, int):
+            pr = platinum_by_ticket.get(tid)
+            if pr is not None:
+                ideal = getattr(pr, "ideal_response", None)
+                if isinstance(ideal, str):
+                    gold = ideal.strip()
+                    gold_source = "platinum"
         prompt_text = "\n".join(
             str(m.get("content", "")) for m in prompt_messages if isinstance(m.get("content"), str)
         )
         prompt_hash = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
-        ticket_id = example.get("ticket_id") if isinstance(example.get("ticket_id"), int) else None
+        ticket_id = tid if isinstance(tid, int) else None
         comment_idx = example.get("comment_idx") if isinstance(example.get("comment_idx"), int) else None
         row = {
             "schema_version": GENERATION_SCHEMA_VERSION,
@@ -218,6 +232,7 @@ def run_generate_batch(
             "evaluation_id": evaluation_id,
             "model_name": model,
             "prompt_hash": prompt_hash,
+            "gold_source": gold_source,
         }
         validate_generation_row(row)
         if current == 1 or current == total or (progress_every > 0 and current % progress_every == 0):
@@ -303,6 +318,12 @@ def main() -> None:
         default=1,
         help="Max in-flight requests (default: 1)",
     )
+    parser.add_argument(
+        "--platinum-path",
+        default="",
+        type=str,
+        help="Platinum JSONL (default: data/evaluations/platinum/platinum.jsonl under server/)",
+    )
     args = parser.parse_args()
 
     test_path = Path(args.test).resolve()
@@ -316,6 +337,10 @@ def main() -> None:
             "data/experiments/<exp>/sft/test.jsonl so output defaults to "
             "<exp>/artifacts/generations/"
         )
+    here_gb = Path(__file__).resolve().parents[2]
+    raw_pp = str(args.platinum_path).strip()
+    platinum_path = Path(raw_pp).resolve() if raw_pp else default_platinum_path(here_gb)
+    platinum = load_platinum(platinum_path)
     run_generate_batch(
         test_path=test_path,
         output_dir=out_dir,
@@ -328,6 +353,7 @@ def main() -> None:
         dataset_name=args.dataset_name,
         evaluation_id=args.evaluation_id,
         parallel=args.parallel,
+        platinum_by_ticket=platinum if platinum else None,
     )
 
 

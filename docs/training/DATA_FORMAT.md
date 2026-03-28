@@ -110,7 +110,7 @@ Details: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3
 
 **Stage 5** (`python -m training.data export-sft`) writes **generic** JSON lines under `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl` (see [`export_sft.py`](../../server/training/data/export_sft.py)). Each object includes **`system_prompt`**, **`ticket`**, **`prior_comments`**, **`ticket_summary`**, **`assistant_target`**, **`ticket_id`**, **`comment_idx`**, **`answered`**, etc. There is **no** `messages` field on disk.
 
-**Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads that JSONL and passes **`--approach A`** or **`--approach B`**. It materializes a **`messages`** array (`[system, user, assistant]`) per row, then the trainer maps `messages` → templated **`text`**. See [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md).
+**Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads that JSONL and passes **`--approach A|B|C|D`**. It materializes a **`messages`** array per row (three turns for A/B; multi-turn for C/D), then the trainer maps `messages` → templated **`text`**. See [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md).
 
 - **Loss masking:** Cross-entropy on the **assistant** span (gold reply or \(y_{\mathrm{none}}\)); see TRL/Unsloth behavior in that doc.
 - **Inference / eval:** Build prompts with `messages[:-1]` (drop gold assistant) so the model predicts the reply; **`evaluate.py`** builds `messages` from generic rows using the experiment’s `approach`.
@@ -132,7 +132,7 @@ Details: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3
 
 ### Example sketch — three-turn `messages` after materialization
 
-The same generic row yields different `user` content for A vs B; wording is fixed in [`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py). Full detail: [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md).
+The same generic row yields different `messages` for A, B, C, or D; wording is fixed in [`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py). Full detail: [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md), [Approach C.md](Approach%20C.md), [Approach D.md](Approach%20D.md).
 
 Default output path: `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl`. Use `./6-train-sft.zsh <experiment-dir>` so `training_config.yaml` supplies `dataset_dir`, `base_model`, and **`approach`** (passed through as `--approach`).
 

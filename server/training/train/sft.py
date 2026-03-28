@@ -14,6 +14,62 @@ def _is_continue_subcommand() -> bool:
     return "continue-sft" in a0
 
 
+def _resolve_write_sharegpt(
+    *,
+    approach: str,
+    write_sharegpt: bool,
+    no_write_sharegpt: bool,
+) -> bool:
+    """C/D default on; A/B default off. Explicit flags override."""
+    if no_write_sharegpt:
+        return False
+    if write_sharegpt:
+        return True
+    return approach in ("C", "D")
+
+
+def _json_safe_int(val: object) -> int | None:
+    if val is None:
+        return None
+    if isinstance(val, bool):
+        return None
+    if isinstance(val, int):
+        return val
+    try:
+        return int(val)  # numpy int, etc.
+    except (TypeError, ValueError):
+        return None
+
+
+def _write_sharegpt_audit_jsonl(
+    dataset: object,
+    path: Path,
+    *,
+    approach: str,
+) -> None:
+    """Write post-filter rows for manual audit (HF ``messages`` shape)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    n = len(dataset)
+    with path.open("w", encoding="utf-8", newline="\n") as fh:
+        for i in range(n):
+            ex = dataset[i]
+            ans = ex.get("answered")
+            if isinstance(ans, bool):
+                answered_out = ans
+            else:
+                answered_out = bool(ans) if ans is not None else False
+            row_obj: dict = {
+                "approach": approach,
+                "ticket_id": _json_safe_int(ex.get("ticket_id")),
+                "comment_idx": _json_safe_int(ex.get("comment_idx")),
+                "answered": answered_out,
+                "messages": ex.get("messages"),
+                "ticket_prompt": ex.get("ticket_prompt"),
+            }
+            fh.write(json.dumps(row_obj, ensure_ascii=False) + "\n")
+    print(f"SFT: wrote {n} rows to {path}", file=sys.stderr)
+
+
 def main() -> None:
     # Unsloth fused CE chunks using torch.cuda.mem_get_info() when UNSLOTH_CE_LOSS_TARGET_GB
     # is unset. A nearly full GPU (4bit + LoRA + long context) reports ~0 free and raises
@@ -61,7 +117,7 @@ def main() -> None:
     parser.add_argument(
         "--approach",
         required=True,
-        choices=("A", "B"),
+        choices=("A", "B", "C", "D"),
         help="Prompting approach to materialize training messages from generic rows.",
     )
     parser.add_argument(
@@ -116,6 +172,17 @@ def main() -> None:
             "Omit to infer (Qwen3.5 → non_quantized; else 4bit; continue may use prior training_run.json)."
         ),
     )
+    wg = parser.add_mutually_exclusive_group()
+    wg.add_argument(
+        "--write-sharegpt",
+        action="store_true",
+        help="Write sharegpt-train.jsonl and sharegpt-eval.jsonl under --output (post max_seq filter).",
+    )
+    wg.add_argument(
+        "--no-write-sharegpt",
+        action="store_true",
+        help="Do not write audit JSONL (overrides default-on for approach C/D).",
+    )
     args = parser.parse_args()
 
     if cont and not args.prev_adapter:
@@ -129,6 +196,12 @@ def main() -> None:
         parser.error("--output is required for continue-sft")
     output_dir = Path(args.output) if args.output else Path("data/experiments/my-exp/artifacts")
 
+    do_write_sharegpt = _resolve_write_sharegpt(
+        approach=args.approach,
+        write_sharegpt=bool(args.write_sharegpt),
+        no_write_sharegpt=bool(args.no_write_sharegpt),
+    )
+
     lr = args.lr
     if lr is None:
         lr = 5e-5 if args.prev_adapter else 2e-4
@@ -138,7 +211,10 @@ def main() -> None:
     from training.train.sft_common import SftScheduleConfig, train_and_save_adapter, training_args_kwargs
     from training.train.sft_large_drop import maybe_prompt_large_train_drop
     from training.train.trl_compat import filter_dataset_by_chat_token_length
-    from training.prompts.ticket_user_prompt import build_messages_from_generic_row
+    from training.prompts.ticket_user_prompt import (
+        build_messages_from_generic_row,
+        ticket_prompt_text_from_messages,
+    )
     from training.train.unsloth_compat import (
         config_use_bfloat16,
         ensure_hf_tokenizer,
@@ -251,14 +327,20 @@ def main() -> None:
                 f"SFT: invalid generic row for approach {args.approach} "
                 f"(ticket_id={tid!r}, comment_idx={cidx!r}): {e}"
             ) from e
+        tid = example.get("ticket_id")
+        cidx = example.get("comment_idx")
+        ans = example.get("answered")
         return {
             "messages": msgs,
-            "ticket_prompt": msgs[1]["content"],
+            "ticket_prompt": ticket_prompt_text_from_messages(msgs),
+            "ticket_id": tid if isinstance(tid, int) else None,
+            "comment_idx": cidx if isinstance(cidx, int) else None,
+            "answered": bool(ans) if ans is not None else False,
         }
 
-    dataset = dataset.map(_row_to_messages)
+    dataset = dataset.map(_row_to_messages, load_from_cache_file=False)
     if eval_ds is not None:
-        eval_ds = eval_ds.map(_row_to_messages)
+        eval_ds = eval_ds.map(_row_to_messages, load_from_cache_file=False)
 
     train_rows_before = len(dataset)
     dataset, skipped_train = filter_dataset_by_chat_token_length(
@@ -284,6 +366,13 @@ def main() -> None:
         file=sys.stderr,
     )
 
+    if do_write_sharegpt:
+        _write_sharegpt_audit_jsonl(
+            dataset,
+            output_dir / "sharegpt-train.jsonl",
+            approach=args.approach,
+        )
+
     skipped_eval = 0
     eval_rows_before = 0
     if eval_ds is not None:
@@ -305,6 +394,12 @@ def main() -> None:
             f"(dropped {skipped_eval} longer than max_seq={args.max_seq} tokens)",
             file=sys.stderr,
         )
+        if do_write_sharegpt:
+            _write_sharegpt_audit_jsonl(
+                eval_ds,
+                output_dir / "sharegpt-eval.jsonl",
+                approach=args.approach,
+            )
 
     if prev is None:
         schedule = SftScheduleConfig(
@@ -342,6 +437,8 @@ def main() -> None:
 
     manifest: dict = {
         "model": base_model,
+        "approach": args.approach,
+        "write_sharegpt": do_write_sharegpt,
         "base_load_mode": base_load_mode,
         "data": data_path,
         "eval_data": args.eval_data,

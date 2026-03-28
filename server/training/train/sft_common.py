@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -151,6 +152,11 @@ def load_adapter_for_export(
 
     load_kw = unsloth_load_kwargs(base_load_mode)
     print(f"{label}: base_load_mode={base_load_mode}")
+
+    # Unsloth's get_statistics() force-downloads tiny HF repos for telemetry; on slow networks
+    # that raises httpx.ReadTimeout and breaks merge/GGUF export. Skip unless already set.
+    if "UNSLOTH_DISABLE_STATISTICS" not in os.environ:
+        os.environ["UNSLOTH_DISABLE_STATISTICS"] = "1"
 
     FastLanguageModel = fast_language_model()
     model, tokenizer = FastLanguageModel.from_pretrained(

@@ -2,7 +2,7 @@
 
 Definitive description of **Approach B** in this repo: what it is for, what data it uses, how training builds prompts, and what you must match at inference.
 
-See also: [Approach A.md](Approach%20A.md), [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md), [DATA_FORMAT.md](DATA_FORMAT.md).
+See also: [Approach A.md](Approach%20A.md), [Approach C.md](Approach%20C.md), [Approach D.md](Approach%20D.md), [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md), [DATA_FORMAT.md](DATA_FORMAT.md).
 
 ## What Approach B means
 
@@ -11,9 +11,7 @@ See also: [Approach A.md](Approach%20A.md), [sft_data_flow_and_prompt_contracts.
 - Ticket **subject** (and the same fixed **tags** line as in code), and  
 - A **problem summary** — in training, this is the **`ticket_summary`** field from `answers.jsonl` (produced during labeling, typically LLM-written).
 
-It does **not** put the full prior thread in the user prompt. That reduces context size and can be cheaper at inference, but the summary is an **additional model-dependent signal** (distribution shift if the summarizer changes).
-
-Closing instruction: **“Write the next agent reply…”** (note: **not** “public” in the fixed string — differs from Approach A).
+It does **not** put the full prior thread in the user prompt. That reduces context size and can be cheaper at inference, but the summary is an **additional model-dependent signal** (distribution shift if the summarizer changes). The task (“produce the next agent reply”) is implied by SFT: the model predicts the assistant turn from subject, tags, and problem summary.
 
 ## Inputs (data pipeline)
 
@@ -29,7 +27,6 @@ Implementation: `format_approach_b` in `server/training/prompts/ticket_user_prom
 - `Subject: …`
 - **`Tags: (none)`** (same hardcoded tags line as Approach A in current code).
 - **`Problem summary:`** + `ticket_summary` from the label row.
-- Closing: **`Write the next agent reply. Be accurate and on-brand.`**
 
 ## Training step (Stage 6)
 

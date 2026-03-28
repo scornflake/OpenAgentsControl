@@ -4,6 +4,15 @@
     [x] - max token size
     [x] - system information logs (diagnostic logs)
 
+- In answwers.json, the "llm_response" can be dropped from the jsonl if it was parsed ok. I feel like it's a carry over from when we were NOT producing json.
+  - in fact; it might be more reasonable to drop the field entirely. If we can't parse a response, that's something that goes into an error log that we look at separately.
+
+- For approach B, have the LLM perform summarization in the style of the content. "be the user" when summarizing their text, and "be the agent" when summarizing the response. 
+    - The idea is to reword the request, not describe it from an outsiders persspective
+    - The idea is to capture the key questions (in the users request)
+    - For the users request, it would be great to identify the product they are using. It should be one of iShowU, iShowU Instant, iShowU v6, iShowU Studio 2, SWB Audio App.
+    - Questions relating to SWB Audio Capture are either related to SWB Audio App or iShowu Instant.  
+
 - Strip should be a pipeline that can be called on a single ticket, to produce a NEW ticket all stripped.
   - it should be reusable and used in both stage 2, and also if we get a SINGLE ticket JSON from zendesk.  Then we can use the SAME stripping code so that inference works with same data.
 

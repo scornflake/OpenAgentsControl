@@ -76,7 +76,7 @@ def _map_messages_to_text(
         return {"text": texts}
 
     cols = list(dataset.column_names)
-    return dataset.map(_batch, batched=True, remove_columns=cols)
+    return dataset.map(_batch, batched=True, remove_columns=cols, load_from_cache_file=False)
 
 
 def build_sft_trainer(

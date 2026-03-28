@@ -17,7 +17,10 @@ import yaml
 
 from training.openai_endpoints import resolve_named_openai_endpoint
 from training.platinum_store import default_platinum_path, load_platinum
-from training.prompts.ticket_user_prompt import build_messages_from_generic_row
+from training.prompts.ticket_user_prompt import (
+    build_messages_from_generic_row,
+    ticket_prompt_text_from_messages,
+)
 from training.train.evaluation_report_html import write_evaluation_html
 from training.train.generate_batch import run_generate_batch
 from training.train.judge import run_judge
@@ -211,11 +214,7 @@ def _user_prompt_from_generic_row(row: dict[str, Any], approach: str) -> str:
         msgs = build_messages_from_generic_row(row, approach=approach)
     except ValueError:
         return ""
-    if len(msgs) < 2:
-        return ""
-    user_msg = msgs[1]
-    c = user_msg.get("content")
-    return c if isinstance(c, str) else ""
+    return ticket_prompt_text_from_messages(msgs)
 
 
 def _len_bucket(row: dict[str, Any], approach: str) -> str:
@@ -493,8 +492,8 @@ def main() -> None:
     if not isinstance(dataset_dir_raw, str) or not dataset_dir_raw.strip():
         raise SystemExit(f"evaluate: missing dataset_dir in {exp_dir / 'training_config.yaml'}")
     approach = train_cfg.get("approach")
-    if approach not in ("A", "B"):
-        raise SystemExit(f"evaluate: training_config.yaml must set approach: A|B (got {approach!r})")
+    if approach not in ("A", "B", "C", "D"):
+        raise SystemExit(f"evaluate: training_config.yaml must set approach: A|B|C|D (got {approach!r})")
     dataset_dir = (here / dataset_dir_raw).resolve() if not Path(dataset_dir_raw).is_absolute() else Path(dataset_dir_raw).resolve()
     log.info(f"dataset_dir={dataset_dir}")
     log.info(f"approach={approach}")
@@ -623,7 +622,7 @@ def main() -> None:
                     "ticket_id": r.get("ticket_id"),
                     "comment_idx": r.get("comment_idx"),
                     "answered": bool(r.get("answered")),
-                    "ticket_prompt": msgs[1]["content"] if len(msgs) > 1 else "",
+                    "ticket_prompt": ticket_prompt_text_from_messages(msgs),
                 }
             )
         _write_jsonl(dataset_path, clean_rows)

@@ -1,6 +1,6 @@
 """Interactive chat with a model under ``data/experiments/<exp>/artifacts/``.
 
-Uses experiment ``training_config.yaml`` approach (A/B) and ``sft/export_manifest.json``
+Uses experiment ``training_config.yaml`` approach (A/B/C/D) and ``sft/export_manifest.json``
 for system prompt provenance.
 
 CLI: ``python -m training.train chat --experiment <name>``
@@ -67,8 +67,8 @@ def load_training_context(experiment_dir: Path) -> tuple[dict[str, Any], str]:
     if not isinstance(cfg, dict):
         raise SystemExit(f"chat: invalid training_config.yaml (not a YAML mapping): {train_cfg}")
     approach = cfg.get("approach")
-    if approach not in ("A", "B"):
-        raise SystemExit(f"chat: training_config.yaml must set approach: A|B (got {approach!r})")
+    if approach not in ("A", "B", "C", "D"):
+        raise SystemExit(f"chat: training_config.yaml must set approach: A|B|C|D (got {approach!r})")
     raw_dataset_dir = cfg.get("dataset_dir")
     if not isinstance(raw_dataset_dir, str) or not raw_dataset_dir.strip():
         raise SystemExit(f"chat: training_config.yaml missing dataset_dir: {train_cfg}")
@@ -208,7 +208,11 @@ def _run_hf_chat(
     import torch
     from transformers import AutoModelForCausalLM
 
-    from training.prompts.ticket_user_prompt import format_approach_b, ticket_stub
+    from training.prompts.ticket_user_prompt import (
+        format_approach_b,
+        messages_for_inference,
+        ticket_stub,
+    )
 
     system_text = load_system_prompt(here, manifest)
 
@@ -248,6 +252,19 @@ def _run_hf_chat(
             f"{_END_MARKER} on its own line. Subject from --subject for this session.",
             file=sys.stderr,
         )
+    elif approach == "C" and not one_shot:
+        print(
+            "chat: Approach C — paste JSON with keys ticket and prior_comments "
+            f"(generic SFT shape). For plain-text input use the web UI (--web). "
+            f"{_END_MARKER} on its own line to finish.",
+            file=sys.stderr,
+        )
+    elif approach == "D" and not one_shot:
+        print(
+            "chat: Approach D — enter Problem summary text; "
+            f"{_END_MARKER} on its own line. Subject from --subject for this session.",
+            file=sys.stderr,
+        )
 
     while True:
         if approach == "A":
@@ -278,8 +295,108 @@ def _run_hf_chat(
                 if not summary:
                     continue
                 user_text = format_approach_b(ticket_stub(subject=subject), summary)
-        else:
-            raise SystemExit(f"chat: unsupported approach {approach!r}")
+        elif approach == "C":
+            if user_file is not None:
+                raw_json = user_file.read_text(encoding="utf-8").strip()
+            elif stdin_user:
+                raw_json = sys.stdin.read().strip()
+                if not raw_json:
+                    print("chat: empty stdin", file=sys.stderr)
+                    break
+            else:
+                try:
+                    raw_json = _read_multiline_input()
+                except (EOFError, KeyboardInterrupt):
+                    print(file=sys.stderr)
+                    break
+                if not raw_json:
+                    continue
+            try:
+                obj = json.loads(raw_json)
+            except json.JSONDecodeError as e:
+                print(f"chat: invalid JSON: {e}", file=sys.stderr)
+                continue
+            if not isinstance(obj, dict):
+                print("chat: JSON root must be an object with ticket and prior_comments", file=sys.stderr)
+                continue
+            ticket_o = obj.get("ticket")
+            prior_o = obj.get("prior_comments")
+            if not isinstance(ticket_o, dict) or not isinstance(prior_o, list):
+                print("chat: need ticket (object) and prior_comments (array)", file=sys.stderr)
+                continue
+            messages = messages_for_inference(
+                approach="C",
+                system_text=system_text,
+                ticket=ticket_o,
+                prior_comments=prior_o,
+            )
+            prompt = tok.apply_chat_template(
+                messages,
+                tokenize=False,
+                add_generation_prompt=True,
+            )
+            if debug_prompt:
+                print("chat: --- prompt (debug) ---\n", prompt, "\nchat: --- end prompt ---", file=sys.stderr, sep="")
+            inputs = tok(prompt, return_tensors="pt")
+            dev = next(model.parameters()).device
+            inputs = {k: v.to(dev) for k, v in inputs.items()}
+            prompt_len = inputs["input_ids"].shape[1]
+            with torch.inference_mode():
+                out_ids = model.generate(
+                    **inputs,
+                    max_new_tokens=max_new_tokens,
+                    do_sample=True,
+                    temperature=temperature,
+                    pad_token_id=tok.pad_token_id,
+                )
+            new_tokens = out_ids[0, prompt_len:]
+            reply = tok.decode(new_tokens, skip_special_tokens=True).strip()
+            print(f"Assistant: {reply}\n")
+            if one_shot:
+                break
+            continue
+        elif approach == "D":
+            if summary_one_shot is not None:
+                summary = summary_one_shot
+            else:
+                try:
+                    summary = _read_multiline_input()
+                except (EOFError, KeyboardInterrupt):
+                    print(file=sys.stderr)
+                    break
+                if not summary:
+                    continue
+            messages = messages_for_inference(
+                approach="D",
+                system_text=system_text,
+                ticket=ticket_stub(subject=subject),
+                ticket_summary=summary,
+            )
+            prompt = tok.apply_chat_template(
+                messages,
+                tokenize=False,
+                add_generation_prompt=True,
+            )
+            if debug_prompt:
+                print("chat: --- prompt (debug) ---\n", prompt, "\nchat: --- end prompt ---", file=sys.stderr, sep="")
+            inputs = tok(prompt, return_tensors="pt")
+            dev = next(model.parameters()).device
+            inputs = {k: v.to(dev) for k, v in inputs.items()}
+            prompt_len = inputs["input_ids"].shape[1]
+            with torch.inference_mode():
+                out_ids = model.generate(
+                    **inputs,
+                    max_new_tokens=max_new_tokens,
+                    do_sample=True,
+                    temperature=temperature,
+                    pad_token_id=tok.pad_token_id,
+                )
+            new_tokens = out_ids[0, prompt_len:]
+            reply = tok.decode(new_tokens, skip_special_tokens=True).strip()
+            print(f"Assistant: {reply}\n")
+            if one_shot:
+                break
+            continue
 
         messages = [
             {"role": "system", "content": system_text},
@@ -376,12 +493,44 @@ def _generate_reply(
     max_new_tokens: int,
     temperature: float,
 ) -> str:
+    return _generate_reply_messages(
+        model=model,
+        tok=tok,
+        messages=[
+            {"role": "system", "content": system_text},
+            {"role": "user", "content": user_text},
+        ],
+        max_new_tokens=max_new_tokens,
+        temperature=temperature,
+    )
+
+
+def _messages_to_display_text(messages: list[dict[str, str]]) -> str:
+    """Human-readable prompt for UI (not ShareGPT JSON). Skips system; labels each turn."""
+    parts: list[str] = []
+    for m in messages:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role")
+        if role == "system":
+            continue
+        content = m.get("content")
+        if not isinstance(content, str) or not content.strip():
+            continue
+        parts.append(f"[{role}]\n{content.strip()}")
+    return "\n\n".join(parts)
+
+
+def _generate_reply_messages(
+    *,
+    model: Any,
+    tok: Any,
+    messages: list[dict[str, str]],
+    max_new_tokens: int,
+    temperature: float,
+) -> str:
     import torch
 
-    messages = [
-        {"role": "system", "content": system_text},
-        {"role": "user", "content": user_text},
-    ]
     prompt = tok.apply_chat_template(
         messages,
         tokenize=False,
@@ -416,7 +565,12 @@ def _run_hf_web(
     from fastapi import Body, FastAPI, HTTPException
     from fastapi.responses import HTMLResponse
     from pydantic import BaseModel
-    from training.prompts.ticket_user_prompt import format_approach_a_web, format_approach_b, ticket_stub
+    from training.prompts.ticket_user_prompt import (
+        format_approach_a_web,
+        format_approach_b,
+        messages_for_inference,
+        ticket_stub,
+    )
     import uvicorn
 
     model, tok = _load_hf_model_and_tokenizer(model_dir)
@@ -433,6 +587,10 @@ def _run_hf_web(
         if approach == "A":
             fields = ["subject", "request", "user_text_override"]
         elif approach == "B":
+            fields = ["subject", "summary"]
+        elif approach == "C":
+            fields = ["subject", "customer_message", "user_text_override"]
+        elif approach == "D":
             fields = ["subject", "summary"]
         else:
             raise HTTPException(status_code=500, detail=f"Unsupported approach {approach!r}")
@@ -452,6 +610,9 @@ def _run_hf_web(
         request_text = str(req.get("request") or "")
         summary = str(req.get("summary") or "")
         user_text_override = str(req.get("user_text_override") or "")
+        ticket_json = str(req.get("ticket_json") or "")
+        prior_comments_json = str(req.get("prior_comments_json") or "")
+        customer_message = str(req.get("customer_message") or "").strip()
         raw_max_new_tokens = req.get("max_new_tokens")
         raw_temperature = req.get("temperature")
 
@@ -483,6 +644,105 @@ def _run_hf_web(
                 ticket_stub(subject=subject),
                 summary,
             )
+            reply = _generate_reply(
+                model=model,
+                tok=tok,
+                system_text=system_text,
+                user_text=user_text,
+                max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
+                temperature=req_temperature if req_temperature is not None else temperature,
+            )
+            return {"reply": reply, "user_text": user_text}
+        elif approach == "C":
+            if user_text_override.strip():
+                try:
+                    parsed = json.loads(user_text_override)
+                except json.JSONDecodeError as e:
+                    raise HTTPException(status_code=400, detail=f"user_text_override must be JSON: {e}") from e
+                if isinstance(parsed, list):
+                    chat_msgs = parsed
+                elif isinstance(parsed, dict) and isinstance(parsed.get("messages"), list):
+                    chat_msgs = parsed["messages"]
+                else:
+                    raise HTTPException(status_code=400, detail="Override C: JSON array of messages or {messages: [...]}.")
+                reply = _generate_reply_messages(
+                    model=model,
+                    tok=tok,
+                    messages=chat_msgs,
+                    max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
+                    temperature=req_temperature if req_temperature is not None else temperature,
+                )
+                return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
+            if customer_message:
+                subj = subject.strip() or "(no subject)"
+                ticket_o: dict[str, Any] = {
+                    "subject": subj,
+                    "tags": [],
+                    "description": customer_message,
+                }
+                prior_o: list[dict[str, Any]] = [
+                    {"role": "Customer", "public": True, "body": customer_message},
+                ]
+                chat_msgs = messages_for_inference(
+                    approach="C",
+                    system_text=system_text,
+                    ticket=ticket_o,
+                    prior_comments=prior_o,
+                )
+                reply = _generate_reply_messages(
+                    model=model,
+                    tok=tok,
+                    messages=chat_msgs,
+                    max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
+                    temperature=req_temperature if req_temperature is not None else temperature,
+                )
+                return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
+            if not ticket_json.strip() or not prior_comments_json.strip():
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Approach C requires a customer message (plain text), or user_text_override (JSON messages), "
+                        "or ticket_json and prior_comments_json (advanced)."
+                    ),
+                )
+            try:
+                ticket_o = json.loads(ticket_json)
+                prior_o = json.loads(prior_comments_json)
+            except json.JSONDecodeError as e:
+                raise HTTPException(status_code=400, detail=f"Invalid JSON: {e}") from e
+            if not isinstance(ticket_o, dict) or not isinstance(prior_o, list):
+                raise HTTPException(status_code=400, detail="ticket_json must be an object; prior_comments_json an array.")
+            chat_msgs = messages_for_inference(
+                approach="C",
+                system_text=system_text,
+                ticket=ticket_o,
+                prior_comments=prior_o,
+            )
+            reply = _generate_reply_messages(
+                model=model,
+                tok=tok,
+                messages=chat_msgs,
+                max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
+                temperature=req_temperature if req_temperature is not None else temperature,
+            )
+            return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
+        elif approach == "D":
+            if not summary.strip():
+                raise HTTPException(status_code=400, detail="Approach D requires Problem summary.")
+            chat_msgs = messages_for_inference(
+                approach="D",
+                system_text=system_text,
+                ticket=ticket_stub(subject=subject),
+                ticket_summary=summary,
+            )
+            reply = _generate_reply_messages(
+                model=model,
+                tok=tok,
+                messages=chat_msgs,
+                max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
+                temperature=req_temperature if req_temperature is not None else temperature,
+            )
+            return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
         else:
             raise HTTPException(status_code=500, detail=f"Unsupported approach {approach!r}")
 

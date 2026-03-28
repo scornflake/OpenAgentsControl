@@ -1,10 +1,10 @@
 # Training data flow and prompt contracts (reference)
 
-This document traces how supervised examples move from **`train.jsonl`** into the **SFT training step**, and what you must supply at **inference** (interactive chat or API) for **Approach A** (full thread) vs **Approach B** (summary-conditioned).
+This document traces how supervised examples move from **`train.jsonl`** into the **SFT training step**, and what you must supply at **inference** (interactive chat or API) for **Approach A** (full thread, single user blob), **Approach B** (summary-conditioned, single user), **Approach C** (multi-turn full thread), and **Approach D** (multi-turn summary-conditioned).
 
-**Definitive approach write-ups:** [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md). Companion docs: field schemas in [DATA_FORMAT.md](DATA_FORMAT.md), methodology in [ticket_answering_methodology.md](ticket_answering_methodology.md).
+**Definitive approach write-ups:** [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md), [Approach C.md](Approach%20C.md), [Approach D.md](Approach%20D.md). Companion docs: field schemas in [DATA_FORMAT.md](DATA_FORMAT.md), methodology in [ticket_answering_methodology.md](ticket_answering_methodology.md).
 
-**Important:** Stage 5 (`export-sft`) writes **generic** JSON lines (no pre-baked `messages`). Stage 6 (`training.train sft`) materializes `[system, user, assistant]` from each row using `--approach A|B`. On-disk `train.jsonl` is the **same file** whether you later train as A or B; choosing the wrong `--approach` misaligns prompts.
+**Important:** Stage 5 (`export-sft`) writes **generic** JSON lines (no pre-baked `messages`). Stage 6 (`training.train sft`) materializes chat **`messages`** from each row using `--approach A|B|C|D`. On-disk `train.jsonl` is the **same file** for all approaches; choosing the wrong `--approach` misaligns prompts.
 
 ---
 
@@ -43,7 +43,7 @@ flowchart LR
 
 1. **Inputs:** `answers.jsonl` (labels: `ticket_id`, `answered`, `comment_idx`, `ticket_summary`, …) joins to **`tickets.ndjson`** on `ticket.id`.
 2. **`python -m training.data export-sft`** (see [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)) builds one **generic** row per labeled ticket (fields such as `system_prompt`, `ticket`, `prior_comments`, `ticket_summary`, `assistant_target`, …). Writes `train.jsonl`, `val.jsonl`, `test.jsonl` and **`export_manifest.json`** (hashes, split settings, counts — **not** which approach you will train with).
-3. **`python -m training.train sft --data …/train.jsonl --approach A|B`** loads JSON lines, **maps** each row to **`messages`** via **`build_messages_from_generic_row`** ([`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py)), then maps **`messages`** → **`text`** with **`tokenizer.apply_chat_template(..., add_generation_prompt=False)`** ([`trl_compat.py`](../../server/training/train/trl_compat.py)). `SFTTrainer` trains on the **`text`** column only.
+3. **`python -m training.train sft --data …/train.jsonl --approach A|B|C|D`** loads JSON lines, **maps** each row to **`messages`** via **`build_messages_from_generic_row`** ([`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py)), then maps **`messages`** → **`text`** with **`tokenizer.apply_chat_template(..., add_generation_prompt=False)`** ([`trl_compat.py`](../../server/training/train/trl_compat.py)). `SFTTrainer` trains on the **`text`** column only.
 
 ---
 
@@ -79,21 +79,11 @@ The training script ([`server/training/train/sft.py`](../../server/training/trai
 
 ### 3.2 Approach A — full thread in the user turn
 
-`format_approach_a` builds the **user** message from **`prior_comments`** (see [Approach A.md](Approach%20A.md)): `Subject`, **`Tags: (none)`** in current code, optional `Ticket description (web form)`, **`Thread so far:`** with `[Customer|Agent, public|private] <body>`, then:
-
-```text
-Write the next public agent reply. Be accurate and on-brand.
-```
+`format_approach_a` builds the **user** message from **`prior_comments`** (see [Approach A.md](Approach%20A.md)): `Subject`, **`Tags: (none)`** in current code, optional `Ticket description (web form)`, **`Thread so far:`** with `[Customer|Agent, public|private] <body>`. There is no separate closing instruction line; the next-reply task is implied by the chat format (assistant target in training).
 
 ### 3.3 Approach B — summary-conditioned user turn
 
-`format_approach_b` uses **`ticket_summary`** on the generic row (from `answers.jsonl`), not the full thread: `Subject`, **`Tags: (none)`**, **`Problem summary:`** + summary, then:
-
-```text
-Write the next agent reply. Be accurate and on-brand.
-```
-
-Note the small wording difference from Approach A (“public” appears only in A).
+`format_approach_b` uses **`ticket_summary`** on the generic row (from `answers.jsonl`), not the full thread: `Subject`, **`Tags: (none)`**, **`Problem summary:`** + summary text. Same as Approach A, no trailing instruction line in the user string.
 
 ---
 
@@ -132,7 +122,7 @@ Equivalent to `build_messages_from_generic_row(row, approach="A")` (user text ma
     { "role": "system", "content": "You are a professional support agent…" },
     {
       "role": "user",
-      "content": "Subject: License key not received\n\nTags: (none)\n\nTicket description (web form):\nI paid yesterday but have no key.\n\nThread so far:\n[Customer, public] I paid yesterday — still no license email.\n\n[Agent, public] Thanks — checking your order now.\n\nWrite the next public agent reply. Be accurate and on-brand."
+      "content": "Subject: License key not received\n\nTags: (none)\n\nTicket description (web form):\nI paid yesterday but have no key.\n\nThread so far:\n[Customer, public] I paid yesterday — still no license email.\n\n[Agent, public] Thanks — checking your order now."
     },
     { "role": "assistant", "content": "We found your order; I've resent the license…" }
   ]
@@ -149,7 +139,7 @@ Same generic row, **`--approach B`**:
     { "role": "system", "content": "You are a professional support agent…" },
     {
       "role": "user",
-      "content": "Subject: License key not received\n\nTags: (none)\n\nProblem summary:\nCustomer paid but has not received a license key; agent is checking the order.\n\nWrite the next agent reply. Be accurate and on-brand."
+      "content": "Subject: License key not received\n\nTags: (none)\n\nProblem summary:\nCustomer paid but has not received a license key; agent is checking the order."
     },
     { "role": "assistant", "content": "We found your order; I've resent the license…" }
   ]
@@ -238,7 +228,7 @@ Training used **`False`** because the assistant content was already in `messages
 **Required content:**
 
 1. **`system`:** Same text as training (from `sft_system.txt` or your deployed copy).
-2. **`user`:** A string that matches **`format_approach_a`** for the live ticket: subject, tags, optional description, **`Thread so far:`** with `[Customer|Agent, public|private]` lines for **all comments before** the reply you want the model to imitate, plus the closing **“Write the next public agent reply…”** line.
+2. **`user`:** A string that matches **`format_approach_a`** for the live ticket: subject, tags, optional description, **`Thread so far:`** with `[Customer|Agent, public|private]` lines for **all comments before** the reply you want the model to imitate.
 
 You are **not** required to paste from `train.jsonl`; you **are** required to match the **format** so token distributions align.
 
@@ -249,7 +239,7 @@ You are **not** required to paste from `train.jsonl`; you **are** required to ma
 **Required content:**
 
 1. **`system`:** Same as training.
-2. **`user`:** Built from **`format_approach_b(ticket_dict, ticket_summary)`** — subject, tags, **`Problem summary:`** + summary text, and the **“Write the next agent reply…”** line.
+2. **`user`:** Built from **`format_approach_b(ticket_dict, ticket_summary)`** — subject, tags, **`Problem summary:`** + summary text.
 
 At inference you must supply a **problem summary** (your production summarizer, or a human-written summary). It does **not** need to match the historical `ticket_summary` in `answers.jsonl` byte-for-byte, but it should be the **same kind** of signal you expect in production; otherwise metrics are misleading.
 

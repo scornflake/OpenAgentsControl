@@ -2,7 +2,7 @@
 
 Definitive description of **Approach A** in this repo: what it is for, what data it uses, how training builds prompts, and what you must match at inference.
 
-See also: [Approach B.md](Approach%20B.md), [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md), [DATA_FORMAT.md](DATA_FORMAT.md).
+See also: [Approach B.md](Approach%20B.md), [Approach C.md](Approach%20C.md), [Approach D.md](Approach%20D.md), [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md), [DATA_FORMAT.md](DATA_FORMAT.md).
 
 ## What Approach A means
 
@@ -11,9 +11,7 @@ See also: [Approach B.md](Approach%20B.md), [sft_data_flow_and_prompt_contracts.
 - Ticket metadata (at minimum **subject** and optional **web-form description**), and  
 - A **serialized thread** of **prior** comments only — comments with index **strictly before** the gold reply (`comment_idx`).
 
-The gold agent message at `comments[comment_idx]` appears **only** in the **assistant** training target, never in the user prompt (no leakage).
-
-The user turn ends with an instruction to write the **next public** agent reply (wording is fixed in code — see below).
+The gold agent message at `comments[comment_idx]` appears **only** in the **assistant** training target, never in the user prompt (no leakage). The task (“produce the next public agent reply”) is implied by SFT: the model learns to predict the assistant turn from the user turn plus system prompt.
 
 ## Inputs (data pipeline)
 
@@ -30,7 +28,6 @@ Implementation: `format_approach_a` / `format_approach_a_from_prior_comments` in
 - **Tags** line is currently the literal **`Tags: (none)`** (not a live tag list from Zendesk).
 - If the ticket has a **description**, it is included as `Ticket description (web form): …`.
 - **`Thread so far:`** then one block per **prior** comment, labeled `[Customer|Agent, public|private] <body>` (bodies normalized per export config).
-- Closing line: **`Write the next public agent reply. Be accurate and on-brand.`**
 
 ## Training step (Stage 6)
 

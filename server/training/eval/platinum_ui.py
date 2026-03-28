@@ -26,7 +26,10 @@ from training.platinum_store import (
     remove_platinum,
     upsert_platinum,
 )
-from training.prompts.ticket_user_prompt import build_messages_from_generic_row
+from training.prompts.ticket_user_prompt import (
+    build_messages_from_generic_row,
+    ticket_prompt_text_from_messages,
+)
 from training.train.generate_batch import gold_text
 
 app = FastAPI(title="Platinum editor")
@@ -80,8 +83,8 @@ def api_datasets() -> dict[str, Any]:
 
 @app.get("/api/rows")
 def api_rows(dataset: str, split: str, approach: str = "A") -> dict[str, Any]:
-    if approach not in ("A", "B"):
-        raise HTTPException(status_code=400, detail="approach must be A or B")
+    if approach not in ("A", "B", "C", "D"):
+        raise HTTPException(status_code=400, detail="approach must be A, B, C, or D")
     raw = _load_split_rows(dataset, split)
     platinum = load_platinum(default_platinum_path(_here()))
     items: list[dict[str, Any]] = []
@@ -92,10 +95,7 @@ def api_rows(dataset: str, split: str, approach: str = "A") -> dict[str, Any]:
             continue
         ex: dict[str, Any] = {"messages": msgs, "ticket_id": row.get("ticket_id")}
         tid = ex.get("ticket_id") if isinstance(ex.get("ticket_id"), int) else None
-        tp = ""
-        if isinstance(msgs, list) and len(msgs) > 1 and isinstance(msgs[1], dict):
-            c = msgs[1].get("content")
-            tp = c if isinstance(c, str) else ""
+        tp = ticket_prompt_text_from_messages(msgs) if isinstance(msgs, list) else ""
         tg = gold_text(ex)
         pideal: str | None = None
         if isinstance(tid, int) and tid in platinum:
@@ -159,6 +159,8 @@ PAGE_HTML = """<!DOCTYPE html>
         <select id="approach" class="border rounded px-2 py-1">
           <option value="A">A (full thread)</option>
           <option value="B">B (summary)</option>
+          <option value="C">C (multi-turn thread)</option>
+          <option value="D">D (multi-turn summary)</option>
         </select>
       </label>
       <label class="flex flex-col text-sm">Filter

@@ -272,20 +272,32 @@ def _compute_token_breakdown_for_dataset(
     enc = tiktoken.get_encoding("o200k_base")
     counts_a = {t: 0 for t in TOKEN_THRESHOLDS}
     counts_b = {t: 0 for t in TOKEN_THRESHOLDS}
+    counts_c = {t: 0 for t in TOKEN_THRESHOLDS}
+    counts_d = {t: 0 for t in TOKEN_THRESHOLDS}
     for row in rows:
         msgs_a = build_messages_from_generic_row(row, approach="A")
         msgs_b = build_messages_from_generic_row(row, approach="B")
+        msgs_c = build_messages_from_generic_row(row, approach="C")
+        msgs_d = build_messages_from_generic_row(row, approach="D")
         na = estimate_messages_tokens_openai_ft(msgs_a, enc)
         nb = estimate_messages_tokens_openai_ft(msgs_b, enc)
+        nc = estimate_messages_tokens_openai_ft(msgs_c, enc)
+        nd = estimate_messages_tokens_openai_ft(msgs_d, enc)
         for t in TOKEN_THRESHOLDS:
             if na > t:
                 counts_a[t] += 1
             if nb > t:
                 counts_b[t] += 1
+            if nc > t:
+                counts_c[t] += 1
+            if nd > t:
+                counts_d[t] += 1
     return {
         "rows_counted": len(rows),
         "approach_a": {f"gt_{t}": counts_a[t] for t in TOKEN_THRESHOLDS},
         "approach_b": {f"gt_{t}": counts_b[t] for t in TOKEN_THRESHOLDS},
+        "approach_c": {f"gt_{t}": counts_c[t] for t in TOKEN_THRESHOLDS},
+        "approach_d": {f"gt_{t}": counts_d[t] for t in TOKEN_THRESHOLDS},
         "source": source,
     }, None
 
@@ -307,7 +319,7 @@ def _format_token_breakdown_section_html(
       <h2 class="text-lg font-semibold text-slate-900">Proposed SFT tokens (estimate)</h2>
       <p class="mt-2 text-sm text-slate-600">
         tiktoken <code class="rounded bg-slate-100 px-1 text-xs">o200k_base</code> —
-        full <code class="rounded bg-slate-100 px-1 text-xs">messages</code> (system + user + assistant)
+        full <code class="rounded bg-slate-100 px-1 text-xs">messages</code> (approaches A–D)
         via <code class="rounded bg-slate-100 px-1 text-xs">estimate_messages_tokens_openai_ft</code>.
         Rows match export-sft filters (including date window / as-of when set); train/val/test split is not applied.
         Threshold counts are examples with <span class="font-medium">strictly more</span> than N tokens.
@@ -319,12 +331,14 @@ def _format_token_breakdown_section_html(
     ) -> str:
         if err:
             return (
-                f'<tr><td colspan="3" class="px-3 py-2 text-sm text-red-800">{html.escape(err)}</td></tr>'
+                f'<tr><td colspan="5" class="px-3 py-2 text-sm text-red-800">{html.escape(err)}</td></tr>'
             )
         if bd is None:
-            return '<tr><td colspan="3" class="px-3 py-2 text-center text-slate-500">—</td></tr>'
+            return '<tr><td colspan="5" class="px-3 py-2 text-center text-slate-500">—</td></tr>'
         aa = bd["approach_a"]
         ab = bd["approach_b"]
+        ac = bd["approach_c"]
+        ad = bd["approach_d"]
         parts: list[str] = []
         for t in TOKEN_THRESHOLDS:
             parts.append(
@@ -333,6 +347,8 @@ def _format_token_breakdown_section_html(
             <td class="px-3 py-2 font-mono text-xs text-slate-700">&gt; {t}</td>
             <td class="px-3 py-2 text-right tabular-nums">{aa[f"gt_{t}"]}</td>
             <td class="px-3 py-2 text-right tabular-nums">{ab[f"gt_{t}"]}</td>
+            <td class="px-3 py-2 text-right tabular-nums">{ac[f"gt_{t}"]}</td>
+            <td class="px-3 py-2 text-right tabular-nums">{ad[f"gt_{t}"]}</td>
           </tr>"""
             )
         return "\n".join(parts)
@@ -355,8 +371,10 @@ def _format_token_breakdown_section_html(
             <thead>
               <tr class="border-b border-slate-200 text-slate-700">
                 <th class="px-3 py-2 text-left">Threshold</th>
-                <th class="px-3 py-2 text-right">Approach A</th>
-                <th class="px-3 py-2 text-right">Approach B</th>
+                <th class="px-3 py-2 text-right">A</th>
+                <th class="px-3 py-2 text-right">B</th>
+                <th class="px-3 py-2 text-right">C</th>
+                <th class="px-3 py-2 text-right">D</th>
               </tr>
             </thead>
             <tbody>
@@ -371,8 +389,10 @@ def _format_token_breakdown_section_html(
             <thead>
               <tr class="border-b border-slate-200 text-slate-700">
                 <th class="px-3 py-2 text-left">Threshold</th>
-                <th class="px-3 py-2 text-right">Approach A</th>
-                <th class="px-3 py-2 text-right">Approach B</th>
+                <th class="px-3 py-2 text-right">A</th>
+                <th class="px-3 py-2 text-right">B</th>
+                <th class="px-3 py-2 text-right">C</th>
+                <th class="px-3 py-2 text-right">D</th>
               </tr>
             </thead>
             <tbody>

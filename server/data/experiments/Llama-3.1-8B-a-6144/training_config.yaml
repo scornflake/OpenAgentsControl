@@ -1,7 +1,8 @@
 dataset_dir: data/processed/qwen3.5
 base_model: meta-llama/Llama-3.1-8B-Instruct
 approach: A
-# ~24GB VRAM: 8B 4-bit + LoRA + eval; lower microbatch / context if OOM
+# ~24GB VRAM: 8B 4-bit base load + LoRA + eval; lower microbatch / context if OOM
+# (base load vs AMP: docs/training/terms.md)
 max_seq: 6144
 batch: 1
 grad_accum: 8

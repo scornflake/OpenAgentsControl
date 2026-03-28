@@ -11,7 +11,7 @@ from typing import Any
 
 from training.train.trl_compat import build_sft_trainer
 from training.train.unsloth_compat import (
-    LoadPrecision,
+    BaseLoadMode,
     ensure_hf_tokenizer,
     fast_language_model,
     unsloth_load_kwargs,
@@ -118,24 +118,39 @@ def load_adapter_for_export(
         raise SystemExit(1)
 
     max_seq = max_seq_override
-    load_precision: LoadPrecision = "4bit"
+    base_load_mode: BaseLoadMode = "4bit"
     run_json = adapter_path.parent / "training_run.json"
     if run_json.is_file():
         try:
             data = json.loads(run_json.read_text(encoding="utf-8"))
             if max_seq is None:
                 max_seq = int(data.get("max_seq", 2048))
-            lp = data.get("load_precision")
-            if lp == "4bit" or lp == "bf16":
-                load_precision = lp
+            if data.get("load_precision") is not None and data.get("base_load_mode") is None:
+                print(
+                    f"{label}: {run_json} has obsolete 'load_precision'; "
+                    "use 'base_load_mode' (4bit|non_quantized). Regenerate or edit the manifest.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1)
+            bl = data.get("base_load_mode")
+            if bl == "4bit" or bl == "non_quantized":
+                base_load_mode = bl
+            else:
+                print(
+                    f"{label}: {run_json} must set 'base_load_mode' to 4bit or non_quantized.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1)
+        except SystemExit:
+            raise
         except Exception:
             if max_seq is None:
                 max_seq = 2048
     elif max_seq is None:
         max_seq = 2048
 
-    load_kw = unsloth_load_kwargs(load_precision)
-    print(f"{label}: load_precision={load_precision}")
+    load_kw = unsloth_load_kwargs(base_load_mode)
+    print(f"{label}: base_load_mode={base_load_mode}")
 
     FastLanguageModel = fast_language_model()
     model, tokenizer = FastLanguageModel.from_pretrained(

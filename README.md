@@ -110,7 +110,7 @@ Older monolithic layouts: re-run stage 3 if needed, ensure `training_config.yaml
 
 **Stage 6 — train:** `python -m training.train sft --data … --eval-data … --output data/experiments/<exp>/artifacts` or `./6-train-sft.zsh data/experiments/<exp>` (reads `training_config.yaml`, loads `HF_TOKEN` from `.env` for gated models). OOM hints: `--eval-batch 1`, lower `--batch` / `--max-seq` (see script header).
 
-**Stage 7–8 — export:** `./7-export-gguf.zsh`, `./8-export-merged.zsh` or the matching `python -m training.train` subcommands.
+**Stage 7–8 — export:** `./7-export-gguf.zsh`, `./8-export-merged.zsh` or the matching `python -m training.train` subcommands. Stage 7’s `--quant` (e.g. `bf16`, `q8_0`) names **GGUF file** quantization, not SFT base load — see [GGUF export quantization](docs/training/terms.md#gguf-export-quantization-stage-7) in `docs/training/terms.md`.
 
 **Stage 9 — chat:** `python -m training.train chat --experiment <path>` or `./9-chat.zsh`.
 

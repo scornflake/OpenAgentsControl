@@ -4,9 +4,9 @@ library_name: transformers
 model_name: checkpoints
 tags:
 - generated_from_trainer
+- trl
 - sft
 - unsloth
-- trl
 licence: license
 ---
 

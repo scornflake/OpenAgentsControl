@@ -6,7 +6,7 @@
 #
 # Prerequisite: `5-export-sft.zsh` (or `python -m training.data export-sft`) so train/val.jsonl exist.
 # Calls: python -m training.train sft
-# Docs: README.md, docs/training/DATA_FORMAT.md, docs/training/ticket_answering_methodology.md, docs/training/qwen_models.md
+# Docs: README.md, docs/training/DATA_FORMAT.md, docs/training/ticket_answering_methodology.md, docs/training/qwen_models.md, docs/training/terms.md
 #
 # Usage: ./6-train-sft.zsh <experiment-dir> [extra sft args...]
 # Example: ./6-train-sft.zsh data/experiments/baseline-qwen35-s --epochs 2 --batch 2
@@ -44,12 +44,26 @@ train_cfg="$exp_dir/training_config.yaml"
   exit 1
 }
 
+"$PY" -c "
+import sys
+import yaml
+from pathlib import Path
+p = Path(sys.argv[1])
+cfg = yaml.safe_load(p.read_text(encoding='utf-8'))
+if cfg.get('precision') is not None:
+    print(
+        '6-train-sft.zsh: training_config.yaml uses obsolete key \"precision\"; use \"base_load\" (4bit|non_quantized).',
+        file=sys.stderr,
+    )
+    sys.exit(1)
+" "$train_cfg"
+
 # training_config.yaml fields (minimal):
 # - dataset_dir: path to data/processed/<dataset_id> (relative to server/ is ok)
 # - base_model: Hugging Face model id passed to `training.train sft --model`
 # - approach: prompt mode ("A" or "B") used to materialize messages from generic SFT rows
 # Optional knobs (passed through when present):
-# - epochs, batch, grad_accum, precision (4bit|bf16), rank, max_seq, eval_batch
+# - epochs, batch, grad_accum, base_load (base load: 4bit|non_quantized — see docs/training/terms.md), rank, max_seq, eval_batch
 dataset_dir="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('dataset_dir',''))" "$train_cfg")"
 base_model="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('base_model',''))" "$train_cfg")"
 approach="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('approach',''))" "$train_cfg")"
@@ -115,7 +129,7 @@ pr('grad_accum', cfg.get('grad_accum'))
 pr('rank', cfg.get('rank'))
 pr('max_seq', cfg.get('max_seq'))
 pr('eval_batch', cfg.get('eval_batch'))
-pr('precision', cfg.get('precision'))" "$train_cfg")"
+pr('base_load', cfg.get('base_load'))" "$train_cfg")"
 
 if [[ -n "$epochs" ]]; then cmd_args+=(--epochs "$epochs"); fi
 if [[ -n "$batch" ]]; then cmd_args+=(--batch "$batch"); fi
@@ -123,7 +137,7 @@ if [[ -n "$grad_accum" ]]; then cmd_args+=(--grad-accum "$grad_accum"); fi
 if [[ -n "$rank" ]]; then cmd_args+=(--rank "$rank"); fi
 if [[ -n "$max_seq" ]]; then cmd_args+=(--max-seq "$max_seq"); fi
 if [[ -n "$eval_batch" ]]; then cmd_args+=(--eval-batch "$eval_batch"); fi
-if [[ -n "$precision" ]]; then cmd_args+=(--precision "$precision"); fi
+if [[ -n "$base_load" ]]; then cmd_args+=(--base-load "$base_load"); fi
 
 if [[ -f "$val" ]]; then
   cmd_args+=(--eval-data "$val")

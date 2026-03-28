@@ -82,12 +82,25 @@ These are **orthogonal** controls; confusing the labels causes broken mental mod
 
 | Idea | What it answers | Typical knobs (Hugging Face / this repo) |
 |------|-----------------|------------------------------------------|
-| **Base weight load** | How the **frozen pretrained** weights are **placed in VRAM** for fine-tuning: full float vs **quantized** (e.g. 4-bit NF4 for QLoRA-style setups). | `load_in_4bit`, `load_in_8bit`, or neither; in this repo, YAML/CLI `precision` and manifest `load_precision` select **4-bit** vs **non-4-bit** load via Unsloth ([`unsloth_load_kwargs`](../../server/training/train/unsloth_compat.py)). |
+| **Base weight load** | How the **frozen pretrained** weights are **placed in VRAM** for fine-tuning: full float vs **quantized** (e.g. 4-bit NF4 for QLoRA-style setups). | `load_in_4bit`, `load_in_8bit`, or neither; in this repo, YAML/CLI `base_load` and manifest `base_load_mode` select **4-bit** vs **non_quantized** load via Unsloth ([`unsloth_load_kwargs`](../../server/training/train/unsloth_compat.py)). |
 | **Training AMP** | Whether the **trainer** uses **bf16** or **fp16** mixed precision for the compute graph ([AMP](#amp--automatic-mixed-precision)). | `TrainingArguments(bf16=True)` vs `fp16=True`; here often inferred from the model config via [`config_use_bfloat16`](../../server/training/train/unsloth_compat.py). |
 
 **QLoRA pattern:** the **base** can be **4-bit** while **adapter** weights still train in higher precision — so “base load” and “training AMP” are still different layers.
 
 **Intuition:** **Base load** is *which truck you use to deliver the furniture* (compact vs full-size). **Training AMP** is *whether the movers use power tools or hand tools* for the assembly — related to speed and space, but not the same decision.
+
+---
+
+## GGUF export quantization (stage 7)
+
+Stage 7 ([`export-gguf`](../../server/training/train/export_gguf.py), [`7-export-gguf.zsh`](../../server/7-export-gguf.zsh)) merges the LoRA adapter and writes **GGUF** (or HF-sharded) weights for **llama.cpp / LM Studio**. The CLI flag **`--quant`** selects the **file quantization method** passed to Unsloth (`q4_k_m`, `q5_k_m`, `q8_0`, `f16`, `bf16`, …).
+
+That **`bf16`** / **`f16`** label is **not** the same thing as:
+
+- SFT **`base_load_mode`** (`4bit` vs `non_quantized` — how the *frozen base* was loaded during training), or
+- **Training AMP** (`TrainingArguments` bf16/fp16 for the optimizer’s compute dtype).
+
+It only names **how the merged weights are encoded in the exported GGUF artifact**. See [Base load vs training AMP](#base-load-vs-training-amp) for the training-time concepts.
 
 ---
 

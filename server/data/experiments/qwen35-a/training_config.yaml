@@ -8,8 +8,9 @@
 #
 # base_model
 #   Hugging Face model id passed to `python -m training.train sft --model`.
-#   VRAM and speed scale with size; Qwen3.5 models are trained in bf16 LoRA (4-bit
-#   is not used for Qwen3.5 in this codebase).
+#   VRAM and speed scale with size. Qwen3.5 defaults to non–4-bit base load + LoRA
+#   (4-bit base load is unsupported for Qwen3.5 here). See docs/training/terms.md
+#   (base load vs training AMP).
 #
 # approach
 #   Which prompt style was used when building SFT rows (`export-sft`): "A" (full
@@ -38,15 +39,16 @@
 #   omitted. Use 1 when eval OOMs at long context; raise when training fits easily.
 #
 # Optional keys (not set below) that `6-train-sft.zsh` passes through when present:
-#   epochs, rank (LoRA rank), precision (4bit|bf16; omit to infer from model family)
+#   epochs, rank (LoRA rank), base_load — base load mode 4bit|non_quantized (omit to infer).
+#   docs/training/qwen_models.md, terms.md.
 # =============================================================================
 
-dataset_dir: data/processed/openai-4o
+dataset_dir: data/processed/openai-54mini
 # base_model: Qwen/Qwen3.5-9B  # Doesn't fit on 3090
 # base_model: Qwen/Qwen3.5-4B  # Good, but slower to train
 base_model: Qwen/Qwen3.5-0.8B  # Lets see if it works, at all
 approach: A
-# 0.8B bf16 LoRA on ~24GB VRAM.
+# 0.8B non–4-bit LoRA on ~24GB VRAM.
 max_seq: 6144
 batch: 4
 grad_accum: 4

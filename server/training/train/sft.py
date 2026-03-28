@@ -105,11 +105,16 @@ def main() -> None:
         help="Max sequence length after chat templating; longer examples are dropped (not truncated).",
     )
     parser.add_argument(
-        "--precision",
+        "--base-load",
         default=None,
-        choices=("4bit", "bf16"),
+        dest="base_load",
+        choices=("4bit", "non_quantized"),
         metavar="MODE",
-        help="Weight load: 4-bit QLoRA vs bf16 LoRA. Omit to infer (Qwen3.5 → bf16; else 4-bit; continue may use prior training_run.json).",
+        help=(
+            "Base weight load: 4bit = quantized base (QLoRA); non_quantized = non–4-bit float load "
+            "(Unsloth load_in_16bit). This is not TrainingArguments bf16/fp16 AMP (see config_use_bfloat16). "
+            "Omit to infer (Qwen3.5 → non_quantized; else 4bit; continue may use prior training_run.json)."
+        ),
     )
     args = parser.parse_args()
 
@@ -139,13 +144,14 @@ def main() -> None:
         ensure_hf_tokenizer,
         fast_language_model,
         is_qwen35_model_id,
-        resolve_load_precision,
+        resolve_base_load_mode,
         unsloth_load_kwargs,
     )
 
-    if args.precision == "4bit" and is_qwen35_model_id(base_model):
+    if args.base_load == "4bit" and is_qwen35_model_id(base_model):
         parser.error(
-            "Qwen3.5 does not support 4-bit training; omit --precision for bf16 (default) or pass --precision bf16"
+            "Qwen3.5 does not support 4-bit base load; omit --base-load for the default non_quantized "
+            "mode or pass --base-load non_quantized"
         )
 
     FastLanguageModel = fast_language_model()
@@ -153,13 +159,17 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     prev = Path(args.prev_adapter).resolve() if args.prev_adapter else None
 
-    load_precision = resolve_load_precision(
-        args.precision,
-        base_model=base_model,
-        prev_adapter_dir=prev,
-    )
-    load_kw = unsloth_load_kwargs(load_precision)
-    print(f"Load precision: {load_precision} ({'explicit' if args.precision else 'resolved'})")
+    try:
+        base_load_mode = resolve_base_load_mode(
+            args.base_load,
+            base_model=base_model,
+            prev_adapter_dir=prev,
+        )
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        raise SystemExit(1) from e
+    load_kw = unsloth_load_kwargs(base_load_mode)
+    print(f"Base load mode: {base_load_mode} ({'explicit' if args.base_load else 'resolved'})")
 
     if prev is not None:
         print(f"Loading base model: {base_model}")
@@ -332,7 +342,7 @@ def main() -> None:
 
     manifest: dict = {
         "model": base_model,
-        "load_precision": load_precision,
+        "base_load_mode": base_load_mode,
         "data": data_path,
         "eval_data": args.eval_data,
         "output": str(output_dir.resolve()),

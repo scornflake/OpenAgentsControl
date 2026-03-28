@@ -4,6 +4,21 @@ LoRA fine-tuning uses **CUDA + Unsloth + TRL** (`python -m training.train sft` f
 
 **Entry points:** [`server/6-train-sft.zsh`](../../server/6-train-sft.zsh) · [`server/training/train/sft.py`](../../server/training/train/sft.py) · Qwen detection / defaults: [`server/training/train/unsloth_compat.py`](../../server/training/train/unsloth_compat.py)
 
+**See also (load vs training numerics):** [AMP](terms.md#amp--automatic-mixed-precision) · [Base load vs training AMP](terms.md#base-load-vs-training-amp) · [GGUF export `--quant`](terms.md#gguf-export-quantization-stage-7) in [`docs/training/terms.md`](terms.md).
+
+---
+
+## Default `base_load_mode` when omitted
+
+[`infer_default_base_load_mode`](../../server/training/train/unsloth_compat.py) applies when you do not pass `--base-load` / YAML `base_load` and there is no prior run manifest to read (see **Continue-SFT** below).
+
+| Condition on `--model` / `base_model` (HF id) | Default | Rationale |
+|-----------------------------------------------|---------|-----------|
+| Matches **Qwen3.5** (`qwen3[._-]5`, case-insensitive) | `non_quantized` | 4-bit **base load** for Qwen3.5 is unsupported here; default avoids that path. |
+| Any other model (e.g. Llama 3.1, Mistral) | `4bit` | Saves VRAM when the user omits an explicit base load mode. |
+
+Override with **`--base-load`** or **`base_load`** in `training_config.yaml` when you need a different mode.
+
 ---
 
 ## How the trainer treats Qwen3.5
@@ -12,21 +27,21 @@ Repo ids matching `qwen3[._-]5` (case-insensitive) are classified as Qwen3.5 in 
 
 | Behavior | Detail |
 |----------|--------|
-| Default load precision | **bf16** LoRA (Unsloth-style: `load_in_16bit=True`). Non–Qwen3.5 bases default to **4-bit** when `--precision` is omitted. |
-| `--precision 4bit` | **Rejected** for Qwen3.5 (`sft.py` exits with an error). |
-| Manifest | `artifacts/training_run.json` records `load_precision` so later loads (export, chat, etc.) stay consistent. |
+| Default **base load** (`--base-load` omitted) | Resolved load mode **`non_quantized`** — meaning **non–4-bit** base load (`load_in_4bit=False`, `load_in_16bit=True` in Unsloth), **not** a promise that every tensor is `torch.bfloat16`. Training **AMP** (bf16 vs fp16 in `TrainingArguments`) is chosen separately from the model config ([`config_use_bfloat16`](../../server/training/train/unsloth_compat.py)). Non–Qwen3.5 bases default to **4-bit** load when `--base-load` is omitted. |
+| `--base-load 4bit` | **Rejected** for Qwen3.5 (`sft.py` exits with an error). |
+| Manifest | `artifacts/training_run.json` records `base_load_mode` (4bit or non_quantized) so later loads (export, chat, etc.) stay consistent. |
 
-**Continue-SFT:** if `--precision` is omitted and `--prev-adapter` is set, resolution can use the previous run’s `training_run.json` (see `resolve_load_precision` in `unsloth_compat.py`).
+**Continue-SFT:** if `--base-load` is omitted and `--prev-adapter` is set, resolution can use the previous run’s `training_run.json` (see `resolve_base_load_mode` in `unsloth_compat.py`).
 
-[`6-train-sft.zsh`](../../server/6-train-sft.zsh) reads `<experiment>/training_config.yaml` and passes `base_model` as `--model`, along with `dataset_dir`, `approach`, and optional `epochs`, `batch`, `grad_accum`, `max_seq`, `eval_batch`, `precision`, `rank`. **Extra arguments after the experiment directory are appended last** and override YAML (e.g. `--model Qwen/...`, `--batch 2`). Invoking `sft.py` directly, the default `--model` is `meta-llama/Llama-3.1-8B-Instruct`.
+[`6-train-sft.zsh`](../../server/6-train-sft.zsh) reads `<experiment>/training_config.yaml` and passes `base_model` as `--model`, along with `dataset_dir`, `approach`, and optional `epochs`, `batch`, `grad_accum`, `max_seq`, `eval_batch`, `base_load`, `rank`. **Extra arguments after the experiment directory are appended last** and override YAML (e.g. `--model Qwen/...`, `--batch 2`). Invoking `sft.py` directly, the default `--model` is `meta-llama/Llama-3.1-8B-Instruct`.
 
 **Defaults in `sft.py`:** `--batch 4`, `--grad-accum 2` → effective batch **8**; `--max-seq 4096`. Longer sequences increase memory use.
 
 ---
 
-## VRAM (bf16 LoRA, rule of thumb)
+## VRAM (rule of thumb, non–4-bit Qwen3.5 LoRA)
 
-Approximate Unsloth-style bf16 LoRA figures; real usage depends on `--max-seq`, microbatch, dataset, and driver overhead.
+Approximate Unsloth-style figures for the default Qwen3.5 path (non-quantized base load + LoRA); real usage depends on `--max-seq`, microbatch, dataset, and driver overhead.
 
 | Model | ~VRAM | Fits RTX 3090 (24GB)? |
 |-------|-------|------------------------|

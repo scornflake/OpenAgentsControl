@@ -4,6 +4,11 @@ The runtime may write ``*.gguf`` files, or only Hugging Face–sharded weights. 
 output directory was named ``gguf`` but contains no ``*.gguf`` files, it is renamed to
 ``hf-sharded`` so paths match on-disk content.
 
+``--quant`` names **on-disk GGUF / llama.cpp quantization methods** passed to Unsloth
+(``save_pretrained_gguf``). Labels like ``bf16`` and ``f16`` here describe **export file
+format**, not SFT ``base_load_mode`` (4bit vs non_quantized) and not ``TrainingArguments``
+mixed precision — see ``docs/training/terms.md`` (GGUF export quantization).
+
 CLI: ``python -m training.train export-gguf --adapter <path> --output <dir> [--quant q4_k_m]``
 """
 
@@ -21,7 +26,10 @@ _QUANT_DEFAULT = "q8_0"
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Merge LoRA adapter into base model and export to GGUF."
+        description=(
+            "Merge LoRA adapter into base model and export to GGUF (or HF-sharded fallback). "
+            "GGUF --quant methods are llama.cpp/on-disk formats, not SFT base load or trainer AMP."
+        ),
     )
     parser.add_argument(
         "--adapter",
@@ -39,8 +47,12 @@ def main() -> None:
         "--quant",
         default=_QUANT_DEFAULT,
         choices=_QUANT_CHOICES,
-        help=f"Quantisation method (default: {_QUANT_DEFAULT}). "
-        "q8_0 = high quality; q4_k_m = smaller, good quality.",
+        help=(
+            f"GGUF quantization method for the exported file (default: {_QUANT_DEFAULT}). "
+            "Unsloth/llama.cpp method name — not training base_load_mode or AMP. "
+            "q8_0 = high quality; q4_k_m = smaller, good quality. "
+            "See docs/training/terms.md#gguf-export-quantization-stage-7."
+        ),
     )
     parser.add_argument(
         "--max-seq",

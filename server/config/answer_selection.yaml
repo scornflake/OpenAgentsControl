@@ -21,7 +21,7 @@ openai_compat:
 
 generation:
   temperature: 0.1
-  max_tokens: 512
+  max_tokens: 1024
 
 # Optional data-quality filter:
 # When true, rows with reasoning like

@@ -19,7 +19,7 @@ APP AND LICENSING DETAILS
 - In answwers.json, the "llm_response" can be dropped from the jsonl if it was parsed ok. I feel like it's a carry over from when we were NOT producing json.
   - in fact; it might be more reasonable to drop the field entirely. If we can't parse a response, that's something that goes into an error log that we look at separately.
 
-- For approach B, have the LLM perform summarization in the style of the content. "be the user" when summarizing their text, and "be the agent" when summarizing the response. 
+- During creation of data in stage 3 (llm scoring and ticket summarization), have the LLM perform summarization in the style of the content being summarised. "be the user" when summarizing their text, and "be the agent" when summarizing the response. 
     - The idea is to reword the request, not describe it from an outsiders persspective
     - The idea is to capture the key questions (in the users request)
     - For the users request, it would be great to identify the product they are using. It should be one of iShowU, iShowU Instant, iShowU v6, iShowU Studio 2, SWB Audio App.

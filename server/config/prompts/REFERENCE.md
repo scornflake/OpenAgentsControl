@@ -41,8 +41,9 @@ Literal JSON shape the selector should emit for this ticket (for regression and 
   "comment_idx": 1,
   "confidence": "high",
   "reasoning": "Allowlisted agent comments only request screenshots and prefs or acknowledge waiting; none explain audio routing, iShowU settings, or a fix the customer can apply without supplying more data; comment 1 is the most useful staff message but is not gold.",
-  "ticket_summary": "Customer reports iShowU audio capture issues with Digi002 / aggregate routing and asks for direction.",
-  "comments_summary": "Thread mixes customer system detail, agent screenshot requests, away message, brief agent wait reply, and a short customer acknowledgment."
+  "ticket_summary": "I can't get audio capture working with my Digi002 interface and aggregate/SoundFlower routing. What should I do?",
+  "comments_summary": "I asked the customer to send screenshots of their Sound and capture preferences. The customer said they'd be away until end of August; I confirmed I'd wait.",
+  "product": "iShowU"
 }
 ```
 
@@ -56,5 +57,5 @@ Add a new `## Ticket <id>` section with:
 2. **Comment index table** (index, comment id, Agent/Customer, short summary).  
 3. **Failure mode** — what the model or pipeline did wrong (e.g. picked a question, picked thanks-only).  
 4. **Expected prompt outcome** — `answered: true` vs `answered: false` (both always with a numeric `comment_idx` from the allowlist), and suggested confidence.  
-5. **Example JSON** — one object matching the schema (including `ticket_summary` and `comments_summary`).  
+5. **Example JSON** — one object matching the schema (including `ticket_summary` in the customer's voice, `comments_summary` in the agent's voice, and `product`).  
 6. **Date added** (optional) for changelog-style tracking.

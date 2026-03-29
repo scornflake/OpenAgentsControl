@@ -35,16 +35,36 @@ SELECT_ANSWER_JSON_SCHEMA: dict[str, Any] = {
         "ticket_summary": {
             "type": "string",
             "description": (
-                "Summary of the ticket description and the customer's request (problem framing), "
-                "distinct from the comment thread."
+                "Summary of the ticket description written in the customer's voice (first-person). "
+                "State the core question(s). Distinct from the comment thread."
             ),
         },
         "comments_summary": {
             "type": "string",
             "description": (
-                "Summary of the comment thread only: back-and-forth, agent vs customer, "
-                "key facts and outcomes."
+                "Summary of the comment thread written in the agent's voice (first-person): "
+                "what was asked, suggested, or resolved. Distinct from the ticket description."
             ),
+        },
+        "product": {
+            "description": (
+                "The product the ticket concerns. Must be one of the listed values, "
+                "or null if the product cannot be determined with confidence."
+            ),
+            "anyOf": [
+                {
+                    "type": "string",
+                    "enum": [
+                        "iShowU",
+                        "iShowU Instant",
+                        "iShowU v6",
+                        "iShowU Studio 1",
+                        "iShowU Studio 2",
+                        "SWB Audio App",
+                    ],
+                },
+                {"type": "null"},
+            ],
         },
     },
     "required": [
@@ -54,6 +74,7 @@ SELECT_ANSWER_JSON_SCHEMA: dict[str, Any] = {
         "reasoning",
         "ticket_summary",
         "comments_summary",
+        "product",
     ],
     "additionalProperties": False,
 }

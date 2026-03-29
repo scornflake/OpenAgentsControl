@@ -50,7 +50,7 @@ class AnthropicProvider:
                 "name": _TOOL_NAME,
                 "description": (
                     "Submit the ticket evaluation: gold vs not gold, best allowlisted "
-                    "comment index, confidence, reasoning, ticket_summary, comments_summary."
+                    "comment index, confidence, reasoning, ticket_summary, comments_summary, product."
                 ),
                 "input_schema": SELECT_ANSWER_JSON_SCHEMA,
             }
@@ -82,7 +82,7 @@ class AnthropicProvider:
         system = "Connectivity probe for tool use."
         user = (
             "Call select_answer with answered=false, comment_idx=0, "
-            "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe."
+            "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe, product=null."
         )
         try:
             self._run(

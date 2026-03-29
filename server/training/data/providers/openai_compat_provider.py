@@ -196,7 +196,7 @@ class OpenAICompatProvider:
         system = "Connectivity probe for JSON-schema output."
         user = (
             "Respond with JSON only: answered=false, comment_idx=0, "
-            "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe."
+            "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe, product=null."
         )
         try:
             tok = completion_token_limit_kwargs(

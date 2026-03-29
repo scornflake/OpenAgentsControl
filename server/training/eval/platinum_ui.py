@@ -185,7 +185,8 @@ PAGE_HTML = """<!DOCTYPE html>
       <div class="flex flex-wrap gap-2" id="filterBar">
         <button type="button" data-filter="all" class="filterBtn border rounded px-3 py-1 text-sm bg-slate-800 text-white">All</button>
         <button type="button" data-filter="missing" class="filterBtn border rounded px-3 py-1 text-sm">Missing platinum</button>
-        <button type="button" data-filter="platinum" class="filterBtn border rounded px-3 py-1 text-sm">Platinum only</button>
+        <button type="button" data-filter="platinum" title="Rows with platinum ideal text or marked excluded (still editable)"
+          class="filterBtn border rounded px-3 py-1 text-sm">Curated</button>
         <button type="button" data-filter="excluded" class="filterBtn border rounded px-3 py-1 text-sm">Excluded only</button>
         <button type="button" data-filter="short" class="filterBtn border rounded px-3 py-1 text-sm">Training gold &lt; 50 chars</button>
       </div>
@@ -206,6 +207,7 @@ PAGE_HTML = """<!DOCTYPE html>
       <div>
         <div class="flex flex-wrap items-center gap-2 mb-1">
           <h2 class="font-semibold">Platinum ideal response</h2>
+          <span id="excludedBadge" class="hidden text-xs font-semibold uppercase tracking-wide text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">Excluded</span>
           <button type="button" id="acceptBtn" title="Reviewed: store training gold as platinum without editing"
             class="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1 rounded text-sm">Accept training gold as platinum</button>
         </div>
@@ -281,7 +283,7 @@ function applyFilter(opts) {
   let arr = state.items.slice();
   const f = state.filterMode;
   if (f === 'missing') arr = arr.filter(x => !x.platinum_excluded && x.platinum_ideal == null);
-  else if (f === 'platinum') arr = arr.filter(x => x.platinum_ideal != null && !x.platinum_excluded);
+  else if (f === 'platinum') arr = arr.filter(x => x.platinum_ideal != null || x.platinum_excluded);
   else if (f === 'excluded') arr = arr.filter(x => x.platinum_excluded);
   else if (f === 'short') arr = arr.filter(x => trainingGoldLen(x) < 50);
   state.filtered = arr;
@@ -341,6 +343,7 @@ function showCurrent() {
     document.getElementById('plat').value = '';
     ex.checked = false;
     document.getElementById('saveStatus').textContent = '';
+    document.getElementById('excludedBadge').classList.add('hidden');
     persistUi();
     return;
   }
@@ -352,6 +355,7 @@ function showCurrent() {
   document.getElementById('tg').textContent = it.training_gold || '';
   document.getElementById('plat').value = platTextareaValue(it);
   ex.checked = !!it.platinum_excluded;
+  document.getElementById('excludedBadge').classList.toggle('hidden', !it.platinum_excluded);
   const st = document.getElementById('saveStatus');
   const curTid = it.ticket_id;
   if (state.pendingPayload[curTid] || state.saveTimers[curTid] || state.saveInflight.has(curTid)) {

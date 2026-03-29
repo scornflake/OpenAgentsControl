@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from training.openai_endpoints import completion_token_limit_kwargs
-from training.platinum_store import default_platinum_path, load_platinum
+from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
 
 GENERATION_SCHEMA_VERSION = 3
 GENERATION_REQUIRED_KEYS = (
@@ -192,6 +192,8 @@ def run_generate_batch(
 
     def _generate_one(i: int, example: dict[str, Any]) -> dict[str, Any] | None:
         current = i + 1
+        if platinum_by_ticket is not None and is_platinum_excluded(platinum_by_ticket, example.get("ticket_id")):
+            return None
         msgs = example.get("messages")
         if not isinstance(msgs, list) or not msgs:
             return None
@@ -217,7 +219,7 @@ def run_generate_batch(
         tid = example.get("ticket_id")
         if platinum_by_ticket is not None and isinstance(tid, int):
             pr = platinum_by_ticket.get(tid)
-            if pr is not None:
+            if pr is not None and not getattr(pr, "excluded", False):
                 ideal = getattr(pr, "ideal_response", None)
                 if isinstance(ideal, str):
                     gold = ideal.strip()

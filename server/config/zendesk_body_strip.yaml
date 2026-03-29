@@ -64,6 +64,9 @@ violations:
   # Short footer lines only: long bodies mentioning youtube.com mid-sentence are not flagged.
   social_host_regex: '(?i)(facebook\.com|fb\.com|twitter\.com|x\.com|discord\.gg|discord\.com|linkedin\.com|instagram\.com)'
   max_short_footer_line: 220
+  # Optional: registrable-domain suffixes (e.g. shinywhitebox.com). Bare https?:// lines and markdown
+  # http(s) lines in the last tail_lines_footer lines are kept when the URL host matches (subdomains OK).
+  footer_preserve_url_hosts: []
 
 pipeline:
   # Outer repeat: peel one footer/signature layer per iteration until stable or cap.

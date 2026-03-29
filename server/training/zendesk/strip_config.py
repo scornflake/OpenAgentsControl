@@ -31,6 +31,7 @@ class ViolationsConfig:
     bad_star_marketing_regex: Pattern[str]
     social_host_regex: Pattern[str]
     max_short_footer_line: int
+    footer_preserve_url_hosts: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -269,12 +270,30 @@ def _parse_violations(doc: object, path: Path) -> ViolationsConfig:
             f"body strip config {path}: violations.max_short_footer_line must be a positive integer"
         )
 
+    raw_hosts = doc.get("footer_preserve_url_hosts")
+    if raw_hosts is None:
+        preserved_hosts: frozenset[str] = frozenset()
+    elif not isinstance(raw_hosts, list):
+        raise ProjectionError(
+            f"body strip config {path}: violations.footer_preserve_url_hosts must be a list of strings or omitted"
+        )
+    else:
+        norm_hosts: list[str] = []
+        for i, item in enumerate(raw_hosts):
+            if not isinstance(item, str) or not item.strip():
+                raise ProjectionError(
+                    f"body strip config {path}: violations.footer_preserve_url_hosts[{i}] must be a non-empty string"
+                )
+            norm_hosts.append(item.strip().lstrip(".").lower())
+        preserved_hosts = frozenset(norm_hosts)
+
     return ViolationsConfig(
         tail_lines_salutation=ts,
         tail_lines_footer=tf,
         bad_star_marketing_regex=bad,
         social_host_regex=soc,
         max_short_footer_line=msl,
+        footer_preserve_url_hosts=preserved_hosts,
     )
 
 

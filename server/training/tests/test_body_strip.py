@@ -13,6 +13,7 @@ from training.zendesk.body_strip import (
     strip_one_text,
 )
 from training.zendesk.fields_config import ProjectionError
+from training.zendesk.strip_violations import violations_post_strip
 
 _DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config" / "zendesk_body_strip.yaml"
 
@@ -29,6 +30,7 @@ class LoadConfigTests(unittest.TestCase):
         self.assertTrue(cfg.signature.tail_regards_comma_company_enabled)
         self.assertTrue(cfg.boilerplate.strip_followup_opener)
         self.assertTrue(cfg.diagnostics.strip_csat_subject)
+        self.assertEqual(cfg.violations.footer_preserve_url_hosts, frozenset())
 
 
 class ZendeskBoilerplateStripTests(unittest.TestCase):
@@ -389,6 +391,41 @@ class SentFromMyStripTests(unittest.TestCase):
         self.assertEqual(once, twice)
 
 
+class FooterPreserveUrlHostsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        base = load_body_strip_config(_DEFAULT_CONFIG)
+        preserved = frozenset({"example.com"})
+        viol = replace(base.violations, footer_preserve_url_hosts=preserved)
+        self.cfg = replace(base, violations=viol)
+        self.viol = viol
+
+    def test_keeps_bare_https_in_footer_when_host_allowlisted(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}Can you try this version please:\nhttps://dl.example.com/app.dmg\n"
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("https://dl.example.com/app.dmg", got)
+        self.assertIn("try this version", got)
+
+    def test_still_strips_bare_https_when_host_not_allowlisted(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}See also:\nhttps://other.com/x\n"
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("other.com", got)
+
+    def test_keeps_markdown_link_in_footer_when_allowlisted(self) -> None:
+        preamble = "".join(f"line {i} padding text here\n" for i in range(12))
+        text = f"{preamble}Download [here](https://dl.example.com/z)\n"
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("https://dl.example.com/z", got)
+
+    def test_violations_post_strip_ignores_allowlisted_footer_url(self) -> None:
+        preamble = "".join(f"x{i}\n" for i in range(12))
+        text = f"{preamble}https://www.example.com/foo\n"
+        bad = violations_post_strip(text, self.viol)
+        bare = [b for b in bad if "bare http" in b]
+        self.assertEqual(bare, [])
+
+
 class ProjectionErrorTests(unittest.TestCase):
     def test_invalid_max_rounds(self) -> None:
         with tempfile.NamedTemporaryFile(
@@ -405,6 +442,33 @@ class ProjectionErrorTests(unittest.TestCase):
                 "pipeline:\n  max_rounds: 0\n"
                 "  marketing_star_bad_regex: '(?i)x'\n  line_start_markers: []\n"
                 "  line_start_in_last_n_lines: 6\n  substring_markers: []\n  footer_substring_last_lines: 8\n"
+            )
+            path = Path(f.name)
+        try:
+            with self.assertRaises(ProjectionError):
+                load_body_strip_config(path)
+        finally:
+            path.unlink(missing_ok=True)
+
+    def test_footer_preserve_url_hosts_must_be_list(self) -> None:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            suffix=".yaml",
+            delete=False,
+            encoding="utf-8",
+        ) as f:
+            f.write(
+                "schema_version: 2\nenabled: true\n"
+                "signature:\n  enabled: false\n"
+                "violations:\n  tail_lines_salutation: 12\n  tail_lines_footer: 8\n"
+                "  bad_star_marketing_regex: '(?i)x'\n  social_host_regex: '(?i)x'\n"
+                "  max_short_footer_line: 220\n  footer_preserve_url_hosts: not-a-list\n"
+                "pipeline:\n  max_rounds: 1\n"
+                "  marketing_star_bad_regex: '(?i)x'\n  line_start_markers: []\n"
+                "  line_start_in_last_n_lines: 6\n  substring_markers: []\n  footer_substring_last_lines: 8\n"
+                "diagnostics:\n  enabled: false\n"
+                "boilerplate:\n  strip_followup_opener: false\n"
+                "reply_header_strip:\n  enabled: false\n  max_rounds: 1\n  patterns: []\n"
             )
             path = Path(f.name)
         try:

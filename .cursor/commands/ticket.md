@@ -1,7 +1,7 @@
 # ticket
 
 Assume the command payload is the users question.
-Use experiment: baseline-qwen35-s.
+Use experiment: qwen35-c.
 tickets.ndjson: /Users/neil/development/ai/support-trainer/server/data/processed/tickets.ndjson
 Use rule 00-ticket-data-knowledge-base.md to create a draft response answer to the question. 
 

@@ -26,7 +26,7 @@ from training.data.select_answers import (
     load_existing_answers,
 )
 from training.data.split_ndjson import assign_split
-from training.platinum_store import default_platinum_path, load_platinum
+from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
 from training.zendesk.body_strip import (
     BodyStripConfig,
     apply_body_strip_to_record,
@@ -208,7 +208,7 @@ def _apply_platinum_assistant_target(ex: dict[str, Any], platinum: dict[int, Any
     if not isinstance(tid, int) or not platinum:
         return False
     pr = platinum.get(tid)
-    if pr is None:
+    if pr is None or getattr(pr, "excluded", False):
         return False
     ideal = getattr(pr, "ideal_response", None)
     if not isinstance(ideal, str):
@@ -352,6 +352,7 @@ def run_export_sft(
     skipped_as_of = 0
     skipped_no_ts = 0
     skipped_empty_answered_target = 0
+    skipped_platinum_excluded = 0
 
     for tid, ans in answers_map.items():
         rec = ticket_index.get(tid)
@@ -382,6 +383,9 @@ def run_export_sft(
         )
         if ex is None:
             skipped_invalid += 1
+            continue
+        if is_platinum_excluded(platinum, ex.get("ticket_id")):
+            skipped_platinum_excluded += 1
             continue
         _apply_platinum_assistant_target(ex, platinum)
         if (
@@ -479,6 +483,7 @@ def run_export_sft(
             "date_window": skipped_dw,
             "as_of_cutoff": skipped_as_of,
             "temporal_missing_created_at": skipped_no_ts,
+            "platinum_excluded": skipped_platinum_excluded,
         },
     }
     if resolved_platinum.is_file():
@@ -506,7 +511,8 @@ def run_export_sft(
         f"  Counts: train={len(buckets['train'])} val={len(buckets['val'])} test={len(buckets['test'])}\n"
         f"  Skipped: no_ticket={skipped_no_ticket} invalid={skipped_invalid} "
         f"empty_answered_target={skipped_empty_answered_target} date_window={skipped_dw} "
-        f"as_of={skipped_as_of} temporal_no_ts={skipped_no_ts}"
+        f"as_of={skipped_as_of} temporal_no_ts={skipped_no_ts} "
+        f"platinum_excluded={skipped_platinum_excluded}"
         f"{plat_line}"
     )
     return 0

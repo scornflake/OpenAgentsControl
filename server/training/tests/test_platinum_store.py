@@ -10,7 +10,9 @@ from pathlib import Path
 from training.platinum_store import (
     PlatinumRow,
     default_platinum_path,
+    is_platinum_excluded,
     load_platinum,
+    platinum_ideal_for_ticket,
     remove_platinum,
     save_platinum,
     upsert_platinum,
@@ -75,6 +77,7 @@ class TestPlatinumStore(unittest.TestCase):
                     rubric_points=(),
                     updated_at="2024-01-01T12:00:00Z",
                     source="manual",
+                    excluded=False,
                 )
             }
             save_platinum(p, rows)
@@ -92,6 +95,34 @@ class TestPlatinumStore(unittest.TestCase):
             self.assertEqual(r.ideal_response, "x")
             loaded = load_platinum(p)
             self.assertEqual(loaded[5].ideal_response, "x")
+
+    def test_excluded_row_parse_and_ideal(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "platinum.jsonl"
+            p.write_text(
+                json.dumps(
+                    {
+                        "ticket_id": 99,
+                        "excluded": True,
+                        "ideal_response": "",
+                        "rubric_points": [],
+                        "updated_at": "2025-01-01T00:00:00Z",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            rows = load_platinum(p)
+            self.assertTrue(rows[99].excluded)
+            self.assertEqual(platinum_ideal_for_ticket(rows, 99), None)
+            self.assertTrue(is_platinum_excluded(rows, 99))
+
+    def test_upsert_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "platinum.jsonl"
+            upsert_platinum(p, ticket_id=7, ideal_response="", source="manual", excluded=True)
+            loaded = load_platinum(p)
+            self.assertTrue(loaded[7].excluded)
 
 
 if __name__ == "__main__":

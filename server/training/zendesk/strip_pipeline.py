@@ -15,6 +15,7 @@ from training.zendesk.strip_common import (
     strip_zendesk_followup_prefix,
 )
 from training.zendesk.strip_config import BodyStripConfig, ReplyHeaderStripConfig, SignatureStripConfig, ViolationsConfig
+from training.zendesk.strip_url_allowlist import footer_line_http_preserved
 from training.zendesk.strip_diagnostics import strip_diagnostic_noise
 from training.zendesk.strip_violations import violations_post_strip
 
@@ -378,9 +379,14 @@ def _strip_footer_bad_lines(text: str, v: ViolationsConfig) -> str:
 
     def bad_line(line: str) -> bool:
         st = line.strip().lstrip(">").strip()
+        url_markdown = False
         if st.startswith("http://") or st.startswith("https://"):
-            return True
-        if "[![" in line or ("](" in line and "http" in line.lower()):
+            url_markdown = True
+        elif "[![" in line or ("](" in line and "http" in line.lower()):
+            url_markdown = True
+        if url_markdown and footer_line_http_preserved(st, v.footer_preserve_url_hosts):
+            url_markdown = False
+        if url_markdown:
             return True
         if v.social_host_regex.search(line) and len(line) <= v.max_short_footer_line:
             return True

@@ -338,6 +338,51 @@ class TestExportSft(unittest.TestCase):
             self.assertEqual(pm["rows_applied"], 1)
             self.assertIn("sha256", pm)
 
+    def test_run_export_sft_platinum_excluded_skips_ticket(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dataset_dir, sft_cfg = self._write_minimal_fixture(root)
+            plat = root / "custom_platinum.jsonl"
+            plat.write_text(
+                json.dumps(
+                    {
+                        "ticket_id": 1001,
+                        "excluded": True,
+                        "ideal_response": "",
+                        "rubric_points": [],
+                        "updated_at": "2026-01-01T00:00:00Z",
+                        "source": "manual",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            rc = run_export_sft(
+                dataset_dir=dataset_dir,
+                sft_config_path=sft_cfg,
+                answered_only=False,
+                split_mode="hash",
+                seed="s",
+                train_ratio=1.0,
+                val_ratio=0.0,
+                test_ratio=0.0,
+                as_of=None,
+                out_dir=None,
+                base_dir=root,
+                platinum_path=plat,
+            )
+            self.assertEqual(rc, 0)
+            train_rows = [
+                json.loads(line)
+                for line in (dataset_dir / "sft" / "train.jsonl").read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(train_rows), 1)
+            self.assertEqual(train_rows[0]["ticket_id"], 1002)
+            manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["skipped"].get("platinum_excluded"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

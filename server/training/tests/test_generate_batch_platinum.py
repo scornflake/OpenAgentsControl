@@ -150,6 +150,65 @@ class TestGenerateBatchPlatinum(unittest.TestCase):
             kwargs = mock_openai.return_value.chat.completions.create.call_args.kwargs
             self.assertEqual(kwargs.get("extra_body"), {"enable_thinking": True})
 
+    @patch("openai.OpenAI")
+    def test_platinum_excluded_skips_row(self, mock_openai: MagicMock) -> None:
+        client = MagicMock()
+        mock_openai.return_value = client
+        resp = MagicMock()
+        resp.choices = [MagicMock()]
+        resp.choices[0].message.content = "model reply"
+        client.chat.completions.create.return_value = resp
+
+        ex1 = {
+            "messages": [
+                {"role": "system", "content": "sys"},
+                {"role": "user", "content": "u"},
+                {"role": "assistant", "content": "skip me"},
+            ],
+            "ticket_id": 1,
+        }
+        ex2 = {
+            "messages": [
+                {"role": "system", "content": "sys"},
+                {"role": "user", "content": "u2"},
+                {"role": "assistant", "content": "keep"},
+            ],
+            "ticket_id": 2,
+        }
+        with tempfile.TemporaryDirectory() as td:
+            test_path = Path(td) / "t.jsonl"
+            test_path.write_text(json.dumps(ex1) + "\n" + json.dumps(ex2) + "\n", encoding="utf-8")
+            out = Path(td) / "out"
+            platinum = {
+                1: PlatinumRow(
+                    ticket_id=1,
+                    ideal_response="",
+                    rubric_points=(),
+                    updated_at="2024-01-01T00:00:00Z",
+                    source="manual",
+                    excluded=True,
+                )
+            }
+            run_generate_batch(
+                test_path=test_path,
+                output_dir=out,
+                base_url="http://localhost",
+                api_key="sk-test",
+                model="m",
+                max_tokens=64,
+                temperature=0.0,
+                dataset_name="ds",
+                evaluation_id="e1",
+                progress_every=0,
+                parallel=1,
+                platinum_by_ticket=platinum,
+            )
+            data = json.loads((out / "m.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(data), 1)
+            self.assertEqual(data[0]["ticket_id"], 2)
+            self.assertEqual(data[0]["gold"], "keep")
+            mock_openai.return_value.chat.completions.create.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

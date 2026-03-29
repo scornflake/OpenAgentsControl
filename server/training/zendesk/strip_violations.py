@@ -13,6 +13,7 @@ from training.zendesk.strip_common import (
     line_thanks_comma_then_person_name,
 )
 from training.zendesk.strip_config import ViolationsConfig
+from training.zendesk.strip_url_allowlist import footer_line_http_preserved
 
 
 def violations_post_strip(text: str, v: ViolationsConfig) -> list[str]:
@@ -70,9 +71,13 @@ def violations_post_strip(text: str, v: ViolationsConfig) -> list[str]:
 
     for line in tail_foot:
         st = line.strip().lstrip(">").strip()
-        if st.startswith("http://") or st.startswith("https://"):
+        if (st.startswith("http://") or st.startswith("https://")) and not footer_line_http_preserved(
+            st, v.footer_preserve_url_hosts
+        ):
             out.append(f"bare http(s) line in tail: {line[:200]!r}")
-        if "[![" in line or ("](" in line and "http" in line.lower()):
+        if ("[![" in line or ("](" in line and "http" in line.lower())) and not footer_line_http_preserved(
+            st, v.footer_preserve_url_hosts
+        ):
             out.append(f"markdown image/link line in tail: {line[:220]!r}")
         if social.search(line) and len(line) <= max_short:
             out.append(f"social/marketing host in short tail line: {line[:220]!r}")

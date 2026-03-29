@@ -17,15 +17,19 @@ class PlatinumRow:
     rubric_points: tuple[str, ...]
     updated_at: str
     source: str | None
+    excluded: bool = False
 
     def to_json_obj(self) -> dict[str, Any]:
-        return {
+        d: dict[str, Any] = {
             "ticket_id": self.ticket_id,
             "ideal_response": self.ideal_response,
             "rubric_points": list(self.rubric_points),
             "updated_at": self.updated_at,
             "source": self.source,
         }
+        if self.excluded:
+            d["excluded"] = True
+        return d
 
 
 def default_platinum_path(server_root: Path) -> Path:
@@ -36,9 +40,14 @@ def _parse_row(obj: dict[str, Any]) -> PlatinumRow | None:
     tid = obj.get("ticket_id")
     if not isinstance(tid, int):
         return None
+    excluded = obj.get("excluded") is True
     ideal = obj.get("ideal_response")
-    if not isinstance(ideal, str):
-        return None
+    if excluded:
+        ideal_str = ideal.strip() if isinstance(ideal, str) else ""
+    else:
+        if not isinstance(ideal, str):
+            return None
+        ideal_str = ideal
     rp = obj.get("rubric_points")
     if rp is None:
         rubric: tuple[str, ...] = ()
@@ -52,10 +61,11 @@ def _parse_row(obj: dict[str, Any]) -> PlatinumRow | None:
     source = str(src).strip() if isinstance(src, str) and src.strip() else None
     return PlatinumRow(
         ticket_id=tid,
-        ideal_response=ideal,
+        ideal_response=ideal_str,
         rubric_points=rubric,
         updated_at=updated,
         source=source,
+        excluded=excluded,
     )
 
 
@@ -114,6 +124,7 @@ def upsert_platinum(
     ticket_id: int,
     ideal_response: str,
     source: str | None = "manual",
+    excluded: bool = False,
 ) -> PlatinumRow:
     rows = load_platinum(path)
     row = PlatinumRow(
@@ -122,6 +133,7 @@ def upsert_platinum(
         rubric_points=(),
         updated_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         source=source,
+        excluded=excluded,
     )
     rows[ticket_id] = row
     save_platinum(path, rows)
@@ -138,7 +150,18 @@ def remove_platinum(path: Path, ticket_id: int) -> bool:
     return True
 
 
+def is_platinum_excluded(platinum: dict[int, PlatinumRow], ticket_id: Any) -> bool:
+    """True if ticket_id has a platinum row marked excluded."""
+    if not isinstance(ticket_id, int):
+        return False
+    pr = platinum.get(ticket_id)
+    return pr is not None and pr.excluded
+
+
 def platinum_ideal_for_ticket(platinum: dict[int, PlatinumRow], ticket_id: int | None) -> str | None:
     if not isinstance(ticket_id, int) or ticket_id not in platinum:
         return None
-    return platinum[ticket_id].ideal_response
+    pr = platinum[ticket_id]
+    if pr.excluded:
+        return None
+    return pr.ideal_response

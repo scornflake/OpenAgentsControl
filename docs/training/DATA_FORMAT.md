@@ -153,6 +153,7 @@ Default output path: `server/data/processed/{dataset_id}/sft/{train,val,test}.js
 | `rubric_points` | array of strings | Reserved; use `[]` until wired (see [evaluation.md](evaluation.md)). |
 | `updated_at` | string | ISO 8601 timestamp. |
 | `source` | string (optional) | e.g. `manual`, `imported`. |
+| `excluded` | boolean (optional) | If **true**, no generic SFT rows for this `ticket_id` are emitted by **export-sft** (all splits); stage 10 **evaluate** drops matching rows from eval datasets when loading platinum, and **generate-batch** skips those examples. `ideal_response` may be `""`. Does not edit `answers.jsonl`. |
 
 **Strategy and pipeline behavior:** [evaluation.md](evaluation.md).
 

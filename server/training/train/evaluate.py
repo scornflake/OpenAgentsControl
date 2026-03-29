@@ -16,7 +16,7 @@ from typing import Any
 import yaml
 
 from training.openai_endpoints import resolve_named_openai_endpoint
-from training.platinum_store import default_platinum_path, load_platinum
+from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
 from training.prompts.ticket_user_prompt import (
     build_messages_from_generic_row,
     ticket_prompt_text_from_messages,
@@ -508,6 +508,14 @@ def main() -> None:
             out["__created_at"] = ticket_dates[tid]
         enriched.append(out)
 
+    platinum_path = args.platinum_path.resolve() if args.platinum_path is not None else default_platinum_path(here)
+    platinum = load_platinum(platinum_path)
+    _n_before_ex = len(enriched)
+    enriched = [r for r in enriched if not is_platinum_excluded(platinum, r.get("ticket_id"))]
+    _dropped_ex = _n_before_ex - len(enriched)
+    if _dropped_ex:
+        log.info(f"evaluate: dropped {_dropped_ex} SFT row(s) for platinum-excluded ticket_id(s)")
+
     temporal_val, temporal_test, windows = _apply_temporal_windows(
         enriched, val_months=args.temporal_val_months, test_months=args.temporal_test_months
     )
@@ -587,8 +595,6 @@ def main() -> None:
         hash_manifest_path_used = keyed_hash_path
     log.phase_done(extra=f"eval_id={paths.eval_dir.name}")
 
-    platinum_path = args.platinum_path.resolve() if args.platinum_path is not None else default_platinum_path(here)
-    platinum = load_platinum(platinum_path)
     ds_def: list[tuple[str, list[dict[str, Any]]]] = [
         ("temporal_val_recent", temporal_val),
         ("temporal_test_recent", temporal_test),

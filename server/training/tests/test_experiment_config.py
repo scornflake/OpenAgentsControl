@@ -32,6 +32,8 @@ class ExperimentConfigTests(unittest.TestCase):
             cfg = load_experiment_prompt_config(exp_dir, here=root, label="chat")
 
             self.assertEqual(cfg.dataset_dir, dataset_dir.resolve())
+            self.assertEqual(cfg.dataset_dir_rel, "data/processed/demo")
+            self.assertEqual(cfg.base_model, "Qwen/Qwen3.5-0.8B")
             self.assertEqual(cfg.approach, "C")
             self.assertFalse(cfg.enable_thinking)
             self.assertEqual(cfg.chat_system_message_extra, "")
@@ -56,6 +58,26 @@ class ExperimentConfigTests(unittest.TestCase):
             cfg = load_experiment_prompt_config(exp_dir, here=root, label="chat")
             self.assertFalse(cfg.enable_thinking)
             self.assertEqual(cfg.chat_system_message_extra, "")
+
+    def test_missing_base_model_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exp_dir = root / "data" / "experiments" / "demo"
+            exp_dir.mkdir(parents=True)
+            (exp_dir / "training_config.yaml").write_text(
+                textwrap.dedent(
+                    """
+                    dataset_dir: data/processed/demo
+                    approach: C
+                    enable_thinking: false
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(SystemExit, "base_model"):
+                load_experiment_prompt_config(exp_dir, here=root, label="chat")
 
     def test_invalid_enable_thinking_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

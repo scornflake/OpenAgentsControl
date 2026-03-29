@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from training.openai_endpoints import completion_token_limit_kwargs
+from training.train.experiment_config import load_experiment_prompt_config
 
 JUDGMENT_SCHEMA_VERSION = 2
 JUDGE_PROMPT_VERSION = 1
@@ -111,6 +112,15 @@ def judge_cache_key(
     prompt_template: str,
     completion_tokens_param: str = "max_tokens",
     gold_source: str = "sft",
+    train_base_model: str = "",
+    train_dataset_dir: str = "",
+    train_approach: str = "",
+    compare_left_base_model: str = "",
+    compare_left_dataset_dir: str = "",
+    compare_left_approach: str = "",
+    compare_right_base_model: str = "",
+    compare_right_dataset_dir: str = "",
+    compare_right_approach: str = "",
 ) -> str:
     payload = {
         "v": JUDGE_PROMPT_VERSION,
@@ -123,6 +133,15 @@ def judge_cache_key(
         "gold": gold,
         "generated": generated,
         "gold_source": gold_source,
+        "train_base_model": train_base_model,
+        "train_dataset_dir": train_dataset_dir,
+        "train_approach": train_approach,
+        "compare_left_base_model": compare_left_base_model,
+        "compare_left_dataset_dir": compare_left_dataset_dir,
+        "compare_left_approach": compare_left_approach,
+        "compare_right_base_model": compare_right_base_model,
+        "compare_right_dataset_dir": compare_right_dataset_dir,
+        "compare_right_approach": compare_right_approach,
     }
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -168,6 +187,15 @@ def score_with_judge(
     cache_dir: Path | None = None,
     completion_tokens_param: str = "max_tokens",
     gold_source: str = "sft",
+    train_base_model: str = "",
+    train_dataset_dir: str = "",
+    train_approach: str = "",
+    compare_left_base_model: str = "",
+    compare_left_dataset_dir: str = "",
+    compare_left_approach: str = "",
+    compare_right_base_model: str = "",
+    compare_right_dataset_dir: str = "",
+    compare_right_approach: str = "",
 ) -> str:
     key: str | None = None
     if cache_dir is not None:
@@ -181,6 +209,15 @@ def score_with_judge(
             prompt_template=prompt_template,
             completion_tokens_param=completion_tokens_param,
             gold_source=gold_source,
+            train_base_model=train_base_model,
+            train_dataset_dir=train_dataset_dir,
+            train_approach=train_approach,
+            compare_left_base_model=compare_left_base_model,
+            compare_left_dataset_dir=compare_left_dataset_dir,
+            compare_left_approach=compare_left_approach,
+            compare_right_base_model=compare_right_base_model,
+            compare_right_dataset_dir=compare_right_dataset_dir,
+            compare_right_approach=compare_right_approach,
         )
         hit = read_judge_cache(cache_dir, key)
         if hit is not None:
@@ -215,6 +252,9 @@ def run_judge(
     parallel: int = 1,
     cache_dir: Path | None = None,
     completion_tokens_param: str = "max_tokens",
+    train_base_model: str = "",
+    train_dataset_dir: str = "",
+    train_approach: str = "",
 ) -> Path:
     if not api_key:
         raise SystemExit("Set OPENAI_API_KEY or pass --api-key")
@@ -256,6 +296,9 @@ def run_judge(
                 cache_dir=cache_dir,
                 completion_tokens_param=completion_tokens_param,
                 gold_source=gold_source,
+                train_base_model=train_base_model,
+                train_dataset_dir=train_dataset_dir,
+                train_approach=train_approach,
             )
             parsed = parse_judgment_json(judgment)
             row: dict[str, Any] = {
@@ -361,10 +404,19 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    train_base_model = ""
+    train_dataset_dir = ""
+    train_approach = ""
+
     if args.experiment_dir:
-        exp = Path(args.experiment_dir)
+        exp_raw = Path(args.experiment_dir)
+        exp = exp_raw.resolve() if exp_raw.is_absolute() else (here / exp_raw).resolve()
         gen_dir = exp / "artifacts" / "generations"
         out_path = exp / "artifacts" / "eval_results.jsonl"
+        prompt_cfg = load_experiment_prompt_config(exp, here=here, label="judge")
+        train_base_model = prompt_cfg.base_model
+        train_dataset_dir = prompt_cfg.dataset_dir_rel
+        train_approach = prompt_cfg.approach
     elif args.generations_dir and args.output:
         gen_dir = Path(args.generations_dir)
         out_path = Path(args.output)
@@ -386,6 +438,9 @@ def main() -> None:
         parallel=args.parallel,
         cache_dir=cache_dir,
         completion_tokens_param=args.judge_completion_tokens_param,
+        train_base_model=train_base_model,
+        train_dataset_dir=train_dataset_dir,
+        train_approach=train_approach,
     )
 
 

@@ -14,6 +14,7 @@ from typing import Any
 from openai import OpenAI
 
 from training.train.evaluation_report_html import write_comparison_html
+from training.train.experiment_config import load_experiment_prompt_config
 from training.train.judge import parse_judgment_json, score_with_judge
 
 VALID_JUDGE_COMPLETION_TOKENS = frozenset({"max_tokens", "max_completion_tokens"})
@@ -135,6 +136,45 @@ def _choose_generation_file(ds_dir: Path) -> Path:
     return files[0]
 
 
+def _train_scope_from_evaluation_dir(eval_dir: Path, here: Path) -> tuple[str, str, str]:
+    """Return (base_model, dataset_dir_yaml, approach) for judge cache scoping."""
+    manifest_path = eval_dir / "evaluation_manifest.json"
+    if not manifest_path.is_file():
+        raise SystemExit(f"compare-evals: missing {manifest_path}")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"compare-evals: invalid JSON in {manifest_path}: {e}") from e
+    if not isinstance(manifest, dict):
+        raise SystemExit(f"compare-evals: manifest root must be an object: {manifest_path}")
+
+    tc = manifest.get("training_config")
+    if isinstance(tc, dict):
+        bm = tc.get("base_model")
+        dd = tc.get("dataset_dir")
+        ap = tc.get("approach")
+        if (
+            isinstance(bm, str)
+            and bm.strip()
+            and isinstance(dd, str)
+            and dd.strip()
+            and ap in ("A", "B", "C", "D")
+        ):
+            return bm.strip(), dd.strip(), ap
+
+    exp_raw = manifest.get("experiment_dir")
+    if isinstance(exp_raw, str) and exp_raw.strip():
+        exp_path = Path(exp_raw.strip())
+        exp_resolved = exp_path.resolve() if exp_path.is_absolute() else (here / exp_path).resolve()
+        pc = load_experiment_prompt_config(exp_resolved, here=here, label="compare-evals")
+        return pc.base_model, pc.dataset_dir_rel, pc.approach
+
+    raise SystemExit(
+        f"compare-evals: cannot derive training scope from {manifest_path} "
+        "(need training_config or experiment_dir)"
+    )
+
+
 def main() -> None:
     log = Stage10Logger()
     p = argparse.ArgumentParser(description="Compare two Stage 10 evaluations using A/B/TIE judge.")
@@ -177,6 +217,19 @@ def main() -> None:
         raise SystemExit("compare-evals: --left/--right must be existing evaluation directories")
     log.info(f"left={left.name}")
     log.info(f"right={right.name}")
+
+    left_scope = _train_scope_from_evaluation_dir(left, here)
+    right_scope = _train_scope_from_evaluation_dir(right, here)
+    (
+        compare_left_base_model,
+        compare_left_dataset_dir,
+        compare_left_approach,
+    ) = left_scope
+    (
+        compare_right_base_model,
+        compare_right_dataset_dir,
+        compare_right_approach,
+    ) = right_scope
 
     left_gen_root = left / "generations"
     right_gen_root = right / "generations"
@@ -224,6 +277,12 @@ def main() -> None:
                     temperature=args.temperature,
                     cache_dir=judge_cache_dir,
                     completion_tokens_param=args.judge_completion_tokens_param,
+                    compare_left_base_model=compare_left_base_model,
+                    compare_left_dataset_dir=compare_left_dataset_dir,
+                    compare_left_approach=compare_left_approach,
+                    compare_right_base_model=compare_right_base_model,
+                    compare_right_dataset_dir=compare_right_dataset_dir,
+                    compare_right_approach=compare_right_approach,
                 )
                 parsed = parse_judgment_json(judgment)
                 w = parsed.get("winner")

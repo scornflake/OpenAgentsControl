@@ -385,3 +385,59 @@ class OpenAICompatProvider:
                     flush=True,
                 )
                 time.sleep(backoff)
+
+    def query_text(self, system: str, user: str, gen_cfg: dict[str, Any]) -> str:
+        """Plain-text chat completion — no JSON schema response_format."""
+        max_retries, base_backoff, max_backoff, jitter = self._retry_settings()
+        attempts = 0
+        while True:
+            attempts += 1
+            self._sleep_for_pacing(system=system, user=user, gen_cfg=gen_cfg)
+            try:
+                tok = completion_token_limit_kwargs(
+                    int(gen_cfg.get("max_tokens", 512)),
+                    self._completion_tokens_param,
+                )
+                resp = self._client.chat.completions.create(
+                    model=self._model,
+                    messages=[
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    temperature=gen_cfg.get("temperature", 0.1),
+                    **tok,
+                )
+                if not resp.choices:
+                    raise RuntimeError(f"Completion returned no choices: {resp!r}")
+                content = resp.choices[0].message.content
+                if content is None:
+                    raise RuntimeError(f"Completion returned no message content: {resp!r}")
+                return content.strip()
+            except Exception as e:
+                retryable, is_rate_limit, reason, status, retry_after_s = self._classify_retry(e)
+                if not retryable or attempts > (max_retries + 1):
+                    extra = _openai_compat_error_hints(e)
+                    raise LlmQueryError(
+                        f"OpenAI-compatible completion failed after {attempts - 1} retries: {e}{extra}",
+                        error_type=type(e).__name__,
+                        http_status=status,
+                        retry_attempts=max(0, attempts - 1),
+                        final_reason=reason,
+                        rate_limited=is_rate_limit,
+                    ) from e
+
+                backoff = min(max_backoff, base_backoff * (2 ** (attempts - 1)))
+                backoff = backoff + random.uniform(0.0, jitter)
+                if retry_after_s is not None:
+                    backoff = max(backoff, retry_after_s)
+                with self._lock:
+                    self._total_retries += 1
+                    self._total_backoff_seconds += backoff
+                    if is_rate_limit:
+                        self._total_rate_limit_events += 1
+                print(
+                    f"  THROTTLE/RETRY: {reason} (status={status}) attempt {attempts}/{max_retries + 1}; "
+                    f"sleeping {backoff:.2f}s before retry.",
+                    flush=True,
+                )
+                time.sleep(backoff)

@@ -79,6 +79,50 @@ class TestJudgeCacheKey(unittest.TestCase):
         )
         self.assertNotEqual(k1, k2)
 
+    def test_cache_key_differs_on_train_scope(self) -> None:
+        common = dict(
+            judge_model="m",
+            max_tokens=300,
+            temperature=0.0,
+            ticket="t",
+            gold="a",
+            generated="b",
+            prompt_template=JUDGE_PROMPT,
+        )
+        k1 = judge_cache_key(**common, train_base_model="meta-llama/A", train_dataset_dir="data/p/x", train_approach="C")
+        k2 = judge_cache_key(**common, train_base_model="meta-llama/B", train_dataset_dir="data/p/x", train_approach="C")
+        self.assertNotEqual(k1, k2)
+
+    def test_cache_key_differs_on_compare_scope(self) -> None:
+        common = dict(
+            judge_model="m",
+            max_tokens=300,
+            temperature=0.0,
+            ticket="t",
+            gold="left",
+            generated="right",
+            prompt_template=JUDGE_PROMPT,
+        )
+        k1 = judge_cache_key(
+            **common,
+            compare_left_base_model="L1",
+            compare_left_dataset_dir="d",
+            compare_left_approach="A",
+            compare_right_base_model="R1",
+            compare_right_dataset_dir="d",
+            compare_right_approach="B",
+        )
+        k2 = judge_cache_key(
+            **common,
+            compare_left_base_model="L1",
+            compare_left_dataset_dir="d",
+            compare_left_approach="A",
+            compare_right_base_model="R2",
+            compare_right_dataset_dir="d",
+            compare_right_approach="B",
+        )
+        self.assertNotEqual(k1, k2)
+
     def test_cache_key_differs_on_gold_source(self) -> None:
         k1 = judge_cache_key(
             judge_model="m",

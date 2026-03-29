@@ -646,6 +646,7 @@ def _run_hf_web(
     port: int,
     repetition_penalty: float = 1.15,
     top_p: float = 0.9,
+    summarise_endpoint: str | None = None,
 ) -> None:
     from fastapi import Body, FastAPI, HTTPException
     from fastapi.responses import HTMLResponse
@@ -684,6 +685,7 @@ def _run_hf_web(
             "system_prompt": system_text,
             "enable_thinking": enable_thinking,
             "fields": fields,
+            "has_summarise": summarise_endpoint is not None,
             "defaults": {
                 "max_new_tokens": max_new_tokens,
                 "temperature": temperature,
@@ -691,6 +693,36 @@ def _run_hf_web(
                 "top_p": top_p,
             },
         }
+
+    _summarise_system: str | None = None
+
+    def _get_summarise_system() -> str:
+        nonlocal _summarise_system
+        if _summarise_system is None:
+            prompt_path = Path(__file__).resolve().parents[2] / "config" / "prompts" / "summarise_ticket_system.txt"
+            _summarise_system = prompt_path.read_text(encoding="utf-8").strip()
+        return _summarise_system
+
+    @app.post("/api/summarise")
+    def summarise(req: dict[str, Any] = Body(default_factory=dict)) -> dict[str, Any]:
+        if summarise_endpoint is None:
+            raise HTTPException(status_code=400, detail="Summarise is not configured for this experiment.")
+        subject = str(req.get("subject") or "").strip()
+        description = str(req.get("description") or "").strip()
+        if not description:
+            raise HTTPException(status_code=400, detail="description is required.")
+        from training.data.providers.openai_compat_provider import OpenAICompatProvider
+
+        provider = OpenAICompatProvider(
+            {"provider": "openai_compat", "openai_compat": {"endpoint": summarise_endpoint}}
+        )
+        system = _get_summarise_system()
+        user = f"Subject: {subject}\n\n{description}" if subject else description
+        try:
+            raw = provider.query_text(system, user, {"max_tokens": 512, "temperature": 0.1})
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"Summarise LLM error: {e}") from e
+        return {"summary": raw}
 
     @app.post("/api/chat")
     def chat(req: dict[str, Any] = Body(default_factory=dict)) -> dict[str, Any]:
@@ -971,6 +1003,7 @@ def main() -> None:
             port=args.web_port,
             repetition_penalty=1.15,
             top_p=0.9,
+            summarise_endpoint=prompt_cfg.summarise_endpoint,
         )
         return
 

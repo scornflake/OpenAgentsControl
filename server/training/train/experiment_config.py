@@ -15,9 +15,12 @@ Approach = Literal["A", "B", "C", "D"]
 class ExperimentPromptConfig:
     cfg_path: Path
     dataset_dir: Path
+    dataset_dir_rel: str
+    base_model: str
     approach: Approach
     enable_thinking: bool
     chat_system_message_extra: str
+    summarise_endpoint: str | None
 
 
 def load_experiment_prompt_config(
@@ -41,8 +44,15 @@ def load_experiment_prompt_config(
     raw_dataset_dir = cfg.get("dataset_dir")
     if not isinstance(raw_dataset_dir, str) or not raw_dataset_dir.strip():
         raise SystemExit(f"{label}: training_config.yaml missing dataset_dir: {cfg_path}")
-    dataset_dir = raw_dataset_dir.strip()
-    dataset_path = (here / dataset_dir).resolve() if not Path(dataset_dir).is_absolute() else Path(dataset_dir).resolve()
+    dataset_dir_rel = raw_dataset_dir.strip()
+    dataset_path = (
+        (here / dataset_dir_rel).resolve() if not Path(dataset_dir_rel).is_absolute() else Path(dataset_dir_rel).resolve()
+    )
+
+    raw_base_model = cfg.get("base_model")
+    if not isinstance(raw_base_model, str) or not raw_base_model.strip():
+        raise SystemExit(f"{label}: training_config.yaml missing or empty base_model: {cfg_path}")
+    base_model = raw_base_model.strip()
 
     raw_enable_thinking = cfg.get("enable_thinking", False)
     if not isinstance(raw_enable_thinking, bool):
@@ -60,10 +70,23 @@ def load_experiment_prompt_config(
             f"{label}: training_config.yaml chat_system_message_extra must be a string (got {raw_chat_extra!r})"
         )
 
+    raw_summarise_endpoint = cfg.get("summarise_endpoint")
+    if raw_summarise_endpoint is None:
+        summarise_endpoint: str | None = None
+    elif isinstance(raw_summarise_endpoint, str) and raw_summarise_endpoint.strip():
+        summarise_endpoint = raw_summarise_endpoint.strip()
+    else:
+        raise SystemExit(
+            f"{label}: training_config.yaml summarise_endpoint must be a non-empty string (got {raw_summarise_endpoint!r})"
+        )
+
     return ExperimentPromptConfig(
         cfg_path=cfg_path,
         dataset_dir=dataset_path,
+        dataset_dir_rel=dataset_dir_rel,
+        base_model=base_model,
         approach=approach,
         enable_thinking=raw_enable_thinking,
         chat_system_message_extra=chat_system_message_extra,
+        summarise_endpoint=summarise_endpoint,
     )

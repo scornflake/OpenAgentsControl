@@ -32,8 +32,17 @@
             <textarea id="request" class="min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2"></textarea>
           </label>
 
+          <label id="descriptionRow" class="hidden block text-sm">
+            <span class="mb-1 block text-slate-300">Ticket description</span>
+            <p class="mb-1 text-xs text-slate-500">Paste the raw ticket description. Click "Summarise →" to generate a first-person summary.</p>
+            <textarea id="description" class="min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2"></textarea>
+          </label>
+
           <label id="summaryRow" class="hidden block text-sm">
-            <span id="summaryLabel" class="mb-1 block text-slate-300">Problem summary</span>
+            <span class="mb-1 flex items-center gap-2">
+              <span id="summaryLabel" class="text-slate-300">Problem summary</span>
+              <button id="summariseBtn" type="button" class="hidden rounded border border-sky-700 bg-sky-950/50 px-2 py-0.5 text-xs text-sky-300 transition hover:bg-sky-900/60">Summarise →</button>
+            </span>
             <p id="summaryHint" class="mb-1 hidden text-xs text-slate-500">Plain text — same role as training (problem summary turn), not ShareGPT JSON.</p>
             <textarea id="summary" class="min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2"></textarea>
           </label>
@@ -124,6 +133,7 @@
     const MAX_HISTORY_ITEMS = 30;
     const HISTORY_PREVIEW_COUNT = 5;
     let approach = "A";
+    let hasSummarise = false;
     let chatHistory = [];
     let systemPrompt = "";
     let historyExpanded = false;
@@ -131,6 +141,7 @@
     const fields = {
       subject: document.getElementById("subject"),
       request: document.getElementById("request"),
+      description: document.getElementById("description"),
       summary: document.getElementById("summary"),
       customerMessage: document.getElementById("customerMessage"),
       userTextOverride: document.getElementById("userTextOverride"),
@@ -150,10 +161,13 @@
       const showD = approach === "D";
       const showBD = approach === "B" || approach === "D";
       const showC = approach === "C";
+      const showSummarise = showBD && hasSummarise;
       document.getElementById("requestRow").classList.toggle("hidden", !showA);
       document.getElementById("overrideRow").classList.toggle("hidden", !(showA || showC));
+      document.getElementById("descriptionRow").classList.toggle("hidden", !showSummarise);
       document.getElementById("summaryRow").classList.toggle("hidden", !showBD);
       document.getElementById("summaryHint").classList.toggle("hidden", !showD);
+      document.getElementById("summariseBtn").classList.toggle("hidden", !showSummarise);
       document.getElementById("customerMessageRow").classList.toggle("hidden", !showC);
       const summaryLabel = document.getElementById("summaryLabel");
       if (showD) {
@@ -175,6 +189,7 @@
       return {
         subject: fields.subject.value,
         request: fields.request.value,
+        description: fields.description.value,
         summary: fields.summary.value,
         customerMessage: fields.customerMessage.value,
         userTextOverride: fields.userTextOverride.value,
@@ -189,6 +204,7 @@
       if (!state || typeof state !== "object") return;
       fields.subject.value = state.subject || "";
       fields.request.value = state.request || "";
+      fields.description.value = state.description || "";
       fields.summary.value = state.summary || "";
       fields.customerMessage.value = state.customerMessage || "";
       fields.userTextOverride.value = state.userTextOverride || "";
@@ -292,6 +308,7 @@
       applyFieldState({
         subject: "",
         request: "",
+        description: "",
         summary: "",
         customerMessage: "",
         userTextOverride: "",
@@ -307,6 +324,7 @@
       const r = await fetch("/api/meta");
       const meta = await r.json();
       approach = meta.approach;
+      hasSummarise = meta.has_summarise === true;
       systemPrompt = meta.system_prompt || "";
       document.getElementById("approach").textContent = approach;
       const thinkingEl = document.getElementById("thinkingMode");
@@ -389,6 +407,35 @@
     Object.values(fields).forEach((el) => {
       el.addEventListener("input", saveFields);
       el.addEventListener("change", saveFields);
+    });
+
+    async function summariseDescription() {
+      setStatus("Summarising...");
+      const payload = {
+        subject: fields.subject.value,
+        description: fields.description.value,
+      };
+      const r = await fetch("/api/summarise", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        const detail = data && Object.prototype.hasOwnProperty.call(data, "detail") ? data.detail : data;
+        const msg = typeof detail === "string" ? detail : JSON.stringify(detail, null, 2);
+        setStatus("Summarise error: " + msg);
+        return;
+      }
+      fields.summary.value = data.summary || "";
+      saveFields();
+      setStatus("Summarised.");
+    }
+
+    document.getElementById("summariseBtn").addEventListener("click", () => {
+      summariseDescription().catch((e) => {
+        setStatus("Summarise error: " + String(e));
+      });
     });
 
     document.getElementById("sendBtn").addEventListener("click", () => {

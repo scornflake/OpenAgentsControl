@@ -430,6 +430,9 @@ def main() -> None:
             parallel=int(judge_ep["parallel"]),
             cache_dir=judge_cache_dir,
             completion_tokens_param=str(judge_ep.get("completion_tokens_param", "max_tokens")),
+            train_base_model=prompt_cfg.base_model,
+            train_dataset_dir=prompt_cfg.dataset_dir_rel,
+            train_approach=prompt_cfg.approach,
         )
         judgment_paths[split_name] = judge_out
         counts = _counts_from_judgments(judge_out)

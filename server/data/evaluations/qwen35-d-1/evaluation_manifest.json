@@ -1,0 +1,59 @@
+{
+  "schema_version": 3,
+  "evaluation_id": "qwen35-d-1",
+  "run_n": 1,
+  "experiment": "qwen35-d",
+  "experiment_dir": "/home/neil/Development/ai/support-trainer/server/data/experiments/qwen35-d",
+  "dataset_dir": "/home/neil/Development/ai/support-trainer/server/data/processed/openai-54mini",
+  "policy": "val_set",
+  "splits_evaluated": [
+    "val"
+  ],
+  "approach": "D",
+  "endpoint": "openai-4o",
+  "judge_endpoint": "openai-4o",
+  "model": "gpt-4o-mini",
+  "judge_model": "gpt-4o-mini",
+  "generation": {
+    "max_new_tokens": 1024,
+    "temperature": 0.0,
+    "parallel": 20,
+    "enable_thinking": false
+  },
+  "judge": {
+    "max_tokens": 300,
+    "temperature": 0.0,
+    "parallel": 20
+  },
+  "judge_cache": {
+    "enabled": true,
+    "dir": "/home/neil/Development/ai/support-trainer/server/data/eval_cache/judge"
+  },
+  "generation_cache": {
+    "enabled": true,
+    "dir": "/home/neil/Development/ai/support-trainer/server/data/eval_cache/generation"
+  },
+  "metrics_config": {
+    "bertscore_model": "roberta-large",
+    "bertscore_device": null
+  },
+  "created_at_utc": "2026-03-29T22:51:49Z",
+  "config_hash_sha256": "f6c1ffe1c12ca654e42dfcb5d8caf399916347ee5eec23ffd0405306dddcf4eb",
+  "training_config": {
+    "dataset_dir": "data/processed/openai-54mini",
+    "base_model": "Qwen/Qwen3.5-0.8B",
+    "approach": "D",
+    "enable_thinking": false,
+    "chat_system_message_extra": "Reply in concise support style. Do not repeat the ticket verbatim.\n",
+    "max_seq": 6144,
+    "batch": 4,
+    "grad_accum": 4,
+    "eval_batch": 1,
+    "eval_steps": 25,
+    "summarise_endpoint": "openai-54mini"
+  },
+  "platinum": {
+    "path": "/home/neil/Development/ai/support-trainer/server/data/platinum/platinum.jsonl",
+    "rows_loaded": 394
+  }
+}

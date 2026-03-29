@@ -37,7 +37,7 @@
     "bertscore_model": "roberta-large",
     "bertscore_device": null
   },
-  "created_at_utc": "2026-03-29T19:13:41Z",
+  "created_at_utc": "2026-03-29T22:52:34Z",
   "config_hash_sha256": "e947cdb132f5d195e961f5e1c2c16f387597f470aa181885d60ef5d260cc7963",
   "training_config": {
     "dataset_dir": "data/processed/openai-54mini",

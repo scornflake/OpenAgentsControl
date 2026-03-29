@@ -8,3 +8,4 @@ max_seq: 6144
 batch: 4
 grad_accum: 4
 eval_batch: 1
+summarise_endpoint: openai-54mini

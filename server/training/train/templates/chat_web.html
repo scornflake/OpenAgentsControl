@@ -73,6 +73,14 @@
               <span class="mb-1 block text-slate-300">temperature</span>
               <input id="temperature" type="number" step="0.1" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2" />
             </label>
+            <label class="block text-sm">
+              <span class="mb-1 block text-slate-300">repetition_penalty</span>
+              <input id="repetitionPenalty" type="number" step="0.05" min="0.01" max="10" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2" />
+            </label>
+            <label class="block text-sm">
+              <span class="mb-1 block text-slate-300">top_p</span>
+              <input id="topP" type="number" step="0.05" min="0.01" max="1" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2" />
+            </label>
           </div>
 
           <div class="flex flex-wrap gap-2">
@@ -143,6 +151,8 @@
       userTextOverride: document.getElementById("userTextOverride"),
       maxNewTokens: document.getElementById("maxNewTokens"),
       temperature: document.getElementById("temperature"),
+      repetitionPenalty: document.getElementById("repetitionPenalty"),
+      topP: document.getElementById("topP"),
     };
 
     function setStatus(msg) {
@@ -188,6 +198,8 @@
         userTextOverride: fields.userTextOverride.value,
         maxNewTokens: fields.maxNewTokens.value,
         temperature: fields.temperature.value,
+        repetitionPenalty: fields.repetitionPenalty.value,
+        topP: fields.topP.value,
       };
     }
 
@@ -202,6 +214,8 @@
       fields.userTextOverride.value = state.userTextOverride || "";
       if (state.maxNewTokens !== undefined) fields.maxNewTokens.value = state.maxNewTokens;
       if (state.temperature !== undefined) fields.temperature.value = state.temperature;
+      if (state.repetitionPenalty !== undefined) fields.repetitionPenalty.value = state.repetitionPenalty;
+      if (state.topP !== undefined) fields.topP.value = state.topP;
     }
 
     function saveFields() {
@@ -305,6 +319,8 @@
         userTextOverride: "",
         maxNewTokens: fields.maxNewTokens.value,
         temperature: fields.temperature.value,
+        repetitionPenalty: fields.repetitionPenalty.value,
+        topP: fields.topP.value,
       });
       saveFields();
     }
@@ -329,6 +345,12 @@
       if (!fields.temperature.value) {
         fields.temperature.value = meta.defaults.temperature;
       }
+      if (!fields.repetitionPenalty.value) {
+        fields.repetitionPenalty.value = meta.defaults.repetition_penalty;
+      }
+      if (!fields.topP.value) {
+        fields.topP.value = meta.defaults.top_p;
+      }
       setVisibilityForApproach();
       saveFields();
     }
@@ -345,6 +367,8 @@
         user_text_override: fields.userTextOverride.value,
         max_new_tokens: parseInt(fields.maxNewTokens.value, 10),
         temperature: parseFloat(fields.temperature.value),
+        repetition_penalty: parseFloat(fields.repetitionPenalty.value),
+        top_p: parseFloat(fields.topP.value),
       };
       saveFields();
 

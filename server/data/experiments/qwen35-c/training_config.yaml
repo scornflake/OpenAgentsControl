@@ -5,8 +5,9 @@ base_model: Qwen/Qwen3.5-0.8B
 approach: C
 enable_thinking: false
 # Optional: appended to stage 9 HF chat system message only (not SFT / manifest).
-# chat_system_message_extra: |
-#   Reply in concise support style. Do not repeat the ticket verbatim.
+chat_system_message_extra: |
+   Reply in concise support style. Do not repeat the ticket verbatim.
+   Do not use think tags. Respond without thinking.
 max_seq: 6144
 batch: 4
 grad_accum: 4

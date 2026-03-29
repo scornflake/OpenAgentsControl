@@ -1,5 +1,7 @@
 # TODO
 
+- Web UI - ability to type one question and see it in 1/2/3 models at once.
+
 [x]- Remove SUPER long tickets:
     [x] - max token size
     [x] - system information logs (diagnostic logs)

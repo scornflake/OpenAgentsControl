@@ -368,14 +368,15 @@ def _run_hf_chat(
             dev = next(model.parameters()).device
             inputs = {k: v.to(dev) for k, v in inputs.items()}
             prompt_len = inputs["input_ids"].shape[1]
-            with torch.inference_mode():
-                out_ids = model.generate(
-                    **inputs,
-                    max_new_tokens=max_new_tokens,
-                    do_sample=True,
-                    temperature=temperature,
-                    pad_token_id=tok.pad_token_id,
-                )
+            out_ids = _hf_generate(
+                model,
+                tok,
+                inputs,
+                max_new_tokens=max_new_tokens,
+                temperature=temperature,
+                repetition_penalty=1.0,
+                top_p=None,
+            )
             new_tokens = out_ids[0, prompt_len:]
             reply = _maybe_strip_thinking_for_display(
                 tok.decode(new_tokens, skip_special_tokens=True).strip(),
@@ -415,14 +416,15 @@ def _run_hf_chat(
             dev = next(model.parameters()).device
             inputs = {k: v.to(dev) for k, v in inputs.items()}
             prompt_len = inputs["input_ids"].shape[1]
-            with torch.inference_mode():
-                out_ids = model.generate(
-                    **inputs,
-                    max_new_tokens=max_new_tokens,
-                    do_sample=True,
-                    temperature=temperature,
-                    pad_token_id=tok.pad_token_id,
-                )
+            out_ids = _hf_generate(
+                model,
+                tok,
+                inputs,
+                max_new_tokens=max_new_tokens,
+                temperature=temperature,
+                repetition_penalty=1.0,
+                top_p=None,
+            )
             new_tokens = out_ids[0, prompt_len:]
             reply = _maybe_strip_thinking_for_display(
                 tok.decode(new_tokens, skip_special_tokens=True).strip(),
@@ -451,14 +453,15 @@ def _run_hf_chat(
         dev = next(model.parameters()).device
         inputs = {k: v.to(dev) for k, v in inputs.items()}
         prompt_len = inputs["input_ids"].shape[1]
-        with torch.inference_mode():
-            out_ids = model.generate(
-                **inputs,
-                max_new_tokens=max_new_tokens,
-                do_sample=True,
-                temperature=temperature,
-                pad_token_id=tok.pad_token_id,
-            )
+        out_ids = _hf_generate(
+            model,
+            tok,
+            inputs,
+            max_new_tokens=max_new_tokens,
+            temperature=temperature,
+            repetition_penalty=1.0,
+            top_p=None,
+        )
         new_tokens = out_ids[0, prompt_len:]
         reply = _maybe_strip_thinking_for_display(
             tok.decode(new_tokens, skip_special_tokens=True).strip(),
@@ -524,6 +527,32 @@ def _load_tokenizer_compat(model_dir: Path, *, tokenizer_cls: Any | None = None)
         raise
 
 
+def _hf_generate(
+    model: Any,
+    tok: Any,
+    inputs: dict[str, Any],
+    *,
+    max_new_tokens: int,
+    temperature: float,
+    repetition_penalty: float,
+    top_p: float | None,
+) -> Any:
+    import torch
+
+    kwargs: dict[str, Any] = {
+        **inputs,
+        "max_new_tokens": max_new_tokens,
+        "do_sample": True,
+        "temperature": temperature,
+        "pad_token_id": tok.pad_token_id,
+        "repetition_penalty": repetition_penalty,
+    }
+    if top_p is not None:
+        kwargs["top_p"] = top_p
+    with torch.inference_mode():
+        return model.generate(**kwargs)
+
+
 def _generate_reply(
     *,
     model: Any,
@@ -533,6 +562,8 @@ def _generate_reply(
     max_new_tokens: int,
     temperature: float,
     enable_thinking: bool,
+    repetition_penalty: float,
+    top_p: float | None,
 ) -> str:
     return _generate_reply_messages(
         model=model,
@@ -544,6 +575,8 @@ def _generate_reply(
         max_new_tokens=max_new_tokens,
         temperature=temperature,
         enable_thinking=enable_thinking,
+        repetition_penalty=repetition_penalty,
+        top_p=top_p,
     )
 
 
@@ -571,8 +604,9 @@ def _generate_reply_messages(
     max_new_tokens: int,
     temperature: float,
     enable_thinking: bool,
+    repetition_penalty: float,
+    top_p: float | None,
 ) -> str:
-    import torch
     from training.train.chat_template_compat import apply_chat_template_with_thinking
 
     prompt = apply_chat_template_with_thinking(
@@ -586,14 +620,15 @@ def _generate_reply_messages(
     dev = next(model.parameters()).device
     inputs = {k: v.to(dev) for k, v in inputs.items()}
     prompt_len = inputs["input_ids"].shape[1]
-    with torch.inference_mode():
-        out_ids = model.generate(
-            **inputs,
-            max_new_tokens=max_new_tokens,
-            do_sample=True,
-            temperature=temperature,
-            pad_token_id=tok.pad_token_id,
-        )
+    out_ids = _hf_generate(
+        model,
+        tok,
+        inputs,
+        max_new_tokens=max_new_tokens,
+        temperature=temperature,
+        repetition_penalty=repetition_penalty,
+        top_p=top_p,
+    )
     new_tokens = out_ids[0, prompt_len:]
     raw = tok.decode(new_tokens, skip_special_tokens=True).strip()
     return _maybe_strip_thinking_for_display(raw, enable_thinking=enable_thinking)
@@ -609,6 +644,8 @@ def _run_hf_web(
     enable_thinking: bool,
     host: str,
     port: int,
+    repetition_penalty: float = 1.15,
+    top_p: float = 0.9,
 ) -> None:
     from fastapi import Body, FastAPI, HTTPException
     from fastapi.responses import HTMLResponse
@@ -650,6 +687,8 @@ def _run_hf_web(
             "defaults": {
                 "max_new_tokens": max_new_tokens,
                 "temperature": temperature,
+                "repetition_penalty": repetition_penalty,
+                "top_p": top_p,
             },
         }
 
@@ -664,9 +703,13 @@ def _run_hf_web(
         customer_message = str(req.get("customer_message") or "").strip()
         raw_max_new_tokens = req.get("max_new_tokens")
         raw_temperature = req.get("temperature")
+        raw_repetition_penalty = req.get("repetition_penalty")
+        raw_top_p = req.get("top_p")
 
         req_max_new_tokens: int | None
         req_temperature: float | None
+        req_repetition_penalty: float | None
+        req_top_p: float | None
         try:
             req_max_new_tokens = None if raw_max_new_tokens is None else int(raw_max_new_tokens)
         except (TypeError, ValueError):
@@ -675,6 +718,24 @@ def _run_hf_web(
             req_temperature = None if raw_temperature is None else float(raw_temperature)
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="temperature must be a number.")
+        try:
+            req_repetition_penalty = None if raw_repetition_penalty is None else float(raw_repetition_penalty)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="repetition_penalty must be a number.")
+        try:
+            req_top_p = None if raw_top_p is None else float(raw_top_p)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="top_p must be a number.")
+
+        gen_repetition_penalty = repetition_penalty if req_repetition_penalty is None else req_repetition_penalty
+        gen_top_p = top_p if req_top_p is None else req_top_p
+        if gen_repetition_penalty <= 0 or gen_repetition_penalty > 10:
+            raise HTTPException(
+                status_code=400,
+                detail="repetition_penalty must be greater than 0 and at most 10.",
+            )
+        if not (0 < gen_top_p <= 1.0):
+            raise HTTPException(status_code=400, detail="top_p must be in (0, 1].")
 
         if approach == "A":
             if user_text_override.strip():
@@ -701,6 +762,8 @@ def _run_hf_web(
                 max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
                 temperature=req_temperature if req_temperature is not None else temperature,
                 enable_thinking=enable_thinking,
+                repetition_penalty=gen_repetition_penalty,
+                top_p=gen_top_p,
             )
             return {"reply": reply, "user_text": user_text}
         elif approach == "C":
@@ -722,6 +785,8 @@ def _run_hf_web(
                     max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
                     temperature=req_temperature if req_temperature is not None else temperature,
                     enable_thinking=enable_thinking,
+                    repetition_penalty=gen_repetition_penalty,
+                    top_p=gen_top_p,
                 )
                 return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
             if customer_message:
@@ -747,6 +812,8 @@ def _run_hf_web(
                     max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
                     temperature=req_temperature if req_temperature is not None else temperature,
                     enable_thinking=enable_thinking,
+                    repetition_penalty=gen_repetition_penalty,
+                    top_p=gen_top_p,
                 )
                 return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
             if not ticket_json.strip() or not prior_comments_json.strip():
@@ -777,6 +844,8 @@ def _run_hf_web(
                 max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
                 temperature=req_temperature if req_temperature is not None else temperature,
                 enable_thinking=enable_thinking,
+                repetition_penalty=gen_repetition_penalty,
+                top_p=gen_top_p,
             )
             return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
         elif approach == "D":
@@ -795,6 +864,8 @@ def _run_hf_web(
                 max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
                 temperature=req_temperature if req_temperature is not None else temperature,
                 enable_thinking=enable_thinking,
+                repetition_penalty=gen_repetition_penalty,
+                top_p=gen_top_p,
             )
             return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
         else:
@@ -808,6 +879,8 @@ def _run_hf_web(
             max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
             temperature=req_temperature if req_temperature is not None else temperature,
             enable_thinking=enable_thinking,
+            repetition_penalty=gen_repetition_penalty,
+            top_p=gen_top_p,
         )
         return {"reply": reply, "user_text": user_text}
 
@@ -898,6 +971,8 @@ def main() -> None:
             enable_thinking=enable_thinking,
             host=args.web_host,
             port=args.web_port,
+            repetition_penalty=1.15,
+            top_p=0.9,
         )
         return
 

@@ -72,6 +72,9 @@ def generate_reply(
     enable_thinking: bool = False,
 ) -> str:
     tok = completion_token_limit_kwargs(max_tokens, completion_tokens_param)
+    # OpenAI-compatible thinking transport belongs to the endpoint/request layer.
+    # If future endpoints need chat_template_kwargs or another shape, adapt it here
+    # (or in endpoint definitions), not in experiment training_config.yaml.
     request_kwargs: dict[str, Any] = {"extra_body": {"enable_thinking": enable_thinking}}
     resp = client.chat.completions.create(
         model=model,

@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from training.train.experiment_config import load_experiment_prompt_config
+
+
+class ExperimentConfigTests(unittest.TestCase):
+    def test_loads_required_prompt_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exp_dir = root / "data" / "experiments" / "demo"
+            exp_dir.mkdir(parents=True)
+            dataset_dir = root / "data" / "processed" / "demo"
+            dataset_dir.mkdir(parents=True)
+            (exp_dir / "training_config.yaml").write_text(
+                textwrap.dedent(
+                    """
+                    dataset_dir: data/processed/demo
+                    base_model: Qwen/Qwen3.5-0.8B
+                    approach: C
+                    enable_thinking: false
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            cfg = load_experiment_prompt_config(exp_dir, here=root, label="chat")
+
+            self.assertEqual(cfg.dataset_dir, dataset_dir.resolve())
+            self.assertEqual(cfg.approach, "C")
+            self.assertFalse(cfg.enable_thinking)
+            self.assertEqual(cfg.chat_system_message_extra, "")
+
+    def test_missing_enable_thinking_defaults_false(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exp_dir = root / "data" / "experiments" / "demo"
+            exp_dir.mkdir(parents=True)
+            (exp_dir / "training_config.yaml").write_text(
+                textwrap.dedent(
+                    """
+                    dataset_dir: data/processed/demo
+                    base_model: Qwen/Qwen3.5-0.8B
+                    approach: C
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            cfg = load_experiment_prompt_config(exp_dir, here=root, label="chat")
+            self.assertFalse(cfg.enable_thinking)
+            self.assertEqual(cfg.chat_system_message_extra, "")
+
+    def test_invalid_enable_thinking_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exp_dir = root / "data" / "experiments" / "demo"
+            exp_dir.mkdir(parents=True)
+            (exp_dir / "training_config.yaml").write_text(
+                textwrap.dedent(
+                    """
+                    dataset_dir: data/processed/demo
+                    base_model: Qwen/Qwen3.5-0.8B
+                    approach: C
+                    enable_thinking: magic
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(SystemExit, "enable_thinking"):
+                load_experiment_prompt_config(exp_dir, here=root, label="chat")
+
+    def test_chat_system_message_extra_optional(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exp_dir = root / "data" / "experiments" / "demo"
+            exp_dir.mkdir(parents=True)
+            (exp_dir / "training_config.yaml").write_text(
+                textwrap.dedent(
+                    """
+                    dataset_dir: data/processed/demo
+                    base_model: Qwen/Qwen3.5-0.8B
+                    approach: C
+                    enable_thinking: false
+                    chat_system_message_extra: "  padded extra  "
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            cfg = load_experiment_prompt_config(exp_dir, here=root, label="chat")
+            self.assertEqual(cfg.chat_system_message_extra, "padded extra")
+
+    def test_invalid_chat_system_message_extra_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exp_dir = root / "data" / "experiments" / "demo"
+            exp_dir.mkdir(parents=True)
+            (exp_dir / "training_config.yaml").write_text(
+                textwrap.dedent(
+                    """
+                    dataset_dir: data/processed/demo
+                    base_model: Qwen/Qwen3.5-0.8B
+                    approach: C
+                    enable_thinking: false
+                    chat_system_message_extra: [1, 2]
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(SystemExit, "chat_system_message_extra"):
+                load_experiment_prompt_config(exp_dir, here=root, label="chat")
+
+
+if __name__ == "__main__":
+    unittest.main()

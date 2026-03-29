@@ -34,6 +34,24 @@
         "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
       },
       "console": "integratedTerminal"
+    },
+    {
+      "name": "Chat: qwen35-c (matches ./9-chat.zsh data/experiments/qwen35-c)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "training.train",
+      "cwd": "${workspaceFolder}/server",
+      "python": "${workspaceFolder}/server/.venv/bin/python",
+      "args": [
+        "chat",
+        "--experiment",
+        "data/experiments/qwen35-c"
+      ],
+      "envFile": "${workspaceFolder}/server/.env",
+      "env": {
+        "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
+      },
+      "console": "integratedTerminal"
     }
   ]
 }

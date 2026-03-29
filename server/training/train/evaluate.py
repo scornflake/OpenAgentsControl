@@ -21,6 +21,7 @@ from training.prompts.ticket_user_prompt import (
     build_messages_from_generic_row,
     ticket_prompt_text_from_messages,
 )
+from training.train.experiment_config import load_experiment_prompt_config
 from training.train.evaluation_report_html import write_evaluation_html
 from training.train.generate_batch import run_generate_batch
 from training.train.judge import run_judge
@@ -487,20 +488,10 @@ def main() -> None:
     here = _here()
     exp_dir = _resolve_experiment_dir(args.experiment)
     log.info(f"experiment={exp_dir.name}")
-    train_cfg = _load_yaml(exp_dir / "training_config.yaml")
-    dataset_dir_raw = train_cfg.get("dataset_dir")
-    if not isinstance(dataset_dir_raw, str) or not dataset_dir_raw.strip():
-        raise SystemExit(f"evaluate: missing dataset_dir in {exp_dir / 'training_config.yaml'}")
-    approach = train_cfg.get("approach")
-    if approach not in ("A", "B", "C", "D"):
-        raise SystemExit(f"evaluate: training_config.yaml must set approach: A|B|C|D (got {approach!r})")
-    raw_enable_thinking = train_cfg.get("enable_thinking", False)
-    if not isinstance(raw_enable_thinking, bool):
-        raise SystemExit(
-            f"evaluate: training_config.yaml enable_thinking must be true/false (got {raw_enable_thinking!r})"
-        )
-    enable_thinking = raw_enable_thinking
-    dataset_dir = (here / dataset_dir_raw).resolve() if not Path(dataset_dir_raw).is_absolute() else Path(dataset_dir_raw).resolve()
+    prompt_cfg = load_experiment_prompt_config(exp_dir, here=here, label="evaluate")
+    dataset_dir = prompt_cfg.dataset_dir
+    approach = prompt_cfg.approach
+    enable_thinking = prompt_cfg.enable_thinking
     log.info(f"dataset_dir={dataset_dir}")
     log.info(f"approach={approach}")
     log.info(f"enable_thinking={enable_thinking}")

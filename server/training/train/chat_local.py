@@ -12,12 +12,15 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+from training.train.experiment_config import ExperimentPromptConfig, load_experiment_prompt_config
 
 
 def _here() -> Path:
@@ -56,42 +59,21 @@ def resolve_experiment_dir(artifacts: Path) -> Path:
     return artifacts
 
 
-def load_training_context(experiment_dir: Path) -> tuple[dict[str, Any], str, bool]:
+def load_training_context(experiment_dir: Path) -> tuple[dict[str, Any], ExperimentPromptConfig]:
     here = _here()
+    prompt_cfg = load_experiment_prompt_config(experiment_dir, here=here, label="chat")
 
-    train_cfg = experiment_dir / "training_config.yaml"
-    if not train_cfg.is_file():
-        raise SystemExit(f"chat: missing {train_cfg}. Expected stage-6 experiment dir config.")
-
-    cfg = yaml.safe_load(train_cfg.read_text(encoding="utf-8"))
-    if not isinstance(cfg, dict):
-        raise SystemExit(f"chat: invalid training_config.yaml (not a YAML mapping): {train_cfg}")
-    approach = cfg.get("approach")
-    if approach not in ("A", "B", "C", "D"):
-        raise SystemExit(f"chat: training_config.yaml must set approach: A|B|C|D (got {approach!r})")
-    raw_dataset_dir = cfg.get("dataset_dir")
-    if not isinstance(raw_dataset_dir, str) or not raw_dataset_dir.strip():
-        raise SystemExit(f"chat: training_config.yaml missing dataset_dir: {train_cfg}")
-
-    dataset_dir = raw_dataset_dir.strip()
-    dataset_path = (here / dataset_dir).resolve() if not Path(dataset_dir).is_absolute() else Path(dataset_dir).resolve()
-
-    p = dataset_path / "sft" / "export_manifest.json"
+    p = prompt_cfg.dataset_dir / "sft" / "export_manifest.json"
     if not p.is_file():
         try:
             show = experiment_dir.relative_to(here)
         except ValueError:
             show = experiment_dir
-        raise SystemExit(f"chat: missing {p}. Run stage 5: ./5-export-sft.zsh {dataset_path}")
+        raise SystemExit(f"chat: missing {p}. Run stage 5: ./5-export-sft.zsh {prompt_cfg.dataset_dir}")
     data = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise SystemExit(f"chat: invalid manifest (not an object): {p}")
-    raw_enable_thinking = cfg.get("enable_thinking", False)
-    if not isinstance(raw_enable_thinking, bool):
-        raise SystemExit(
-            f"chat: training_config.yaml enable_thinking must be true/false (got {raw_enable_thinking!r})"
-        )
-    return data, approach, raw_enable_thinking
+    return data, prompt_cfg
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -181,6 +163,41 @@ def _run_gguf_chat(gguf_path: Path, extra_llama_args: list[str]) -> None:
 
 _END_MARKER = "###END###"
 
+# Qwen3.x merged chat_template.jinja splits assistant content on these literal tags.
+_THINK_TAG_OPEN = "\u003cthink\u003e"
+_THINK_TAG_CLOSE = "\u003c/think\u003e"
+_THINK_BLOCK_RE = re.compile(
+    re.escape(_THINK_TAG_OPEN) + r"[\s\S]*?" + re.escape(_THINK_TAG_CLOSE),
+    re.DOTALL,
+)
+
+
+def _append_chat_system_extra(base: str, extra: str) -> str:
+    e = extra.strip()
+    if not e:
+        return base
+    return f"{base.rstrip()}\n\n{e}"
+
+
+def _strip_thinking_blocks(text: str) -> str:
+    """Remove well-formed <think>…</think> spans only.
+
+    Unmatched leading <think> with no closing tag leaves the remainder unchanged.
+    Repeat until stable so multiple disjoint blocks are removed.
+    """
+    prev = None
+    out = text
+    while prev != out:
+        prev = out
+        out = _THINK_BLOCK_RE.sub("", out)
+    return out.strip()
+
+
+def _maybe_strip_thinking_for_display(text: str, *, enable_thinking: bool) -> str:
+    if enable_thinking:
+        return text
+    return _strip_thinking_blocks(text)
+
 
 def _read_multiline_input(end_marker: str = _END_MARKER) -> str:
     print(f"(Finish with a line containing only {end_marker!r})", file=sys.stderr)
@@ -202,6 +219,7 @@ def _run_hf_chat(
     max_new_tokens: int,
     temperature: float,
     enable_thinking: bool,
+    chat_system_message_extra: str,
     here: Path,
     manifest: dict[str, Any],
     approach: str,
@@ -221,7 +239,7 @@ def _run_hf_chat(
     )
     from training.train.chat_template_compat import apply_chat_template_with_thinking
 
-    system_text = load_system_prompt(here, manifest)
+    system_text = _append_chat_system_extra(load_system_prompt(here, manifest), chat_system_message_extra)
 
     print(f"chat: loading {model_dir} …", file=sys.stderr)
     tok = _load_tokenizer_compat(model_dir)
@@ -359,7 +377,10 @@ def _run_hf_chat(
                     pad_token_id=tok.pad_token_id,
                 )
             new_tokens = out_ids[0, prompt_len:]
-            reply = tok.decode(new_tokens, skip_special_tokens=True).strip()
+            reply = _maybe_strip_thinking_for_display(
+                tok.decode(new_tokens, skip_special_tokens=True).strip(),
+                enable_thinking=enable_thinking,
+            )
             print(f"Assistant: {reply}\n")
             if one_shot:
                 break
@@ -403,7 +424,10 @@ def _run_hf_chat(
                     pad_token_id=tok.pad_token_id,
                 )
             new_tokens = out_ids[0, prompt_len:]
-            reply = tok.decode(new_tokens, skip_special_tokens=True).strip()
+            reply = _maybe_strip_thinking_for_display(
+                tok.decode(new_tokens, skip_special_tokens=True).strip(),
+                enable_thinking=enable_thinking,
+            )
             print(f"Assistant: {reply}\n")
             if one_shot:
                 break
@@ -436,7 +460,10 @@ def _run_hf_chat(
                 pad_token_id=tok.pad_token_id,
             )
         new_tokens = out_ids[0, prompt_len:]
-        reply = tok.decode(new_tokens, skip_special_tokens=True).strip()
+        reply = _maybe_strip_thinking_for_display(
+            tok.decode(new_tokens, skip_special_tokens=True).strip(),
+            enable_thinking=enable_thinking,
+        )
         print(f"Assistant: {reply}\n")
 
         if one_shot:
@@ -568,7 +595,8 @@ def _generate_reply_messages(
             pad_token_id=tok.pad_token_id,
         )
     new_tokens = out_ids[0, prompt_len:]
-    return tok.decode(new_tokens, skip_special_tokens=True).strip()
+    raw = tok.decode(new_tokens, skip_special_tokens=True).strip()
+    return _maybe_strip_thinking_for_display(raw, enable_thinking=enable_thinking)
 
 
 def _run_hf_web(
@@ -838,7 +866,9 @@ def main() -> None:
     here = _here()
     artifacts = resolve_artifacts_dir(args.experiment)
     exp_dir = resolve_experiment_dir(artifacts)
-    manifest, approach, enable_thinking = load_training_context(exp_dir)
+    manifest, prompt_cfg = load_training_context(exp_dir)
+    approach = prompt_cfg.approach
+    enable_thinking = prompt_cfg.enable_thinking
 
     target, kind = pick_inference_target(artifacts)
     if kind == "gguf":
@@ -855,7 +885,10 @@ def main() -> None:
     if args.web:
         if args.summary is not None or args.user_file is not None or args.stdin_user:
             raise SystemExit("chat: --summary/--user-file/--stdin-user are terminal-only options. Use --no-web.")
-        system_text = load_system_prompt(here, manifest)
+        system_text = _append_chat_system_extra(
+            load_system_prompt(here, manifest),
+            prompt_cfg.chat_system_message_extra,
+        )
         _run_hf_web(
             model_dir=target,
             approach=approach,
@@ -873,6 +906,7 @@ def main() -> None:
         max_new_tokens=args.max_new_tokens,
         temperature=args.temperature,
         enable_thinking=enable_thinking,
+        chat_system_message_extra=prompt_cfg.chat_system_message_extra,
         here=here,
         manifest=manifest,
         approach=approach,

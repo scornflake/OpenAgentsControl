@@ -47,13 +47,19 @@ Repo ids matching `qwen3[._-]5` (case-insensitive) are classified as Qwen3.5 in 
 enable_thinking: false
 ```
 
-This is a **chat-template formatting** option, not a separate training mode. In this repo it is threaded through:
+This is a **behavior intent** option, not a separate training mode. In this repo it is threaded through:
 
 - **Stage 6 / SFT**: chat templating for token-length filtering and TRL `text` construction
 - **Stage 9 / chat**: local HF chat prompt rendering
 - **Stage 10 / evaluate**: generation requests to OpenAI-compatible endpoints
 
+Local tokenizer-backed flows decide transport in code: they try passing `enable_thinking` directly to `tokenizer.apply_chat_template(...)` and fall back to plain templating if that tokenizer does not support the kwarg. OpenAI-compatible endpoint flows keep their request-shape choice in endpoint/request code rather than in `training_config.yaml`.
+
 For ticket-reply SFT, the default should usually stay **false** because gold `assistant_target` text is plain customer-visible prose, not reasoning traces. Current Qwen3.5 experiment configs set the key explicitly so the behavior is visible and reproducible.
+
+When `enable_thinking` is **false**, **stage 9** local HF chat also strips well-formed `<think>`…`</think>` spans from the decoded assistant reply (the template may still open a thinking region; this is display-only cleanup). It does not change training exports.
+
+Optional **`chat_system_message_extra`** in `training_config.yaml` appends inference-only text to the stage 9 HF system message after the exported system prompt (see `data/experiments/README.md`).
 
 ---
 

@@ -2,6 +2,12 @@
 - Future, tool use:
   - refunds are common, could we do those auto?
   - looking up codes
+  - looking up purchase history of customer to see what products they have (and if any sale made recently)
+  
+- If get subject "Support for iShowU Instant [SWB Alert]" with comments[0] having ====================================
+APP AND LICENSING DETAILS
+====================================
+  - then respond with "more info" (the 'macro')
 
 - Strip ALL PII info from all content used (stage 2)
 

@@ -346,6 +346,7 @@ def run_export_sft(
     platinum = load_platinum(resolved_platinum)
 
     built: list[dict[str, Any]] = []
+    excluded_rows: list[dict[str, Any]] = []
     skipped_no_ticket = 0
     skipped_invalid = 0
     skipped_dw = 0
@@ -386,6 +387,8 @@ def run_export_sft(
             continue
         if is_platinum_excluded(platinum, ex.get("ticket_id")):
             skipped_platinum_excluded += 1
+            clean_ex = {k: v for k, v in ex.items() if not k.startswith("__")}
+            excluded_rows.append(clean_ex)
             continue
         _apply_platinum_assistant_target(ex, platinum)
         if (
@@ -444,6 +447,7 @@ def run_export_sft(
     _write_split("train", buckets["train"])
     _write_split("val", buckets["val"])
     _write_split("test", buckets["test"])
+    _write_split("excluded", excluded_rows)
 
     sys_rel, sys_abs = _system_prompt_file_for_manifest(merged, base)
     system_prompt_sha256 = _sha256_file(sys_abs) if sys_abs is not None else None
@@ -475,6 +479,7 @@ def run_export_sft(
             "train": len(buckets["train"]),
             "val": len(buckets["val"]),
             "test": len(buckets["test"]),
+            "excluded": len(excluded_rows),
         },
         "skipped": {
             "no_ticket": skipped_no_ticket,
@@ -505,14 +510,14 @@ def run_export_sft(
             f"\n  Platinum: path={resolved_platinum} loaded={len(platinum)} applied_to_rows={platinum_applied_rows}"
         )
     print(
-        f"export-sft: wrote {out_root}/train.jsonl, val.jsonl, test.jsonl "
+        f"export-sft: wrote {out_root}/train.jsonl, val.jsonl, test.jsonl, excluded.jsonl "
         f"(generic rows, split {split_mode})\n"
         f"  Date window: {header}\n"
-        f"  Counts: train={len(buckets['train'])} val={len(buckets['val'])} test={len(buckets['test'])}\n"
+        f"  Counts: train={len(buckets['train'])} val={len(buckets['val'])} test={len(buckets['test'])} "
+        f"excluded={len(excluded_rows)}\n"
         f"  Skipped: no_ticket={skipped_no_ticket} invalid={skipped_invalid} "
         f"empty_answered_target={skipped_empty_answered_target} date_window={skipped_dw} "
-        f"as_of={skipped_as_of} temporal_no_ts={skipped_no_ts} "
-        f"platinum_excluded={skipped_platinum_excluded}"
+        f"as_of={skipped_as_of} temporal_no_ts={skipped_no_ts}"
         f"{plat_line}"
     )
     return 0

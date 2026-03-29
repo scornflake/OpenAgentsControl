@@ -54,3 +54,7 @@ max_seq: 4096
 batch: 2
 grad_accum: 4
 eval_batch: 1
+
+chat_system_message_extra: |
+   Reply in concise support style. Do not repeat the ticket verbatim.
+   

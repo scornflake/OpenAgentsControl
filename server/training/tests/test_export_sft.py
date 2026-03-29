@@ -383,6 +383,77 @@ class TestExportSft(unittest.TestCase):
             manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["skipped"].get("platinum_excluded"), 1)
 
+    def test_run_export_sft_excluded_sidecar(self) -> None:
+        """Excluded platinum rows are written to excluded.jsonl and absent from train/val/test."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dataset_dir, sft_cfg = self._write_minimal_fixture(root)
+            plat = root / "custom_platinum.jsonl"
+            plat.write_text(
+                json.dumps(
+                    {
+                        "ticket_id": 1001,
+                        "excluded": True,
+                        "ideal_response": "some stored text",
+                        "rubric_points": [],
+                        "updated_at": "2026-01-01T00:00:00Z",
+                        "source": "manual",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            rc = run_export_sft(
+                dataset_dir=dataset_dir,
+                sft_config_path=sft_cfg,
+                answered_only=False,
+                split_mode="hash",
+                seed="s",
+                train_ratio=1.0,
+                val_ratio=0.0,
+                test_ratio=0.0,
+                as_of=None,
+                out_dir=None,
+                base_dir=root,
+                platinum_path=plat,
+            )
+            self.assertEqual(rc, 0)
+            sft_dir = dataset_dir / "sft"
+
+            # excluded.jsonl must exist and contain ticket 1001
+            excluded_path = sft_dir / "excluded.jsonl"
+            self.assertTrue(excluded_path.is_file(), "excluded.jsonl not written")
+            excluded_rows = [
+                json.loads(line)
+                for line in excluded_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(excluded_rows), 1)
+            self.assertEqual(excluded_rows[0]["ticket_id"], 1001)
+
+            # 1001 must be absent from all training splits
+            for split in ("train", "val", "test"):
+                split_path = sft_dir / f"{split}.jsonl"
+                if not split_path.is_file():
+                    continue
+                split_rows = [
+                    json.loads(line)
+                    for line in split_path.read_text(encoding="utf-8").splitlines()
+                    if line.strip()
+                ]
+                split_ids = {r["ticket_id"] for r in split_rows}
+                self.assertNotIn(1001, split_ids, f"ticket 1001 should not appear in {split}.jsonl")
+
+            # manifest counts.excluded reflects the sidecar
+            manifest = json.loads((sft_dir / "export_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["counts"].get("excluded"), 1)
+            self.assertEqual(manifest["counts"].get("train"), 1)
+
+            # no internal __ keys leaked into excluded rows
+            self.assertNotIn("__ts__", excluded_rows[0])
+            self.assertNotIn("__platinum_applied__", excluded_rows[0])
+
 
 if __name__ == "__main__":
     unittest.main()

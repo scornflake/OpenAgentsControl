@@ -51,7 +51,7 @@ def _list_datasets() -> list[dict[str, Any]]:
         sft = p / "sft"
         if not sft.is_dir():
             continue
-        splits = [sp for sp in ("train", "val", "test") if (sft / f"{sp}.jsonl").is_file()]
+        splits = [sp for sp in ("train", "val", "test", "excluded") if (sft / f"{sp}.jsonl").is_file()]
         if splits:
             out.append({"id": p.name, "splits": splits})
     return out

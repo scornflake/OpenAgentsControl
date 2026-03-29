@@ -796,9 +796,7 @@ def _run_hf_web(
                     "tags": [],
                     "description": customer_message,
                 }
-                prior_o: list[dict[str, Any]] = [
-                    {"role": "Customer", "public": True, "body": customer_message},
-                ]
+                prior_o: list[dict[str, Any]] = []
                 chat_msgs = messages_for_inference(
                     approach="C",
                     system_text=system_text,
@@ -820,8 +818,8 @@ def _run_hf_web(
                 raise HTTPException(
                     status_code=400,
                     detail=(
-                        "Approach C requires a customer message (plain text), or user_text_override (JSON messages), "
-                        "or ticket_json and prior_comments_json (advanced)."
+                        "Approach C requires a customer message (plain text), or user_text_override (JSON messages). "
+                        "API clients may also POST ticket_json and prior_comments_json (generic row shapes)."
                     ),
                 )
             try:

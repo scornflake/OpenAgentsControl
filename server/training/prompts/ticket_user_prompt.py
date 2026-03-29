@@ -40,7 +40,7 @@ def format_approach_a(
         "Tags: (none)",
     ]
     if desc:
-        parts.append(f"Ticket description (web form):\n{desc}")
+        parts.append(f"Initial message:\n{desc}")
     parts.append("Thread so far:\n" + thread)
     return "\n\n".join(parts)
 
@@ -63,7 +63,7 @@ def format_approach_a_web(*, subject: str, request: str) -> str:
     return (
         f"Subject: {subj}\n\n"
         "Tags: (none)\n\n"
-        f"Ticket description (web form):\n{req}\n\n"
+        f"Initial message:\n{req}\n\n"
         f"Thread so far:\n(no prior comments)"
     )
 
@@ -93,7 +93,7 @@ def format_approach_a_from_prior_comments(ticket: dict[str, Any], prior_comments
 
 
 def _ticket_header_user_content(ticket: dict[str, Any]) -> str:
-    """Subject, tags line, optional web-form description (no thread). Used by Approach C."""
+    """Subject, tags line, optional opening message from ``ticket.description`` (no thread). Used by Approach C."""
     subject = (ticket.get("subject") or "").strip()
     desc = (ticket.get("description") or "").strip()
     desc = desc.replace("\r\n", "\n").replace("\r", "\n")
@@ -102,7 +102,7 @@ def _ticket_header_user_content(ticket: dict[str, Any]) -> str:
         "Tags: (none)",
     ]
     if desc:
-        parts.append(f"Ticket description (web form):\n{desc}")
+        parts.append(f"Initial message:\n{desc}")
     return "\n\n".join(parts)
 
 

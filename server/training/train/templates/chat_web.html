@@ -41,23 +41,10 @@
           <label id="customerMessageRow" class="hidden block text-sm">
             <span class="mb-1 block text-slate-300">Customer message</span>
             <p class="mb-1 text-xs text-slate-500">
-              Plain text. The server builds the first user turn (Subject / Tags / Ticket description) and the thread turn used in training — you do not paste ShareGPT JSON here.
+              Plain text. The server builds a single user turn: Subject, Tags, and Initial message (this text). No ShareGPT JSON here. For a full thread, use Override with a JSON messages array.
             </p>
             <textarea id="customerMessage" class="min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2" placeholder="What the customer wrote…"></textarea>
           </label>
-
-          <details id="approachCAdvanced" class="hidden rounded-lg border border-slate-800 bg-slate-950/50 p-3">
-            <summary class="cursor-pointer text-sm font-medium text-slate-300">Advanced (JSON): ticket + prior_comments</summary>
-            <p class="mt-2 mb-2 text-xs text-slate-500">Optional. Full generic-SFT shapes for multi-turn tests. Ignored if Customer message is filled.</p>
-            <label class="mb-3 block text-sm">
-              <span class="mb-1 block text-slate-300">ticket (JSON object)</span>
-              <textarea id="ticketJson" placeholder='{"subject":"…","tags":[],"description":"…"}' class="min-h-24 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs outline-none ring-sky-500/60 transition focus:ring-2"></textarea>
-            </label>
-            <label class="block text-sm">
-              <span class="mb-1 block text-slate-300">prior_comments (JSON array)</span>
-              <textarea id="priorCommentsJson" placeholder='[{"role":"Customer","public":true,"body":"…"}]' class="min-h-24 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs outline-none ring-sky-500/60 transition focus:ring-2"></textarea>
-            </label>
-          </details>
 
           <label id="overrideRow" class="hidden block text-sm">
             <span id="overrideLabel" class="mb-1 block text-slate-300">Override (optional)</span>
@@ -132,7 +119,7 @@
   </div>
 
   <script>
-    const FIELD_STORAGE_KEY = "supportTrainerChatFieldsV1";
+    const FIELD_STORAGE_KEY = "supportTrainerChatFieldsV2";
     const HISTORY_STORAGE_KEY = "supportTrainerChatHistoryV1";
     const MAX_HISTORY_ITEMS = 30;
     const HISTORY_PREVIEW_COUNT = 5;
@@ -146,8 +133,6 @@
       request: document.getElementById("request"),
       summary: document.getElementById("summary"),
       customerMessage: document.getElementById("customerMessage"),
-      ticketJson: document.getElementById("ticketJson"),
-      priorCommentsJson: document.getElementById("priorCommentsJson"),
       userTextOverride: document.getElementById("userTextOverride"),
       maxNewTokens: document.getElementById("maxNewTokens"),
       temperature: document.getElementById("temperature"),
@@ -170,7 +155,6 @@
       document.getElementById("summaryRow").classList.toggle("hidden", !showBD);
       document.getElementById("summaryHint").classList.toggle("hidden", !showD);
       document.getElementById("customerMessageRow").classList.toggle("hidden", !showC);
-      document.getElementById("approachCAdvanced").classList.toggle("hidden", !showC);
       const summaryLabel = document.getElementById("summaryLabel");
       if (showD) {
         summaryLabel.textContent = "Problem summary (plain text)";
@@ -193,8 +177,6 @@
         request: fields.request.value,
         summary: fields.summary.value,
         customerMessage: fields.customerMessage.value,
-        ticketJson: fields.ticketJson.value,
-        priorCommentsJson: fields.priorCommentsJson.value,
         userTextOverride: fields.userTextOverride.value,
         maxNewTokens: fields.maxNewTokens.value,
         temperature: fields.temperature.value,
@@ -209,8 +191,6 @@
       fields.request.value = state.request || "";
       fields.summary.value = state.summary || "";
       fields.customerMessage.value = state.customerMessage || "";
-      fields.ticketJson.value = state.ticketJson || "";
-      fields.priorCommentsJson.value = state.priorCommentsJson || "";
       fields.userTextOverride.value = state.userTextOverride || "";
       if (state.maxNewTokens !== undefined) fields.maxNewTokens.value = state.maxNewTokens;
       if (state.temperature !== undefined) fields.temperature.value = state.temperature;
@@ -314,8 +294,6 @@
         request: "",
         summary: "",
         customerMessage: "",
-        ticketJson: "",
-        priorCommentsJson: "",
         userTextOverride: "",
         maxNewTokens: fields.maxNewTokens.value,
         temperature: fields.temperature.value,
@@ -362,8 +340,6 @@
         request: fields.request.value,
         summary: fields.summary.value,
         customer_message: fields.customerMessage.value,
-        ticket_json: fields.ticketJson.value,
-        prior_comments_json: fields.priorCommentsJson.value,
         user_text_override: fields.userTextOverride.value,
         max_new_tokens: parseInt(fields.maxNewTokens.value, 10),
         temperature: parseFloat(fields.temperature.value),

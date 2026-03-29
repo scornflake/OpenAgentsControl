@@ -49,7 +49,9 @@ The reference side of the judge (**Reply A / gold**) is normally the **last assi
 
 ### Platinum override
 
-If `server/data/evaluations/platinum/platinum.jsonl` contains a row for a **`ticket_id`**, that row’s **`ideal_response`** replaces SFT gold for generation output and judging **for that ticket**. The file may be empty or missing; then all examples use SFT gold only.
+If `server/data/platinum/platinum.jsonl` contains a row for a **`ticket_id`**, that row’s **`ideal_response`** replaces SFT gold for **Stage 5 export** (`assistant_target` in train/val/test JSONL), for **generation output and judging** in Stage 10, and wherever else the pipeline loads platinum. The file may be empty or missing; then all examples use SFT gold only.
+
+*(Previously the default path was `server/data/evaluations/platinum/platinum.jsonl`; update any local scripts or bookmarks.)*
 
 See [§ Platinum store](#5-platinum-store) below and [DATA_FORMAT.md § Platinum](DATA_FORMAT.md#6-platinum-ground-truth-platinumjsonl).
 
@@ -65,7 +67,7 @@ The judge prompt and strict JSON schema live in [`server/training/train/judge.py
 
 | Item | Location |
 |------|----------|
-| File | `server/data/evaluations/platinum/platinum.jsonl` |
+| File | `server/data/platinum/platinum.jsonl` |
 | Semantics | One JSON object per line; **last row per `ticket_id` wins** (append-only convention, same idea as `answers.jsonl`). |
 
 **Per-row fields** (see DATA_FORMAT): `ticket_id`, `ideal_response`, `rubric_points` (reserved, always `[]` until a future update), `updated_at`, optional `source`.

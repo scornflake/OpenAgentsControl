@@ -29,7 +29,7 @@ class PlatinumRow:
 
 
 def default_platinum_path(server_root: Path) -> Path:
-    return (server_root / "data" / "evaluations" / "platinum" / "platinum.jsonl").resolve()
+    return (server_root / "data" / "platinum" / "platinum.jsonl").resolve()
 
 
 def _parse_row(obj: dict[str, Any]) -> PlatinumRow | None:

@@ -42,7 +42,7 @@ flowchart LR
 ```
 
 1. **Inputs:** `answers.jsonl` (labels: `ticket_id`, `answered`, `comment_idx`, `ticket_summary`, …) joins to **`tickets.ndjson`** on `ticket.id`.
-2. **`python -m training.data export-sft`** (see [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)) builds one **generic** row per labeled ticket (fields such as `system_prompt`, `ticket`, `prior_comments`, `ticket_summary`, `assistant_target`, …). Writes `train.jsonl`, `val.jsonl`, `test.jsonl` and **`export_manifest.json`** (hashes, split settings, counts — **not** which approach you will train with).
+2. **`python -m training.data export-sft`** (see [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)) builds one **generic** row per labeled ticket (fields such as `system_prompt`, `ticket`, `prior_comments`, `ticket_summary`, `assistant_target`, …). Writes `train.jsonl`, `val.jsonl`, `test.jsonl` and **`export_manifest.json`** (hashes, split settings, counts, and projection hints such as `ticket_description_projection` — **not** which approach you will train with).
 3. **`python -m training.train sft --data …/train.jsonl --approach A|B|C|D`** loads JSON lines, **maps** each row to **`messages`** via **`build_messages_from_generic_row`** ([`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py)), then maps **`messages`** → **`text`** with **`tokenizer.apply_chat_template(..., add_generation_prompt=False)`** ([`trl_compat.py`](../../server/training/train/trl_compat.py)). `SFTTrainer` trains on the **`text`** column only.
 
 ---
@@ -54,8 +54,8 @@ Each line is a JSON object: **generic** schema, **no** `messages` array yet. Mai
 | Key | Purpose |
 |-----|---------|
 | **`system_prompt`** | Full system string (same as `sft_export.yaml` / `sft_system.txt`). |
-| **`ticket`** | `subject`, `tags`, `description` (for user-turn formatting). |
-| **`prior_comments`** | Thread before `comment_idx` (role, public, body) — used for **Approach A**. |
+| **`ticket`** | `subject`, `tags`, `description` — **opening message** for A/C (`comments[0]` when `comment_idx >= 1`, else Zendesk description; see [DATA_FORMAT.md](DATA_FORMAT.md)). |
+| **`prior_comments`** | `comments[1..comment_idx-1]` only (role, public, body) — used for **Approach A** and **C**. |
 | **`ticket_summary`** | From `answers.jsonl` — used for **Approach B**. |
 | **`assistant_target`** | Gold reply text or `y_none` when `answered == false`. |
 | **`ticket_id`**, **`comment_idx`**, **`answered`**, **`target_public`** | Traceability / audits. |
@@ -72,14 +72,14 @@ The training script ([`server/training/train/sft.py`](../../server/training/trai
 ### 3.1 Shared pieces
 
 - **System prompt:** Text from **`system_prompt_file`** in [`server/config/sft_export.yaml`](../../server/config/sft_export.yaml) (default [`server/config/prompts/sft_system.txt`](../../server/config/prompts/sft_system.txt)). Same file is hashed into **`export_manifest.json`** so inference can verify nothing drifted.
-- **Temporal cut:** For index `k = comment_idx`, prior-thread fields may only use **`comments[0]` … `comments[k-1]`**. The gold body at `comments[k]` appears **only** in **`assistant_target`** — never in the user turn (avoids leakage).
+- **Temporal cut:** For index `k = comment_idx`, the generic row puts the opening customer text in **`ticket.description`** (from **`comments[0]`** when `k >= 1`) and **`prior_comments`** lists **`comments[1]` … `comments[k-1]`** only (no duplicate of comment 0). The gold body at `comments[k]` appears **only** in **`assistant_target`** — never in the user turn (avoids leakage). For **`k == 0`**, **`ticket.description`** is the Zendesk field and **`prior_comments`** is empty.
 - **Assistant target:**
   - If `answered == true`: stripped/normalized body at `comments[k]` (Zendesk HTML strip via body-strip config).
   - If `answered == false`: the **`y_none`** string from `sft_export.yaml` (canonical abstention text).
 
 ### 3.2 Approach A — full thread in the user turn
 
-`format_approach_a` builds the **user** message from **`prior_comments`** (see [Approach A.md](Approach%20A.md)): `Subject`, **`Tags: (none)`** in current code, optional `Ticket description (web form)`, **`Thread so far:`** with `[Customer|Agent, public|private] <body>`. There is no separate closing instruction line; the next-reply task is implied by the chat format (assistant target in training).
+`format_approach_a` builds the **user** message from **`ticket.description`** + **`prior_comments`** (see [Approach A.md](Approach%20A.md)): `Subject`, **`Tags: (none)`** in current code, optional **`Initial message:`**, **`Thread so far:`** with `[Customer|Agent, public|private] <body>` per prior entry. There is no separate closing instruction line; the next-reply task is implied by the chat format (assistant target in training).
 
 ### 3.3 Approach B — summary-conditioned user turn
 

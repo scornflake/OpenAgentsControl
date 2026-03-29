@@ -8,9 +8,9 @@ This file lives under `docs/future/` — a **private backlog** note, not a produ
 
 1. **`answers.jsonl`** (per processed dataset, e.g. after stage 4) holds the **supervision pointer** for each training example: `ticket_id`, `comment_idx`, `answered`, LLM summaries, confidence, etc. It answers “which ticket,” “which comment is the target reply,” and filtering metadata — not the full tokenized chat.
 
-2. **`export-sft`** ([`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)) joins the tickets NDJSON (from answer-selection config `input`) with `answers.jsonl` and writes generic Stage-5 rows under `sft/` (`train.jsonl`, `val.jsonl`, `test.jsonl`): `system_prompt`, `ticket`, `prior_comments` (structured roles + bodies), `ticket_summary`, `assistant_target`, plus ids and flags.
+2. **`export-sft`** ([`server/training/data/export_sft.py`](../../server/training/data/export_sft.py)) joins the tickets NDJSON with `answers.jsonl` and writes generic Stage-5 rows under `sft/`. On-disk **`tickets.ndjson`** still has Zendesk `ticket.description` and full `comments[]`. In each **generic row**, for `comment_idx >= 1`, **`ticket.description`** is the opening thread text from **`comments[0].body`** (after body strip), and **`prior_comments`** lists **`comments[1..comment_idx-1]`** only — so the first comment is **not** duplicated in `prior_comments`. For **`comment_idx == 0`**, **`ticket.description`** stays the Zendesk field and **`prior_comments`** is empty. See [DATA_FORMAT.md §5](../training/DATA_FORMAT.md) and `export_manifest.json` (`ticket_description_projection`, schema version).
 
-3. **`sft.py`** ([`server/training/train/sft.py`](../../server/training/train/sft.py)) loads that generic JSONL and uses `--approach A|B`. Approach **A** materializes chat messages via [`build_messages_from_generic_row`](../../server/training/prompts/ticket_user_prompt.py), which flattens prior comments into **one `user` message** (subject, description, “Thread so far:” with `[Customer]/[Agent]` lines) and **one `assistant` message** for the target reply.
+3. **`sft.py`** ([`server/training/train/sft.py`](../../server/training/train/sft.py)) loads that generic JSONL and uses `--approach A|B|C|D`. Approach **A** materializes chat messages via [`build_messages_from_generic_row`](../../server/training/prompts/ticket_user_prompt.py): **one `user` message** with subject, optional **`Initial message:`** (from generic `ticket.description`), **`Thread so far:`** with `[Customer]/[Agent]` lines for **`prior_comments`**, plus **one `assistant` message** for the target reply.
 
 ## Idea: multi-turn / ShareGPT-style rows
 
@@ -34,7 +34,7 @@ This does not magically fix mis-labeled authors; role assignment still comes fro
 | **Training** (`sft.py` + dataset mapping) | **Would change**: today assumes generic rows and `build_messages_from_generic_row`; a multi-turn path would map JSONL rows to chat `messages` (or use TRL/Unsloth helpers that accept ShareGPT) and keep **loss masking** consistent with the format. |
 | **Manifest / provenance** | If `train.jsonl` schema changes, bump or extend export manifest versioning as needed. |
 
-**Related code in-repo:** [`export-unsloth-data --conversations`](../../server/training/data/export_unsloth_data.py) builds ShareGPT-shaped `conversations` (system + human/gpt through `comment_idx`) from the same kind of inputs (answers + tickets). That is a useful **reference implementation** for turn layout; it is **not** wired into `sft.py` today (default `3-export-unsloth-data.zsh` uses flat rows without `--conversations`).
+**Related code in-repo:** [`export-unsloth-data --conversations`](../../server/training/data/export_unsloth_data.py) builds ShareGPT-shaped `conversations` (system + human/gpt through `comment_idx`) from the same inputs. **Flat** mode sets **`ticket_desc`** with the same opening-text rule as generic `ticket.description` (`flat_export_ticket_desc`). It is **not** wired into `sft.py` today (default `3-export-unsloth-data.zsh` uses flat rows without `--conversations`).
 
 ## Open questions / risks
 

@@ -9,7 +9,12 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from training.data.export_sft import assign_temporal_split, parse_as_of_cli, run_export_sft
+from training.data.export_sft import (
+    EXPORT_MANIFEST_SCHEMA_VERSION,
+    assign_temporal_split,
+    parse_as_of_cli,
+    run_export_sft,
+)
 
 
 class TestExportSft(unittest.TestCase):
@@ -142,7 +147,18 @@ class TestExportSft(unittest.TestCase):
             self.assertEqual(train_rows[0]["ticket_id"], 1002)
 
             manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["schema_version"], EXPORT_MANIFEST_SCHEMA_VERSION)
+            self.assertEqual(
+                manifest.get("ticket_description_projection"),
+                "comments0_body_when_comment_idx_ge_1_else_zendesk_description",
+            )
+            self.assertNotIn("platinum", manifest)
             self.assertEqual(manifest["skipped"]["empty_answered_target"], 1)
+
+            r = train_rows[0]
+            self.assertEqual(r["ticket_id"], 1002)
+            self.assertEqual(r["ticket"]["description"], "customer")
+            self.assertEqual(r["prior_comments"], [])
 
     def test_run_export_sft_can_disable_skip_empty_answered_target(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -171,7 +187,156 @@ class TestExportSft(unittest.TestCase):
             self.assertEqual(len(train_rows), 2)
 
             manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["schema_version"], EXPORT_MANIFEST_SCHEMA_VERSION)
+            self.assertNotIn("platinum", manifest)
             self.assertEqual(manifest["skipped"]["empty_answered_target"], 0)
+
+            by_id = {r["ticket_id"]: r for r in train_rows}
+            self.assertEqual(by_id[1002]["ticket"]["description"], "customer")
+            self.assertEqual(by_id[1002]["prior_comments"], [])
+            self.assertEqual(by_id[1001]["ticket"]["description"], "customer")
+            self.assertEqual(by_id[1001]["prior_comments"], [])
+
+    def test_run_export_sft_comment_idx_zero_uses_zendesk_description(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dataset_dir = root / "dataset"
+            dataset_dir.mkdir(parents=True, exist_ok=True)
+            (dataset_dir / "answer_selection.yaml").write_text(
+                "\n".join(
+                    [
+                        "experiment: test-exp",
+                        "provider: openai_compat",
+                        "generation: {}",
+                        "system_prompt_file: select_answer_system.txt",
+                        "user_prompt_file: select_answer_user.txt",
+                        "input: tickets.ndjson",
+                        "agent_ids_config: agent_ids.yaml",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            (dataset_dir / "select_answer_system.txt").write_text("sys", encoding="utf-8")
+            (dataset_dir / "select_answer_user.txt").write_text("usr", encoding="utf-8")
+            (root / "agent_ids.yaml").write_text("authors:\n  4175: Neil\n", encoding="utf-8")
+
+            ticket_3 = {
+                "ticket": {
+                    "id": 1003,
+                    "created_at": "2020-01-04T00:00:00Z",
+                    "requester_id": 777,
+                    "subject": "s3",
+                    "description": "ZD_ONLY",
+                },
+                "comments": [
+                    {"id": 1, "author_id": 777, "body": "first_turn_body", "public": True},
+                ],
+            }
+            with (root / "tickets.ndjson").open("w", encoding="utf-8") as fh:
+                fh.write(json.dumps(ticket_3, ensure_ascii=False) + "\n")
+
+            with (dataset_dir / "answers.jsonl").open("w", encoding="utf-8") as fh:
+                fh.write(
+                    json.dumps(
+                        {"ticket_id": 1003, "comment_idx": 0, "answered": True, "source": "llm"},
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+
+            body_cfg = (Path(__file__).resolve().parents[2] / "config" / "zendesk_body_strip.yaml").resolve()
+            sft_cfg = root / "sft_export.yaml"
+            sft_cfg.write_text(
+                "\n".join(
+                    [
+                        "schema_version: 1",
+                        "system_prompt: test system prompt",
+                        "y_none: fallback",
+                        f"body_strip_config: {body_cfg}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            rc = run_export_sft(
+                dataset_dir=dataset_dir,
+                sft_config_path=sft_cfg,
+                answered_only=False,
+                split_mode="hash",
+                seed="s",
+                train_ratio=1.0,
+                val_ratio=0.0,
+                test_ratio=0.0,
+                as_of=None,
+                out_dir=None,
+                base_dir=root,
+            )
+            self.assertEqual(rc, 0)
+            rows = [
+                json.loads(line)
+                for line in (dataset_dir / "sft" / "train.jsonl").read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(rows), 1)
+            r = rows[0]
+            self.assertEqual(r["ticket"]["description"], "ZD_ONLY")
+            self.assertEqual(r["prior_comments"], [])
+            self.assertEqual(r["assistant_target"], "first_turn_body")
+
+    def test_run_export_sft_platinum_overrides_assistant_target(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dataset_dir, sft_cfg = self._write_minimal_fixture(root)
+            plat = root / "custom_platinum.jsonl"
+            plat.write_text(
+                json.dumps(
+                    {
+                        "ticket_id": 1001,
+                        "ideal_response": "  curated reply  ",
+                        "rubric_points": [],
+                        "updated_at": "2026-01-01T00:00:00Z",
+                        "source": "manual",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            rc = run_export_sft(
+                dataset_dir=dataset_dir,
+                sft_config_path=sft_cfg,
+                answered_only=False,
+                split_mode="hash",
+                seed="s",
+                train_ratio=1.0,
+                val_ratio=0.0,
+                test_ratio=0.0,
+                as_of=None,
+                out_dir=None,
+                base_dir=root,
+                platinum_path=plat,
+            )
+            self.assertEqual(rc, 0)
+
+            train_rows = [
+                json.loads(line)
+                for line in (dataset_dir / "sft" / "train.jsonl").read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            by_id = {r["ticket_id"]: r for r in train_rows}
+            self.assertEqual(len(train_rows), 2)
+            self.assertEqual(by_id[1001]["assistant_target"], "curated reply")
+            self.assertEqual(by_id[1002]["assistant_target"], "agent reply")
+
+            manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["schema_version"], EXPORT_MANIFEST_SCHEMA_VERSION)
+            pm = manifest["platinum"]
+            self.assertEqual(pm["path"], str(plat.resolve()))
+            self.assertEqual(pm["rows_loaded"], 1)
+            self.assertEqual(pm["rows_applied"], 1)
+            self.assertIn("sha256", pm)
 
 
 if __name__ == "__main__":

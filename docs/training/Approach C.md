@@ -1,6 +1,6 @@
 # Approach C — Multi-turn full thread
 
-Definitive description of **Approach C** in this repo: ShareGPT-style **multi-turn** training using the same supervision as Approach A (ordered `prior_comments` + ticket fields), with one chat turn per prior comment.
+Definitive description of **Approach C** in this repo: ShareGPT-style **multi-turn** training using the same generic row as Approach A (**`ticket.description`** = opening, **`prior_comments`** = follow-on comments only), with one chat turn per `prior_comments` entry.
 
 See also: [Approach A.md](Approach%20A.md), [Approach D.md](Approach%20D.md), [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md), [DATA_FORMAT.md](DATA_FORMAT.md).
 
@@ -9,7 +9,7 @@ See also: [Approach A.md](Approach%20A.md), [Approach D.md](Approach%20D.md), [s
 **Approach C** trains the model to produce the **gold reply** at `comment_idx` using:
 
 - **System** — same `system_prompt` as other approaches (from export config).
-- **First user turn** — ticket header only: subject, `Tags: (none)`, optional web-form description (no flattened “Thread so far” blob).
+- **First user turn** — ticket header only: subject, `Tags: (none)`, optional **`Initial message:`** from `ticket.description` (opening text; no flattened “Thread so far” blob).
 - **Subsequent turns** — each entry in `prior_comments` in order: **Customer** → `user`, **Agent** → `assistant`; **content** is the comment **body only** (stripped). Public/private and speaker are not repeated in the text — the chat `role` field encodes user vs assistant.
 - **Final assistant** — `assistant_target` (gold agent body or `y_none` when `answered == false`).
 

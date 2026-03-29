@@ -469,7 +469,7 @@ def main() -> None:
         "--platinum-path",
         type=Path,
         default=None,
-        help="Platinum JSONL (default: data/evaluations/platinum/platinum.jsonl under server/)",
+        help="Platinum JSONL (default: data/platinum/platinum.jsonl under server/)",
     )
     p.add_argument(
         "--yes",

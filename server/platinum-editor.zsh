@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # Platinum evaluation editor (FastAPI + Tailwind UI).
-# Curates rows in data/evaluations/platinum/platinum.jsonl (under this directory).
+# Curates rows in data/platinum/platinum.jsonl (under this directory).
 # Default URL: http://127.0.0.1:8765
 #
 # Usage (from server/): ./platinum-editor.zsh

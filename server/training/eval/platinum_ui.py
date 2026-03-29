@@ -146,7 +146,7 @@ PAGE_HTML = """<!DOCTYPE html>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
   <div class="max-w-6xl mx-auto px-4 py-6">
     <h1 class="text-2xl font-bold mb-2">Platinum ground truth</h1>
-    <p class="text-sm text-slate-600 mb-4">Edit manual gold per ticket. Saves to <code class="bg-slate-200 px-1 rounded">data/evaluations/platinum/platinum.jsonl</code>.</p>
+    <p class="text-sm text-slate-600 mb-4">Edit manual gold per ticket. Saves to <code class="bg-slate-200 px-1 rounded">data/platinum/platinum.jsonl</code>.</p>
     <div id="stats" class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6 text-sm"></div>
     <div class="flex flex-wrap gap-3 mb-4 items-end">
       <label class="flex flex-col text-sm">Dataset

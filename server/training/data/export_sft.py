@@ -26,6 +26,7 @@ from training.data.select_answers import (
     load_existing_answers,
 )
 from training.data.split_ndjson import assign_split
+from training.platinum_store import default_platinum_path, load_platinum
 from training.zendesk.body_strip import (
     BodyStripConfig,
     apply_body_strip_to_record,
@@ -38,7 +39,7 @@ SplitMode = Literal["hash", "temporal"]
 BucketName = Literal["train", "val", "test"]
 
 # Bump when ``export_manifest.json`` fields change incompatibly.
-EXPORT_MANIFEST_SCHEMA_VERSION = 2
+EXPORT_MANIFEST_SCHEMA_VERSION = 4
 
 
 def _load_yaml_mapping(path: Path) -> dict[str, Any]:
@@ -144,7 +145,7 @@ def _build_generic_row(
 
     roles = classify_comments(comments, agent_ids, requester_id)
     k = idx_val
-    # Temporal cut: prompt uses only comments [0, k-1]
+    # Prior thread for prompts: comments [1, k-1] only; opening text is comments[0] in ticket.description (k>=1).
     answered = bool(answer.get("answered"))
     ts = answer.get("ticket_summary")
     if not isinstance(ts, str):
@@ -159,7 +160,7 @@ def _build_generic_row(
         assistant_content = y_none.strip()
 
     prior_comments: list[dict[str, Any]] = []
-    for i in range(k):
+    for i in range(1, k):
         if i >= len(comments):
             break
         c = comments[i]
@@ -174,10 +175,17 @@ def _build_generic_row(
             }
         )
 
+    if k >= 1 and comments:
+        c0 = comments[0]
+        body0 = (c0.get("body") or "") if isinstance(c0, dict) else ""
+        opening_description = str(body0).strip()
+    else:
+        opening_description = str(ticket.get("description") or "").strip()
+
     ticket_payload: dict[str, Any] = {
         "subject": str(ticket.get("subject") or "").strip(),
         "tags": [],
-        "description": str(ticket.get("description") or "").strip(),
+        "description": opening_description,
     }
 
     return {
@@ -191,6 +199,23 @@ def _build_generic_row(
         "answered": answered,
         "target_public": bool(comments[k].get("public", True)) if isinstance(comments[k], dict) else True,
     }
+
+
+def _apply_platinum_assistant_target(ex: dict[str, Any], platinum: dict[int, Any]) -> bool:
+    """If ``ticket_id`` has a platinum row, set ``assistant_target`` from ``ideal_response``. Returns True if applied."""
+    ex.pop("__platinum_applied__", None)
+    tid = ex.get("ticket_id")
+    if not isinstance(tid, int) or not platinum:
+        return False
+    pr = platinum.get(tid)
+    if pr is None:
+        return False
+    ideal = getattr(pr, "ideal_response", None)
+    if not isinstance(ideal, str):
+        return False
+    ex["assistant_target"] = ideal.strip()
+    ex["__platinum_applied__"] = True
+    return True
 
 
 def _sha256_file(path: Path) -> str:
@@ -253,6 +278,7 @@ def run_export_sft(
     as_of: datetime | None,
     out_dir: Path | None,
     base_dir: Path | None,
+    platinum_path: Path | None = None,
 ) -> int:
     """Build train/val/test JSONL under ``out_dir`` (default: dataset_dir/sft). Return exit code."""
     base = base_dir if base_dir is not None else Path.cwd()
@@ -312,6 +338,13 @@ def run_export_sft(
     ticket_index = _index_tickets(ndjson_path)
     answers_map = load_existing_answers(answers_path)
 
+    resolved_platinum = (
+        platinum_path.resolve()
+        if platinum_path is not None
+        else default_platinum_path(base.resolve())
+    )
+    platinum = load_platinum(resolved_platinum)
+
     built: list[dict[str, Any]] = []
     skipped_no_ticket = 0
     skipped_invalid = 0
@@ -350,6 +383,7 @@ def run_export_sft(
         if ex is None:
             skipped_invalid += 1
             continue
+        _apply_platinum_assistant_target(ex, platinum)
         if (
             skip_empty_answered_target
             and bool(ex.get("answered"))
@@ -376,16 +410,21 @@ def run_export_sft(
         built = valid_for_split
 
     buckets: dict[str, list[dict[str, Any]]] = {"train": [], "val": [], "test": []}
+    platinum_applied_rows = 0
 
     if split_mode == "hash":
         for ex in built:
             tid = ex["ticket_id"]
             sp = assign_split(tid, seed, train_ratio, val_ratio, test_ratio)
+            if ex.get("__platinum_applied__"):
+                platinum_applied_rows += 1
             clean = {k: v for k, v in ex.items() if not k.startswith("__")}
             buckets[sp].append(clean)
     else:
         pairs = assign_temporal_split(built, train_ratio=train_ratio, val_ratio=val_ratio, test_ratio=test_ratio)
         for ex, sp in pairs:
+            if ex.get("__platinum_applied__"):
+                platinum_applied_rows += 1
             clean = {k: v for k, v in ex.items() if not k.startswith("__")}
             buckets[sp].append(clean)
 
@@ -408,6 +447,8 @@ def run_export_sft(
 
     manifest: dict[str, Any] = {
         "schema_version": EXPORT_MANIFEST_SCHEMA_VERSION,
+        "ticket_description_projection": "comments0_body_when_comment_idx_ge_1_else_zendesk_description",
+        "prior_comments_indices": "1_through_comment_idx_minus_1",
         "dataset_dir": str(ds_dir),
         "experiment_name": experiment_name,
         "answers_jsonl": str(answers_path),
@@ -440,12 +481,24 @@ def run_export_sft(
             "temporal_missing_created_at": skipped_no_ts,
         },
     }
+    if resolved_platinum.is_file():
+        manifest["platinum"] = {
+            "path": str(resolved_platinum),
+            "sha256": _sha256_file(resolved_platinum),
+            "rows_loaded": len(platinum),
+            "rows_applied": platinum_applied_rows,
+        }
     (out_root / "export_manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
 
     header = format_date_window_header(bounds) if bounds else "(no date_window filter)"
+    plat_line = ""
+    if resolved_platinum.is_file():
+        plat_line = (
+            f"\n  Platinum: path={resolved_platinum} loaded={len(platinum)} applied_to_rows={platinum_applied_rows}"
+        )
     print(
         f"export-sft: wrote {out_root}/train.jsonl, val.jsonl, test.jsonl "
         f"(generic rows, split {split_mode})\n"
@@ -454,6 +507,7 @@ def run_export_sft(
         f"  Skipped: no_ticket={skipped_no_ticket} invalid={skipped_invalid} "
         f"empty_answered_target={skipped_empty_answered_target} date_window={skipped_dw} "
         f"as_of={skipped_as_of} temporal_no_ts={skipped_no_ts}"
+        f"{plat_line}"
     )
     return 0
 

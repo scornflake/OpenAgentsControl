@@ -9,6 +9,7 @@ from pathlib import Path
 
 from training.platinum_store import (
     PlatinumRow,
+    default_platinum_path,
     load_platinum,
     remove_platinum,
     save_platinum,
@@ -17,6 +18,12 @@ from training.platinum_store import (
 
 
 class TestPlatinumStore(unittest.TestCase):
+    def test_default_platinum_path(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            p = default_platinum_path(root)
+            self.assertEqual(p, (root / "data" / "platinum" / "platinum.jsonl").resolve())
+
     def test_missing_file_returns_empty(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "platinum.jsonl"

@@ -184,6 +184,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("."),
         help="Working directory for resolving relative paths in configs (default: current directory)",
     )
+    ex.add_argument(
+        "--platinum-path",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help=(
+            "Platinum JSONL: override assistant_target per ticket_id (default: data/platinum/platinum.jsonl under --base-dir)"
+        ),
+    )
     ex.set_defaults(_run=_run_export_sft)
 
     eu = sub.add_parser(
@@ -424,6 +433,7 @@ def _run_export_sft(args: argparse.Namespace) -> int:
         as_of=as_of,
         out_dir=args.out_dir,
         base_dir=args.base_dir,
+        platinum_path=args.platinum_path,
     )
 
 

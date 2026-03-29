@@ -14,6 +14,19 @@ from training.zendesk.authors_config import load_author_map
 DEFAULT_CONVERSATION_SYSTEM_PROMPT = "you are a customer support assistant for shinywhitebox.com"
 
 
+def flat_export_ticket_desc(
+    ticket: dict[str, Any],
+    comments: list[dict[str, Any]],
+    comment_idx: int,
+) -> str:
+    """Align flat ``ticket_desc`` with ``export_sft`` generic ``ticket.description`` projection."""
+    if comment_idx >= 1 and comments:
+        c0 = comments[0]
+        body0 = (c0.get("body") or "") if isinstance(c0, dict) else ""
+        return str(body0).strip()
+    return str(ticket.get("description") or "").strip()
+
+
 def _index_tickets(ndjson_path: Path) -> dict[int, dict[str, Any]]:
     by_id: dict[int, dict[str, Any]] = {}
     with ndjson_path.open("r", encoding="utf-8") as fh:
@@ -154,7 +167,7 @@ def run_export_unsloth_data(
                 out_row = {
                     "ticket_id": tid,
                     "comment_idx": cidx,
-                    "ticket_desc": str(ticket.get("description") or "").strip(),
+                    "ticket_desc": flat_export_ticket_desc(ticket, comments, cidx),
                     "ticket_summary": str(answer.get("ticket_summary") or "").strip(),
                     "answered": bool(answer.get("answered")),
                     "answer": answer_text,

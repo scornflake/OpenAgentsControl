@@ -181,8 +181,8 @@ agent_ids_config: {authors_path}
             self.assertEqual(rc, 0)
             body = out.read_text(encoding="utf-8")
             self.assertIn("Proposed SFT tokens (estimate)", body)
-            self.assertIn("Approach A", body)
-            self.assertIn("Approach B", body)
+            self.assertIn(">A</th>", body)
+            self.assertIn(">B</th>", body)
             self.assertIn("&gt; 1024", body)
             self.assertIn("Rows counted: 1", body)
 

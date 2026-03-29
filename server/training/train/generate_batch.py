@@ -330,7 +330,7 @@ def main() -> None:
         "--platinum-path",
         default="",
         type=str,
-        help="Platinum JSONL (default: data/evaluations/platinum/platinum.jsonl under server/)",
+        help="Platinum JSONL (default: data/platinum/platinum.jsonl under server/)",
     )
     parser.add_argument(
         "--enable-thinking",

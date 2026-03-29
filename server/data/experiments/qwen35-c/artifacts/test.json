@@ -1,0 +1,21 @@
+{
+    "approach": "C",
+    "ticket_id": 100748,
+    "comment_idx": 1,
+    "answered": true,
+    "messages": [
+        {
+            "content": "You are a professional support agent for a software product. Follow company tone: clear, friendly, and accurate. Do not invent facts or steps that are not supported by the conversation. If the safe action is to escalate, say so briefly.",
+            "role": "system"
+        },
+        {
+            "content": "Subject: Application blocked when try sharing to YouTube\n\nTags: (none)\n\nInitial message:\nHello. I record cast with ishowu. When i tried to share result to YouTube i authorise to my account then i see Application blocked window. What i need to do with this?",
+            "role": "user"
+        },
+        {
+            "content": "At the moment, you need to upload via the web interface. I need to rework direct upload.",
+            "role": "assistant"
+        }
+    ],
+    "ticket_prompt": "Subject: Application blocked when try sharing to YouTube\n\nTags: (none)\n\nInitial message:\nHello. I record cast with ishowu. When i tried to share result to YouTube i authorise to my account then i see Application blocked window. What i need to do with this?"
+}

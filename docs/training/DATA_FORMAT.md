@@ -98,7 +98,7 @@ Both use the same **`answers.jsonl`** labels; they differ in **what goes into th
 
 | | **Approach A** | **Approach B** |
 |---|----------------|----------------|
-| **Prompt** | Serialized thread `comments[0..comment_idx-1]` as `prior_comments` + ticket metadata (subject, description; tags line in code is fixed — see [Approach A.md](Approach%20A.md)). | **`ticket_summary`** from `answers.jsonl` plus subject; no full thread in the user prompt ([Approach B.md](Approach%20B.md)). |
+| **Prompt** | Opening text from `comments[0]` in generic `ticket.description`, then `comments[1..comment_idx-1]` as `prior_comments` + subject (tags line fixed — see [Approach A.md](Approach%20A.md)). NDJSON on disk still has Zendesk `ticket.description` + full `comments[]`; Stage 5 projects into the generic row. | **`ticket_summary`** from `answers.jsonl` plus subject; no full thread in the user prompt ([Approach B.md](Approach%20B.md)). |
 | **Target** | Normalized `comments[comment_idx].body`, or a canonical abstention string when `answered == false`. | Same targets. |
 | **Tradeoff** | Richest context; best for nuanced threads. | Cheaper inference; **summaries are LLM-generated** — distribution shift if the summarizer changes. |
 
@@ -108,7 +108,7 @@ Details: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3
 
 ## 5. SFT JSONL (generic export vs training)
 
-**Stage 5** (`python -m training.data export-sft`) writes **generic** JSON lines under `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl` (see [`export_sft.py`](../../server/training/data/export_sft.py)). Each object includes **`system_prompt`**, **`ticket`**, **`prior_comments`**, **`ticket_summary`**, **`assistant_target`**, **`ticket_id`**, **`comment_idx`**, **`answered`**, etc. There is **no** `messages` field on disk.
+**Stage 5** (`python -m training.data export-sft`) writes **generic** JSON lines under `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl` (see [`export_sft.py`](../../server/training/data/export_sft.py)). Each object includes **`system_prompt`**, **`ticket`**, **`prior_comments`**, **`ticket_summary`**, **`assistant_target`**, **`ticket_id`**, **`comment_idx`**, **`answered`**, etc. There is **no** `messages` field on disk. For `comment_idx >= 1`, **`ticket.description`** is the stripped body of **`comments[0]`** (opening message), not the raw Zendesk description field; **`prior_comments`** lists **`comments[1]` … `comments[comment_idx-1]`** only. For **`comment_idx == 0`**, **`ticket.description`** is the Zendesk field and **`prior_comments`** is empty. If [`platinum.jsonl`](#6-platinum-ground-truth-platinumjsonl) has a row for that `ticket_id`, **`assistant_target`** is set from **`ideal_response`** (after the usual target is built). **`export_manifest.json`** records schema version, optional `ticket_description_projection` / `prior_comments_indices`, and a `platinum` block when the platinum file exists.
 
 **Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads that JSONL and passes **`--approach A|B|C|D`**. It materializes a **`messages`** array per row (three turns for A/B; multi-turn for C/D), then the trainer maps `messages` → templated **`text`**. See [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md).
 
@@ -120,12 +120,12 @@ Details: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3
 ```json
 {
   "system_prompt": "…",
-  "ticket": { "subject": "…", "tags": [], "description": "…" },
-  "prior_comments": [ { "role": "Customer", "public": true, "body": "…" } ],
+  "ticket": { "subject": "…", "tags": [], "description": "<opening = comments[0].body when comment_idx >= 1>" },
+  "prior_comments": [ { "role": "Agent", "public": true, "body": "…" } ],
   "ticket_summary": "…",
   "assistant_target": "<normalized reply or y_none>",
   "ticket_id": 1,
-  "comment_idx": 1,
+  "comment_idx": 2,
   "answered": true
 }
 ```
@@ -140,9 +140,9 @@ Default output path: `server/data/processed/{dataset_id}/sft/{train,val,test}.js
 
 ## 6. Platinum ground truth (`platinum.jsonl`)
 
-**Location:** `server/data/evaluations/platinum/platinum.jsonl` (relative to `server/`).
+**Location:** `server/data/platinum/platinum.jsonl` (relative to `server/`).
 
-**Role:** Optional **manual** gold replies keyed by `ticket_id`. When present, Stage 10 uses `ideal_response` as the judge’s reference (**A**) instead of the SFT assistant target for that ticket. Empty or missing file means “no overrides.”
+**Role:** Optional **manual** gold replies keyed by `ticket_id`. When present, Stage 5 **export-sft** writes `ideal_response` into **`assistant_target`** for that ticket, and Stage 10 still uses platinum as the generation/judge **gold** (aligned when the dataset was exported after curation). Empty or missing file means “no overrides.”
 
 **Format:** One JSON object per line; **last row per `ticket_id` wins** (same append-only convention as `answers.jsonl`).
 

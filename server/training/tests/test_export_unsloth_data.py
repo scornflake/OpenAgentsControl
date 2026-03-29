@@ -54,6 +54,12 @@ class TestExportUnslothData(unittest.TestCase):
                     {"id": 21, "author_id": 9003, "body": "only customer"},
                 ],
             },
+            {
+                "ticket": {"id": 106, "description": "zendesk_opening_106"},
+                "comments": [
+                    {"id": 31, "author_id": 9004, "body": "first_comment_106"},
+                ],
+            },
         ]
         with (root / "tickets.ndjson").open("w", encoding="utf-8") as fh:
             for rec in tickets:
@@ -95,6 +101,15 @@ class TestExportUnslothData(unittest.TestCase):
                 "created_at": "2026-01-01T00:02:00+00:00",
             },
             {
+                "ticket_id": 106,
+                "comment_idx": 0,
+                "answered": True,
+                "source": "llm",
+                "ticket_summary": "ts 106",
+                "comments_summary": "cs 106",
+                "created_at": "2026-01-01T00:03:30+00:00",
+            },
+            {
                 "ticket_id": 103,
                 "comment_idx": 99,
                 "answered": True,
@@ -132,19 +147,23 @@ class TestExportUnslothData(unittest.TestCase):
             self.assertTrue(out.is_file())
 
             rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
-            self.assertEqual(len(rows), 1)
+            self.assertEqual(len(rows), 2)
 
             by_tid = {r["ticket_id"]: r for r in rows}
-            self.assertEqual(set(by_tid.keys()), {101})
+            self.assertEqual(set(by_tid.keys()), {101, 106})
 
             r101 = by_tid[101]
             self.assertEqual(r101["comment_idx"], 1)
-            self.assertEqual(r101["ticket_desc"], "desc 101")
+            self.assertEqual(r101["ticket_desc"], "customer 101")
             self.assertEqual(r101["ticket_summary"], "ts 101")
             self.assertEqual(r101["answered"], True)
             self.assertEqual(r101["answer"], "agent 101")
             self.assertEqual(r101["comments_summary"], "cs 101")
             self.assertEqual(r101["created_at"], "2026-01-01T00:00:00+00:00")
+
+            r106 = by_tid[106]
+            self.assertEqual(r106["comment_idx"], 0)
+            self.assertEqual(r106["ticket_desc"], "zendesk_opening_106")
 
     def test_export_unsloth_data_unanswered_only(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -181,7 +200,7 @@ class TestExportUnslothData(unittest.TestCase):
             )
             self.assertEqual(rc, 0)
             rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
-            self.assertEqual(len(rows), 1)
+            self.assertEqual(len(rows), 2)
             by_tid = {r["ticket_id"]: r for r in rows}
 
             r101 = by_tid[101]
@@ -190,6 +209,12 @@ class TestExportUnslothData(unittest.TestCase):
             self.assertEqual(turns101[1], {"from": "human", "value": "customer 101"})
             self.assertEqual(turns101[2], {"from": "gpt", "value": "agent 101"})
             self.assertEqual(len(turns101), 3)
+
+            r106 = by_tid[106]
+            turns106 = r106["conversations"]
+            self.assertEqual(len(turns106), 2)
+            self.assertEqual(turns106[0], {"from": "system", "value": DEFAULT_CONVERSATION_SYSTEM_PROMPT})
+            self.assertEqual(turns106[1], {"from": "human", "value": "first_comment_106"})
 
 
 if __name__ == "__main__":

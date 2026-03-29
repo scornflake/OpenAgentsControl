@@ -81,7 +81,7 @@ def _stats(log_history: list[dict[str, Any]], manifest: dict[str, Any] | None) -
     losses = [float(r["loss"]) for r in log_history if isinstance(r.get("loss"), (int, float))]
     evals = [float(r["eval_loss"]) for r in log_history if isinstance(r.get("eval_loss"), (int, float))]
     out: dict[str, Any] = {
-        "train_rows": len(log_history),
+        "train_rows": manifest.get("train_rows") if manifest else None,
         "train_loss_min": min(losses) if losses else None,
         "train_loss_max": max(losses) if losses else None,
         "eval_loss_min": min(evals) if evals else None,

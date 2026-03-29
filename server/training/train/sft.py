@@ -155,6 +155,15 @@ def main() -> None:
         help="Microbatch size for validation only; defaults to --batch. Lower if eval OOMs.",
     )
     parser.add_argument(
+        "--eval-steps",
+        default=None,
+        type=int,
+        help=(
+            "Evaluate every N optimizer steps instead of once per epoch. "
+            "Requires --eval-data. E.g. 50 gives ~4 snapshots per epoch with 193 steps/epoch."
+        ),
+    )
+    parser.add_argument(
         "--max-seq",
         default=4096,
         type=int,
@@ -416,6 +425,7 @@ def main() -> None:
             weight_decay=0.01,
             lr_scheduler_type="linear",
             load_best_model_at_end=False if eval_ds is not None else None,
+            eval_steps=args.eval_steps,
         )
 
     use_bf16 = config_use_bfloat16(model.config)
@@ -457,6 +467,7 @@ def main() -> None:
         "batch": args.batch,
         "grad_accum": args.grad_accum,
         "eval_batch": args.eval_batch,
+        "eval_steps": args.eval_steps,
         "rank": args.rank,
         "max_seq": args.max_seq,
         "enable_thinking": bool(args.enable_thinking),

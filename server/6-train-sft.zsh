@@ -64,7 +64,7 @@ if cfg.get('precision') is not None:
 # - approach: prompt mode (A|B|C|D) used to materialize messages from generic SFT rows
 # - write_sharegpt: optional true|false — pass --write-sharegpt / --no-write-sharegpt (omit for approach defaults: C/D write audit JSONL)
 # Optional knobs (passed through when present):
-# - epochs, batch, grad_accum, base_load (base load: 4bit|non_quantized — see docs/training/terms.md), rank, max_seq, eval_batch
+# - epochs, batch, grad_accum, base_load (base load: 4bit|non_quantized — see docs/training/terms.md), rank, max_seq, eval_batch, eval_steps
 # - enable_thinking: optional true|false — pass --enable-thinking / --no-enable-thinking
 dataset_dir="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('dataset_dir',''))" "$train_cfg")"
 base_model="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv[1]); cfg=yaml.safe_load(p.read_text(encoding='utf-8')); print(cfg.get('base_model',''))" "$train_cfg")"
@@ -131,6 +131,7 @@ pr('grad_accum', cfg.get('grad_accum'))
 pr('rank', cfg.get('rank'))
 pr('max_seq', cfg.get('max_seq'))
 pr('eval_batch', cfg.get('eval_batch'))
+pr('eval_steps', cfg.get('eval_steps'))
 pr('base_load', cfg.get('base_load'))
 pr('enable_thinking', cfg.get('enable_thinking'))
 pr('write_sharegpt', cfg.get('write_sharegpt'))" "$train_cfg")"
@@ -141,6 +142,7 @@ if [[ -n "$grad_accum" ]]; then cmd_args+=(--grad-accum "$grad_accum"); fi
 if [[ -n "$rank" ]]; then cmd_args+=(--rank "$rank"); fi
 if [[ -n "$max_seq" ]]; then cmd_args+=(--max-seq "$max_seq"); fi
 if [[ -n "$eval_batch" ]]; then cmd_args+=(--eval-batch "$eval_batch"); fi
+if [[ -n "$eval_steps" ]]; then cmd_args+=(--eval-steps "$eval_steps"); fi
 if [[ -n "$base_load" ]]; then cmd_args+=(--base-load "$base_load"); fi
 if [[ -n "$enable_thinking" ]]; then
   if [[ "$enable_thinking" == "True" ]]; then

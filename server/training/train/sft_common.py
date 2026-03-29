@@ -29,6 +29,7 @@ class SftScheduleConfig:
     weight_decay: float | None = None
     lr_scheduler_type: str | None = None
     load_best_model_at_end: bool | None = None
+    eval_steps: int | None = None
 
 
 def training_args_kwargs(
@@ -63,7 +64,11 @@ def training_args_kwargs(
     if schedule.lr_scheduler_type is not None:
         out["lr_scheduler_type"] = schedule.lr_scheduler_type
     if eval_ds is not None:
-        out["eval_strategy"] = "epoch"
+        if schedule.eval_steps is not None:
+            out["eval_strategy"] = "steps"
+            out["eval_steps"] = schedule.eval_steps
+        else:
+            out["eval_strategy"] = "epoch"
         out["per_device_eval_batch_size"] = eval_batch if eval_batch is not None else batch
         if schedule.load_best_model_at_end is not None:
             out["load_best_model_at_end"] = schedule.load_best_model_at_end

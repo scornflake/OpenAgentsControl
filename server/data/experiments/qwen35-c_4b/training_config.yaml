@@ -40,6 +40,7 @@
 #
 # Optional keys (not set below) that `6-train-sft.zsh` passes through when present:
 #   epochs, rank (LoRA rank), base_load — base load mode 4bit|non_quantized (omit to infer).
+#   eval_steps — evaluate every N optimizer steps instead of once per epoch (omit for per-epoch eval).
 #   docs/training/qwen_models.md, terms.md.
 # =============================================================================
 
@@ -54,6 +55,7 @@ max_seq: 4096
 batch: 2
 grad_accum: 4
 eval_batch: 1
+eval_steps: 50
 
 chat_system_message_extra: |
    Reply in concise support style. Do not repeat the ticket verbatim.

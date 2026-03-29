@@ -75,7 +75,9 @@ def generate_reply(
     # OpenAI-compatible thinking transport belongs to the endpoint/request layer.
     # If future endpoints need chat_template_kwargs or another shape, adapt it here
     # (or in endpoint definitions), not in experiment training_config.yaml.
-    request_kwargs: dict[str, Any] = {"extra_body": {"enable_thinking": enable_thinking}}
+    request_kwargs: dict[str, Any] = {}
+    if enable_thinking:
+        request_kwargs["extra_body"] = {"enable_thinking": True}
     resp = client.chat.completions.create(
         model=model,
         messages=messages,

@@ -1,0 +1,15 @@
+# Minimal experiment YAML (no extended header). Optional keys: epochs, batch, grad_accum,
+# max_seq, eval_batch, rank, base_load (base load 4bit|non_quantized — see docs/training/terms.md).
+dataset_dir: data/processed/openai-54mini-hashed
+base_model: Qwen/Qwen3.5-0.8B  
+approach: C
+enable_thinking: false
+# Optional: appended to stage 9 HF chat system message only (not SFT / manifest).
+chat_system_message_extra: |
+   Reply in concise support style. Do not repeat the ticket verbatim.
+   
+max_seq: 6144
+batch: 4
+grad_accum: 4
+eval_batch: 1
+eval_steps: 25

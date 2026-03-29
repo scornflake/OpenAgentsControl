@@ -1,5 +1,13 @@
 # Completed (from TODO)
 
+## 29/03/2026
+
+[x]- Remove SUPER long tickets:
+    [x] - max token size
+    [x] - system information logs (diagnostic logs)
+
+    [x] - separate out training experiments from data preparation
+
 ## 28/03/2026
 
 - Remove SUPER long tickets:

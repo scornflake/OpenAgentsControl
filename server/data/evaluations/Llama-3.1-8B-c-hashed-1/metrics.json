@@ -1,15 +1,10 @@
 {
-  "schema_version": 2,
-  "overall_counts": {
-    "A": 148,
-    "B": 124,
+  "schema_version": 3,
+  "overall_judge_counts": {
+    "A": 93,
+    "B": 88,
     "TIE": 0,
-    "total": 272
-  },
-  "validation": {
-    "judgment_schema_version": 2,
-    "strict_json": true,
-    "invalid_rows": 0
+    "total": 181
   },
   "platinum": {
     "path": "/home/neil/Development/ai/support-trainer/server/data/platinum/platinum.jsonl",
@@ -17,40 +12,26 @@
   },
   "datasets": [
     {
-      "name": "temporal_val_recent",
-      "rows": 49,
-      "counts": {
-        "A": 34,
-        "B": 15,
+      "name": "val",
+      "rows": 181,
+      "judge_counts": {
+        "A": 93,
+        "B": 88,
         "TIE": 0,
-        "total": 49
+        "total": 181
       },
-      "platinum_gold_rows": 0,
-      "sft_gold_rows": 49
-    },
-    {
-      "name": "temporal_test_recent",
-      "rows": 73,
-      "counts": {
-        "A": 39,
-        "B": 34,
-        "TIE": 0,
-        "total": 73
+      "rouge": {
+        "rouge1": 0.1952,
+        "rouge2": 0.0251,
+        "rougeL": 0.1103
       },
-      "platinum_gold_rows": 1,
-      "sft_gold_rows": 72
-    },
-    {
-      "name": "hash_benchmark",
-      "rows": 150,
-      "counts": {
-        "A": 75,
-        "B": 75,
-        "TIE": 0,
-        "total": 150
+      "bertscore": {
+        "precision": 0.8189,
+        "recall": 0.8259,
+        "f1": 0.8218
       },
       "platinum_gold_rows": 2,
-      "sft_gold_rows": 148
+      "sft_gold_rows": 179
     }
   ]
 }

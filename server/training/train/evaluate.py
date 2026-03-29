@@ -1,15 +1,14 @@
-"""Stage 10 evaluation runner: build datasets, generate, judge, and report."""
+"""Stage 10 evaluation runner: generate on val (and optionally test), judge, compute metrics."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import random
-from collections import Counter, defaultdict
+import time
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import time
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +24,7 @@ from training.train.experiment_config import load_experiment_prompt_config
 from training.train.evaluation_report_html import write_evaluation_html
 from training.train.generate_batch import run_generate_batch
 from training.train.judge import run_judge
+from training.train.metrics import compute_metrics_for_generation_results
 
 
 class Stage10Logger:
@@ -59,13 +59,6 @@ class Stage10Logger:
         self._phase_name = None
         self._phase_start = None
 
-    def progress_tick(self, *, label: str, current: int, total: int) -> None:
-        if total <= 0:
-            self.info(f"{label}: 0/0")
-            return
-        if current == 1 or current == total or current % 25 == 0:
-            self.info(f"{label}: {current}/{total}")
-
     def total_elapsed(self) -> str:
         return self._elapsed()
 
@@ -89,39 +82,6 @@ def _resolve_experiment_dir(raw: str) -> Path:
     if (cand / "training_config.yaml").is_file():
         return cand
     raise SystemExit(f"evaluate: cannot resolve experiment dir from {raw!r}")
-
-
-def _load_yaml(path: Path) -> dict[str, Any]:
-    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(doc, dict):
-        raise SystemExit(f"evaluate: expected mapping YAML at {path}")
-    return doc
-
-
-def _month_key(dt: datetime) -> tuple[int, int]:
-    return (dt.year, dt.month)
-
-
-def _month_shift(year: int, month: int, delta: int) -> tuple[int, int]:
-    idx = year * 12 + (month - 1) + delta
-    ny = idx // 12
-    nm = idx % 12 + 1
-    return ny, nm
-
-
-def _parse_dt(raw: str | None) -> datetime | None:
-    if not raw or not isinstance(raw, str):
-        return None
-    s = raw.strip().replace("Z", "+00:00")
-    try:
-        dt = datetime.fromisoformat(s)
-    except ValueError:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    else:
-        dt = dt.astimezone(timezone.utc)
-    return dt
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -165,190 +125,51 @@ def _next_eval_dir(root: Path, base_name: str) -> tuple[Path, int]:
         i += 1
 
 
-def _load_rows_for_eval(dataset_dir: Path) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = []
-    sft = dataset_dir / "sft"
-    for split in ("train", "val", "test"):
-        p = sft / f"{split}.jsonl"
-        if not p.is_file():
-            continue
-        for row in _read_jsonl(p):
-            row["__source_split"] = split
-            rows.append(row)
-    return rows
-
-
-def _ticket_dates_from_manifest(dataset_dir: Path) -> dict[int, datetime]:
-    mp = dataset_dir / "sft" / "export_manifest.json"
-    if not mp.is_file():
-        raise SystemExit(f"evaluate: missing {mp}")
-    data = json.loads(mp.read_text(encoding="utf-8"))
-    tickets_raw = data.get("tickets_ndjson", "")
-    tickets_path = Path(str(tickets_raw))
-    if not tickets_path.is_absolute():
-        tickets_path = (_here() / tickets_path).resolve()
-    else:
-        tickets_path = tickets_path.resolve()
-    if not tickets_path.is_file():
-        raise SystemExit(f"evaluate: tickets NDJSON missing from export manifest: {tickets_path}")
-    by_tid: dict[int, datetime] = {}
-    with tickets_path.open("r", encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            obj = json.loads(line)
-            t = obj.get("ticket")
-            if not isinstance(t, dict):
-                continue
-            tid = t.get("id")
-            if not isinstance(tid, int):
-                continue
-            dt = _parse_dt(t.get("created_at"))
-            if dt is not None:
-                by_tid[tid] = dt
-    return by_tid
-
-
-def _user_prompt_from_generic_row(row: dict[str, Any], approach: str) -> str:
-    try:
-        msgs = build_messages_from_generic_row(row, approach=approach)
-    except ValueError:
-        return ""
-    return ticket_prompt_text_from_messages(msgs)
-
-
-def _len_bucket(row: dict[str, Any], approach: str) -> str:
-    ticket = _user_prompt_from_generic_row(row, approach)
-    n = len(ticket)
-    if n < 700:
-        return "short"
-    if n < 2200:
-        return "medium"
-    return "long"
-
-
-def _era_bucket(dt: datetime) -> str:
-    if dt.year <= 2021:
-        return "2020-2021"
-    if dt.year <= 2023:
-        return "2022-2023"
-    return "2024+"
-
-
-def _sample_hash_benchmark(rows: list[dict[str, Any]], n: int, seed: int, approach: str) -> list[dict[str, Any]]:
-    keyed: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
-    for row in rows:
-        dt = row.get("__created_at")
-        if not isinstance(dt, datetime):
-            continue
-        answered = "answered_true" if bool(row.get("answered")) else "answered_false"
-        key = (_era_bucket(dt), answered, _len_bucket(row, approach))
-        keyed[key].append(row)
-    groups = sorted(keyed.items(), key=lambda kv: kv[0])
-    if not groups:
+def _load_split(dataset_dir: Path, split: str) -> list[dict[str, Any]]:
+    """Load generic SFT rows from a named split JSONL (e.g. val, test)."""
+    p = dataset_dir / "sft" / f"{split}.jsonl"
+    if not p.is_file():
         return []
-    rng = random.Random(seed)
-    total = sum(len(v) for _, v in groups)
-    targets: dict[tuple[str, str, str], int] = {}
-    for key, vals in groups:
-        t = round(n * (len(vals) / total))
-        targets[key] = max(1, min(len(vals), int(t)))
-    picked: list[dict[str, Any]] = []
-    for key, vals in groups:
-        k = targets[key]
-        pool = sorted(vals, key=lambda r: (int(r.get("ticket_id", -1)), int(r.get("comment_idx", -1))))
-        rng.shuffle(pool)
-        picked.extend(pool[:k])
-    if len(picked) > n:
-        rng.shuffle(picked)
-        picked = picked[:n]
-    elif len(picked) < n:
-        rest = [r for _, vals in groups for r in vals if r not in picked]
-        rng.shuffle(rest)
-        picked.extend(rest[: max(0, n - len(picked))])
-    picked = sorted(
-        picked,
-        key=lambda r: (int(r.get("ticket_id", -1)), int(r.get("comment_idx", -1))),
-    )
-    return picked
+    return _read_jsonl(p)
 
 
-def _apply_temporal_windows(
+def _build_eval_dataset(
     rows: list[dict[str, Any]],
     *,
-    val_months: int,
-    test_months: int,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
-    dated = [r for r in rows if isinstance(r.get("__created_at"), datetime)]
-    if not dated:
-        return [], [], {}
-    max_dt = max(r["__created_at"] for r in dated)
-    y, m = _month_key(max_dt)
-    test_start = _month_shift(y, m, -(test_months - 1))
-    val_start = _month_shift(test_start[0], test_start[1], -val_months)
-    val_end = _month_shift(test_start[0], test_start[1], -1)
-
-    def in_month_range(dt: datetime, start: tuple[int, int], end: tuple[int, int]) -> bool:
-        cur = _month_key(dt)
-        return start <= cur <= end
-
-    temporal_val = [r for r in dated if in_month_range(r["__created_at"], val_start, val_end)]
-    temporal_test = [r for r in dated if in_month_range(r["__created_at"], test_start, (y, m))]
-    windows = {
-        "val_start": f"{val_start[0]:04d}-{val_start[1]:02d}",
-        "val_end": f"{val_end[0]:04d}-{val_end[1]:02d}",
-        "test_start": f"{test_start[0]:04d}-{test_start[1]:02d}",
-        "test_end": f"{y:04d}-{m:02d}",
-    }
-    return temporal_val, temporal_test, windows
+    approach: str,
+    platinum: dict[int, Any],
+) -> list[dict[str, Any]]:
+    """Convert generic SFT rows to the messages format used by generate_batch.py."""
+    clean: list[dict[str, Any]] = []
+    for r in rows:
+        if is_platinum_excluded(platinum, r.get("ticket_id")):
+            continue
+        msgs = build_messages_from_generic_row(r, approach=approach)
+        clean.append(
+            {
+                "messages": msgs,
+                "ticket_id": r.get("ticket_id"),
+                "comment_idx": r.get("comment_idx"),
+                "answered": bool(r.get("answered")),
+                "ticket_prompt": ticket_prompt_text_from_messages(msgs),
+            }
+        )
+    return clean
 
 
 def _platinum_counts_for_rows(
-    ds_rows: list[dict[str, Any]], platinum: dict[int, Any]
+    rows: list[dict[str, Any]], platinum: dict[int, Any]
 ) -> tuple[int, int]:
-    """Returns (count using platinum gold, count using SFT gold only)."""
+    """Returns (platinum_gold_count, sft_gold_only_count)."""
     if not platinum:
-        return 0, len(ds_rows)
+        return 0, len(rows)
     pids = frozenset(platinum.keys())
-    pc = 0
-    for r in ds_rows:
-        tid = r.get("ticket_id")
-        if isinstance(tid, int) and tid in pids:
-            pc += 1
-    return pc, len(ds_rows) - pc
-
-
-def run_preflight_confirm(
-    *,
-    log: Stage10Logger,
-    platinum_path: Path,
-    platinum: dict[int, Any],
-    ds_def: list[tuple[str, list[dict[str, Any]]]],
-    dataset_dir: Path,
-    exp_name: str,
-    auto_yes: bool,
-) -> None:
-    lines: list[str] = [
-        "Stage10 preflight",
-        f"  experiment={exp_name}",
-        f"  dataset_dir={dataset_dir}",
-        f"  platinum_path={platinum_path}",
-        f"  platinum_rows_loaded={len(platinum)}",
-    ]
-    for ds_name, ds_rows in ds_def:
-        pg, sf = _platinum_counts_for_rows(ds_rows, platinum)
-        lines.append(f"  {ds_name}: total_rows={len(ds_rows)} gold_from_platinum={pg} gold_from_sft_only={sf}")
-    for line in lines:
-        log.info(line)
-    if auto_yes:
-        return
-    try:
-        ans = input("Continue with evaluation? [y/N] ").strip().lower()
-    except EOFError:
-        ans = ""
-    if ans not in ("y", "yes"):
-        raise SystemExit("evaluate: aborted by user (no confirmation)")
+    pc = sum(
+        1
+        for r in rows
+        if isinstance(r.get("ticket_id"), int) and r["ticket_id"] in pids
+    )
+    return pc, len(rows) - pc
 
 
 def _counts_from_judgments(path: Path) -> dict[str, int]:
@@ -369,40 +190,6 @@ def _counts_from_judgments(path: Path) -> dict[str, int]:
                 raise SystemExit(f"evaluate: invalid winner in {path}: {winner!r}")
             counts[winner] += 1
     return {"A": int(counts["A"]), "B": int(counts["B"]), "TIE": int(counts["TIE"]), "total": int(total)}
-
-
-def _read_answers_sha256(dataset_dir: Path) -> str:
-    mp = dataset_dir / "sft" / "export_manifest.json"
-    if not mp.is_file():
-        raise SystemExit(f"evaluate: missing {mp} (run export-sft)")
-    data = json.loads(mp.read_text(encoding="utf-8"))
-    h = data.get("answers_sha256")
-    if not isinstance(h, str) or len(h) != 64:
-        raise SystemExit(f"evaluate: invalid or missing answers_sha256 in {mp}")
-    return h
-
-
-def _write_hash_benchmark_file(
-    path: Path,
-    *,
-    answers_sha256: str,
-    seed: int,
-    hash_rows: list[dict[str, Any]],
-) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    freeze = {
-        "schema_version": 2,
-        "answers_sha256": answers_sha256,
-        "seed": seed,
-        "size": len(hash_rows),
-        "created_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "rows": [
-            {"ticket_id": int(r.get("ticket_id", -1)), "comment_idx": int(r.get("comment_idx", -1))}
-            for r in hash_rows
-            if isinstance(r.get("ticket_id"), int) and isinstance(r.get("comment_idx"), int)
-        ],
-    }
-    path.write_text(json.dumps(freeze, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 @dataclass
@@ -428,10 +215,48 @@ def _init_eval_paths(root: Path, experiment_name: str) -> tuple[EvalPaths, int]:
     return paths, n
 
 
+def run_preflight_confirm(
+    *,
+    log: Stage10Logger,
+    platinum_path: Path,
+    platinum: dict[int, Any],
+    splits: list[tuple[str, list[dict[str, Any]]]],
+    dataset_dir: Path,
+    exp_name: str,
+    auto_yes: bool,
+) -> None:
+    lines: list[str] = [
+        "Stage10 preflight",
+        f"  experiment={exp_name}",
+        f"  dataset_dir={dataset_dir}",
+        f"  platinum_path={platinum_path}",
+        f"  platinum_rows_loaded={len(platinum)}",
+    ]
+    for split_name, rows in splits:
+        pg, sf = _platinum_counts_for_rows(rows, platinum)
+        lines.append(
+            f"  {split_name}: total_rows={len(rows)} gold_from_platinum={pg} gold_from_sft_only={sf}"
+        )
+    for line in lines:
+        log.info(line)
+    if auto_yes:
+        return
+    try:
+        ans = input("Continue with evaluation? [y/N] ").strip().lower()
+    except EOFError:
+        ans = ""
+    if ans not in ("y", "yes"):
+        raise SystemExit("evaluate: aborted by user (no confirmation)")
+
+
 def main() -> None:
     log = Stage10Logger()
     p = argparse.ArgumentParser(description="Stage 10 evaluation runner.")
-    p.add_argument("--experiment", required=True, help="Experiment name or path under server/data/experiments")
+    p.add_argument(
+        "--experiment",
+        required=True,
+        help="Experiment name or path under server/data/experiments",
+    )
     p.add_argument(
         "--endpoint",
         required=True,
@@ -442,20 +267,16 @@ def main() -> None:
         default="",
         help="Named endpoint for judge model (defaults to --endpoint)",
     )
-    p.add_argument("--seed", type=int, default=42, help="Random seed for deterministic sampling")
-    p.add_argument("--hash-size", type=int, default=150, help="Frozen hash benchmark size (default: 150)")
-    p.add_argument("--temporal-val-months", type=int, default=3, help="Temporal validation window months (default: 3)")
-    p.add_argument("--temporal-test-months", type=int, default=6, help="Temporal test window months (default: 6)")
+    p.add_argument(
+        "--include-test",
+        action="store_true",
+        default=False,
+        help="Also evaluate on test.jsonl in addition to val.jsonl",
+    )
     p.add_argument("--max-new-tokens", type=int, default=1024, help="Max generated tokens per example")
     p.add_argument("--temperature", type=float, default=0.0, help="Generation temperature")
     p.add_argument("--judge-max-tokens", type=int, default=300, help="Judge max output tokens")
     p.add_argument("--judge-temperature", type=float, default=0.0, help="Judge temperature")
-    p.add_argument(
-        "--hash-manifest",
-        type=Path,
-        default=None,
-        help="Override frozen hash benchmark JSON (default: data/evaluations/hash_benchmarks/<answers_sha256>.json)",
-    )
     here_default = _here()
     _default_judge_cache = here_default / "data" / "eval_cache" / "judge"
     p.add_argument(
@@ -465,11 +286,29 @@ def main() -> None:
         help=f"Disk cache for judge API responses (default: {_default_judge_cache})",
     )
     p.add_argument("--no-judge-cache", action="store_true", help="Disable judge disk cache")
+    _default_generation_cache = here_default / "data" / "eval_cache" / "generation"
+    p.add_argument(
+        "--generation-cache-dir",
+        type=Path,
+        default=_default_generation_cache,
+        help=f"Disk cache for model generation responses (default: {_default_generation_cache})",
+    )
+    p.add_argument("--no-generation-cache", action="store_true", help="Disable generation disk cache")
     p.add_argument(
         "--platinum-path",
         type=Path,
         default=None,
         help="Platinum JSONL (default: data/platinum/platinum.jsonl under server/)",
+    )
+    p.add_argument(
+        "--bertscore-model",
+        default="roberta-large",
+        help="HuggingFace model for BERTScore (default: roberta-large)",
+    )
+    p.add_argument(
+        "--bertscore-device",
+        default=None,
+        help="Device for BERTScore inference, e.g. cuda or cpu (default: auto-detect)",
     )
     p.add_argument(
         "--yes",
@@ -496,152 +335,63 @@ def main() -> None:
     log.info(f"approach={approach}")
     log.info(f"enable_thinking={enable_thinking}")
 
-    rows = _load_rows_for_eval(dataset_dir)
-    if not rows:
-        raise SystemExit(f"evaluate: no sft rows found under {dataset_dir / 'sft'}")
-    ticket_dates = _ticket_dates_from_manifest(dataset_dir)
-    enriched: list[dict[str, Any]] = []
-    for row in rows:
-        out = dict(row)
-        tid = out.get("ticket_id")
-        if isinstance(tid, int) and tid in ticket_dates:
-            out["__created_at"] = ticket_dates[tid]
-        enriched.append(out)
-
-    platinum_path = args.platinum_path.resolve() if args.platinum_path is not None else default_platinum_path(here)
+    platinum_path = (
+        args.platinum_path.resolve()
+        if args.platinum_path is not None
+        else default_platinum_path(here)
+    )
     platinum = load_platinum(platinum_path)
-    _n_before_ex = len(enriched)
-    enriched = [r for r in enriched if not is_platinum_excluded(platinum, r.get("ticket_id"))]
-    _dropped_ex = _n_before_ex - len(enriched)
-    if _dropped_ex:
-        log.info(f"evaluate: dropped {_dropped_ex} SFT row(s) for platinum-excluded ticket_id(s)")
 
-    temporal_val, temporal_test, windows = _apply_temporal_windows(
-        enriched, val_months=args.temporal_val_months, test_months=args.temporal_test_months
-    )
-    log.info(
-        "temporal windows "
-        f"val={windows.get('val_start','?')}..{windows.get('val_end','?')} "
-        f"test={windows.get('test_start','?')}..{windows.get('test_end','?')}"
-    )
-    log.info(f"temporal counts val={len(temporal_val)} test={len(temporal_test)}")
+    splits_to_run: list[tuple[str, list[dict[str, Any]]]] = []
+    val_rows = _load_split(dataset_dir, "val")
+    if not val_rows:
+        raise SystemExit(f"evaluate: val.jsonl not found or empty under {dataset_dir / 'sft'}")
+    splits_to_run.append(("val", val_rows))
+    if args.include_test:
+        test_rows = _load_split(dataset_dir, "test")
+        if test_rows:
+            splits_to_run.append(("test", test_rows))
+        else:
+            log.info("evaluate: --include-test set but test.jsonl not found or empty; skipping")
 
     eval_root = here / "data" / "evaluations"
     paths, run_n = _init_eval_paths(eval_root, exp_dir.name)
     log.info(f"output={paths.eval_dir} (run #{run_n})")
 
-    answers_sha256 = _read_answers_sha256(dataset_dir)
-    keyed_hash_path = eval_root / "hash_benchmarks" / f"{answers_sha256}.json"
-    legacy_hash_path = eval_root / "hash_benchmark_v1.json"
-    explicit_hash_override = args.hash_manifest is not None
-
-    if args.hash_manifest is not None:
-        load_path = args.hash_manifest.resolve()
-    else:
-        if keyed_hash_path.is_file():
-            load_path = keyed_hash_path
-        elif legacy_hash_path.is_file():
-            log.info(f"evaluate: using legacy hash benchmark {legacy_hash_path}; prefer {keyed_hash_path} after migration")
-            load_path = legacy_hash_path
-        else:
-            load_path = keyed_hash_path
-
-    hash_manifest_path_used: Path
-    if load_path.is_file():
-        log.info(f"loading frozen hash benchmark {load_path}")
-        manifest_data = json.loads(load_path.read_text(encoding="utf-8"))
-        file_ans = manifest_data.get("answers_sha256")
-        if file_ans is not None and file_ans != answers_sha256:
-            raise SystemExit(
-                f"evaluate: hash benchmark {load_path} has answers_sha256={file_ans!r} "
-                f"but {dataset_dir / 'sft' / 'export_manifest.json'} has {answers_sha256!r}"
-            )
-        ids = {
-            (int(x["ticket_id"]), int(x["comment_idx"]))
-            for x in manifest_data.get("rows", [])
-            if isinstance(x, dict) and isinstance(x.get("ticket_id"), int) and isinstance(x.get("comment_idx"), int)
-        }
-        hash_rows = [
-            r
-            for r in enriched
-            if isinstance(r.get("ticket_id"), int)
-            and isinstance(r.get("comment_idx"), int)
-            and (int(r["ticket_id"]), int(r["comment_idx"])) in ids
-        ]
-        if file_ans is None and not keyed_hash_path.is_file():
-            _write_hash_benchmark_file(
-                keyed_hash_path,
-                answers_sha256=answers_sha256,
-                seed=int(manifest_data.get("seed", args.seed)),
-                hash_rows=hash_rows,
-            )
-            log.info(f"evaluate: migrated hash benchmark (schema v2) → {keyed_hash_path}")
-        if explicit_hash_override:
-            hash_manifest_path_used = load_path
-        else:
-            hash_manifest_path_used = keyed_hash_path if keyed_hash_path.is_file() else load_path
-    else:
-        log.info(
-            f"evaluate: creating frozen hash benchmark (size target={args.hash_size}, seed={args.seed}) "
-            f"at {load_path}"
-        )
-        hash_rows = _sample_hash_benchmark(enriched, n=args.hash_size, seed=args.seed, approach=approach)
-        _write_hash_benchmark_file(
-            keyed_hash_path,
-            answers_sha256=answers_sha256,
-            seed=args.seed,
-            hash_rows=hash_rows,
-        )
-        hash_manifest_path_used = keyed_hash_path
-    log.phase_done(extra=f"eval_id={paths.eval_dir.name}")
-
-    ds_def: list[tuple[str, list[dict[str, Any]]]] = [
-        ("temporal_val_recent", temporal_val),
-        ("temporal_test_recent", temporal_test),
-        ("hash_benchmark", hash_rows),
-    ]
     run_preflight_confirm(
         log=log,
         platinum_path=platinum_path,
         platinum=platinum,
-        ds_def=ds_def,
+        splits=splits_to_run,
         dataset_dir=dataset_dir,
         exp_name=exp_dir.name,
         auto_yes=bool(args.yes),
     )
+    log.phase_done(extra=f"eval_id={paths.eval_dir.name}")
+
+    judge_cache_dir: Path | None = None if args.no_judge_cache else args.judge_cache_dir.resolve()
+    generation_cache_dir: Path | None = None if args.no_generation_cache else args.generation_cache_dir.resolve()
 
     log.phase_start("Dataset build")
     dataset_paths: dict[str, Path] = {}
-    dataset_rows: list[dict[str, Any]] = []
-    overall = Counter()
-    for idx, (ds_name, ds_rows) in enumerate(ds_def, 1):
-        log.info(f"[{idx}/{len(ds_def)}] prepare {ds_name} rows={len(ds_rows)}")
-        dataset_path = paths.datasets_dir / f"{ds_name}.jsonl"
-        clean_rows: list[dict[str, Any]] = []
-        for r in ds_rows:
-            msgs = build_messages_from_generic_row(r, approach=approach)
-            clean_rows.append(
-                {
-                    "messages": msgs,
-                    "ticket_id": r.get("ticket_id"),
-                    "comment_idx": r.get("comment_idx"),
-                    "answered": bool(r.get("answered")),
-                    "ticket_prompt": ticket_prompt_text_from_messages(msgs),
-                }
-            )
-        _write_jsonl(dataset_path, clean_rows)
-        dataset_paths[ds_name] = dataset_path
-    log.phase_done(extra=f"datasets={len(ds_def)}")
+    eval_datasets: dict[str, list[dict[str, Any]]] = {}
+    for split_name, rows in splits_to_run:
+        eval_rows = _build_eval_dataset(rows, approach=approach, platinum=platinum)
+        eval_datasets[split_name] = eval_rows
+        dataset_path = paths.datasets_dir / f"{split_name}.jsonl"
+        _write_jsonl(dataset_path, eval_rows)
+        dataset_paths[split_name] = dataset_path
+        log.info(f"  {split_name}: {len(rows)} raw rows → {len(eval_rows)} eval rows (after platinum exclusions)")
+    log.phase_done(extra=f"splits={len(splits_to_run)}")
 
     log.phase_start("Generation")
-    generated_dirs: dict[str, Path] = {}
-    total_ds = len(ds_def)
-    for idx, (ds_name, ds_rows) in enumerate(ds_def, 1):
-        gen_out_dir = paths.generations_dir / ds_name
-        generated_dirs[ds_name] = gen_out_dir
-        log.info(f"[{idx}/{total_ds}] generate {ds_name} rows={len(ds_rows)}")
-        run_generate_batch(
-            test_path=dataset_paths[ds_name],
+    generated_files: dict[str, Path] = {}
+    for idx, (split_name, _) in enumerate(splits_to_run, 1):
+        gen_out_dir = paths.generations_dir / split_name
+        n_rows = len(eval_datasets[split_name])
+        log.info(f"[{idx}/{len(splits_to_run)}] generate {split_name} rows={n_rows}")
+        out_file = run_generate_batch(
+            test_path=dataset_paths[split_name],
             output_dir=gen_out_dir,
             base_url=gen_ep["base_url"],
             api_key=gen_ep["api_key"],
@@ -649,66 +399,99 @@ def main() -> None:
             max_tokens=args.max_new_tokens,
             temperature=args.temperature,
             completion_tokens_param=str(gen_ep.get("completion_tokens_param", "max_tokens")),
-            dataset_name=ds_name,
+            dataset_name=split_name,
             evaluation_id=paths.eval_dir.name,
-            progress_label=f"generate:{ds_name}",
+            progress_label=f"generate:{split_name}",
             progress_every=25,
             parallel=int(gen_ep["parallel"]),
             platinum_by_ticket=platinum if platinum else None,
             enable_thinking=enable_thinking,
+            cache_dir=generation_cache_dir,
         )
-    log.phase_done(extra=f"datasets={len(generated_dirs)}")
-
-    judge_cache_dir: Path | None = None if args.no_judge_cache else args.judge_cache_dir.resolve()
+        generated_files[split_name] = out_file
+    log.phase_done(extra=f"splits={len(splits_to_run)}")
 
     log.phase_start("Judging")
-    for idx, (ds_name, ds_rows) in enumerate(ds_def, 1):
-        judge_out = paths.judgments_dir / f"{ds_name}.jsonl"
-        log.info(f"[{idx}/{total_ds}] judge {ds_name} rows={len(ds_rows)}")
+    judgment_paths: dict[str, Path] = {}
+    for idx, (split_name, _) in enumerate(splits_to_run, 1):
+        judge_out = paths.judgments_dir / f"{split_name}.jsonl"
+        n_rows = len(eval_datasets[split_name])
+        log.info(f"[{idx}/{len(splits_to_run)}] judge {split_name} rows={n_rows}")
         run_judge(
-            gen_dir=generated_dirs[ds_name],
+            gen_dir=paths.generations_dir / split_name,
             out_path=judge_out,
             base_url=judge_ep["base_url"],
             api_key=judge_ep["api_key"],
             judge_model=judge_ep["model"],
             max_tokens=args.judge_max_tokens,
             temperature=args.judge_temperature,
-            progress_label=f"judge:{ds_name}",
+            progress_label=f"judge:{split_name}",
             progress_every=25,
             parallel=int(judge_ep["parallel"]),
             cache_dir=judge_cache_dir,
             completion_tokens_param=str(judge_ep.get("completion_tokens_param", "max_tokens")),
         )
+        judgment_paths[split_name] = judge_out
         counts = _counts_from_judgments(judge_out)
         log.info(
-            f"[{idx}/{len(ds_def)}] {ds_name} results "
-            f"A={counts.get('A',0)} B={counts.get('B',0)} TIE={counts.get('TIE',0)} total={counts.get('total',0)}"
+            f"[{idx}/{len(splits_to_run)}] {split_name} judge results "
+            f"A={counts.get('A', 0)} B={counts.get('B', 0)} TIE={counts.get('TIE', 0)} total={counts.get('total', 0)}"
         )
-        overall.update(counts)
-        pg, sf = _platinum_counts_for_rows(ds_rows, platinum)
+    log.phase_done(extra=f"splits={len(splits_to_run)}")
+
+    log.phase_start("Metrics (ROUGE + BERTScore)")
+    dataset_rows: list[dict[str, Any]] = []
+    overall: Counter[str] = Counter()
+    for split_name, src_rows in splits_to_run:
+        judge_counts = _counts_from_judgments(judgment_paths[split_name])
+        overall.update(judge_counts)
+
+        gen_file = generated_files[split_name]
+        with gen_file.open("r", encoding="utf-8") as f:
+            gen_results: list[dict[str, Any]] = json.load(f)
+
+        split_metrics = compute_metrics_for_generation_results(
+            gen_results,
+            bertscore_model=args.bertscore_model,
+            bertscore_device=args.bertscore_device,
+            log_fn=log.info,
+        )
+        log.info(
+            f"{split_name} ROUGE r1={split_metrics['rouge']['rouge1']:.4f} "
+            f"r2={split_metrics['rouge']['rouge2']:.4f} "
+            f"rL={split_metrics['rouge']['rougeL']:.4f}"
+        )
+        bs = split_metrics.get("bertscore", {})
+        if "error" not in bs:
+            log.info(
+                f"{split_name} BERTScore P={bs.get('precision', 0):.4f} "
+                f"R={bs.get('recall', 0):.4f} "
+                f"F1={bs.get('f1', 0):.4f}"
+            )
+        else:
+            log.info(f"{split_name} BERTScore skipped: {bs['error']}")
+
+        pg, sf = _platinum_counts_for_rows(src_rows, platinum)
         dataset_rows.append(
             {
-                "name": ds_name,
-                "rows": len(ds_rows),
-                "counts": counts,
+                "name": split_name,
+                "rows": len(eval_datasets[split_name]),
+                "judge_counts": judge_counts,
+                "rouge": split_metrics["rouge"],
+                "bertscore": split_metrics.get("bertscore", {}),
                 "platinum_gold_rows": pg,
                 "sft_gold_rows": sf,
             }
         )
-    log.phase_done(extra=f"datasets={len(ds_def)}")
+    log.phase_done()
 
     metrics = {
-        "schema_version": 2,
-        "overall_counts": {
+        "schema_version": 3,
+        "overall_judge_counts": {
             "A": int(overall.get("A", 0)),
             "B": int(overall.get("B", 0)),
             "TIE": int(overall.get("TIE", 0)),
             "total": int(overall.get("total", 0)),
-        },
-        "validation": {
-            "judgment_schema_version": 2,
-            "strict_json": True,
-            "invalid_rows": 0,
         },
         "platinum": {
             "path": str(platinum_path.resolve()),
@@ -716,21 +499,20 @@ def main() -> None:
         },
         "datasets": dataset_rows,
     }
-    (paths.eval_dir / "metrics.json").write_text(json.dumps(metrics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (paths.eval_dir / "metrics.json").write_text(
+        json.dumps(metrics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
         "evaluation_id": paths.eval_dir.name,
         "run_n": run_n,
         "experiment": exp_dir.name,
         "experiment_dir": str(exp_dir),
         "dataset_dir": str(dataset_dir),
-        "answers_sha256": answers_sha256,
-        "policy": "dual_temporal_hash",
+        "policy": "val_set",
+        "splits_evaluated": [s for s, _ in splits_to_run],
         "approach": approach,
-        "temporal_windows": windows,
-        "hash_manifest": str(hash_manifest_path_used.resolve()),
-        "seed": args.seed,
         "endpoint": gen_ep["name"],
         "judge_endpoint": judge_ep["name"],
         "model": gen_ep["model"],
@@ -750,41 +532,51 @@ def main() -> None:
             "enabled": judge_cache_dir is not None,
             "dir": str(judge_cache_dir) if judge_cache_dir is not None else None,
         },
+        "generation_cache": {
+            "enabled": generation_cache_dir is not None,
+            "dir": str(generation_cache_dir) if generation_cache_dir is not None else None,
+        },
+        "metrics_config": {
+            "bertscore_model": args.bertscore_model,
+            "bertscore_device": args.bertscore_device,
+        },
         "created_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "config_hash_sha256": hashlib.sha256((exp_dir / "training_config.yaml").read_bytes()).hexdigest(),
+        "config_hash_sha256": hashlib.sha256(
+            (exp_dir / "training_config.yaml").read_bytes()
+        ).hexdigest(),
+        "training_config": yaml.safe_load(
+            (exp_dir / "training_config.yaml").read_text(encoding="utf-8")
+        ) or {},
         "platinum": {
             "path": str(platinum_path.resolve()),
             "rows_loaded": len(platinum),
         },
     }
     (paths.eval_dir / "evaluation_manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
+
     log.phase_start("Reports")
-    log.info("writing evaluation HTML report")
     write_evaluation_html(
         out_path=paths.eval_dir / "evaluation.html",
         manifest=manifest,
         metrics=metrics,
         dataset_rows=dataset_rows,
     )
-    log.info(
-        "overall "
-        f"A={metrics['overall_counts']['A']} "
-        f"B={metrics['overall_counts']['B']} "
-        f"TIE={metrics['overall_counts']['TIE']} "
-        f"total={metrics['overall_counts']['total']}"
-    )
     log.phase_done(extra="html+json")
+
     log.info("Stage10 summary")
     for d in dataset_rows:
         name = str(d.get("name", "dataset"))
         rows = int(d.get("rows", 0))
-        c = d.get("counts") if isinstance(d.get("counts"), dict) else {}
+        jc = d.get("judge_counts") if isinstance(d.get("judge_counts"), dict) else {}
+        r = d.get("rouge") if isinstance(d.get("rouge"), dict) else {}
+        bs = d.get("bertscore") if isinstance(d.get("bertscore"), dict) else {}
+        bs_f1 = bs.get("f1", "n/a") if "error" not in bs else "err"
         log.info(
-            f"  - {name}: rows={rows} A={int(c.get('A',0))} B={int(c.get('B',0))} "
-            f"TIE={int(c.get('TIE',0))} total={int(c.get('total',0))}"
+            f"  - {name}: rows={rows} "
+            f"A={int(jc.get('A', 0))} B={int(jc.get('B', 0))} TIE={int(jc.get('TIE', 0))} "
+            f"rougeL={r.get('rougeL', 'n/a')} bertscore_f1={bs_f1}"
         )
     log.info(f"output={paths.eval_dir}")
     total_secs = int(max(0.0, time.monotonic() - run_started))

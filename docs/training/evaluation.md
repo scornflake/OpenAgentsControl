@@ -1,65 +1,96 @@
 # Offline evaluation (Stage 10)
 
-This document describes **how evaluation works in this repository**: Stage 10 (`evaluate`), what counts as **gold** for the LLM-as-judge, the optional **platinum** override store, and related commands. **Training methodology** (temporal splits, abstention, loss choices) remains in [ticket_answering_methodology.md](ticket_answering_methodology.md). **Field-level schemas** for NDJSON / JSONL are in [DATA_FORMAT.md](DATA_FORMAT.md).
+This document describes how evaluation works: Stage 10 (`evaluate`), what counts as **gold**, the optional **platinum** override store, and related commands. **Training methodology** (temporal splits, abstention, loss choices) is in [ticket_answering_methodology.md](ticket_answering_methodology.md). **Field-level schemas** are in [DATA_FORMAT.md](DATA_FORMAT.md).
 
 ---
 
 ## 1. Purpose
 
-Offline evaluation compares a **model-generated** reply to a **reference** reply on held-out tickets using:
+Stage 10 evaluates a trained model against the **held-out validation set** (the same `val.jsonl` produced by Stage 5). For each example:
 
-1. **Batch generation** — OpenAI-compatible Chat Completions on prompts built like training (user context only; gold assistant turn dropped).
-2. **LLM-as-judge** — A separate model scores reference (A) vs generated (B) with fixed JSON output (winner + four 0–10 dimensions + rationale).
+1. The model is given the prompt (system + user turns; the gold assistant turn is withheld).
+2. The model generates a reply.
+3. That reply is compared against the **gold answer** (`assistant_target` from `val.jsonl`) using:
+   - **LLM-as-judge** — a separate model scores gold (A) vs generated (B), returning winner + four 0–10 dimensions + rationale.
+   - **ROUGE** (ROUGE-1/2/L F1) — deterministic lexical overlap.
+   - **BERTScore** (precision/recall/F1) — deterministic semantic similarity using a transformer model.
 
-This does not replace live product metrics; it supports **comparing experiments** and checkpoints on a consistent benchmark.
+This does not replace live product metrics; it supports **comparing experiments and checkpoints** on a consistent, held-out benchmark.
 
 ---
 
 ## 2. Stage 10 overview
 
-**Command:** `python -m training.train evaluate --experiment <exp> --endpoint <name> [--judge-endpoint <name>]` or [`server/10-evaluate.zsh`](../server/10-evaluate.zsh).
+**Command:** `python -m training.train evaluate --experiment <exp> --endpoint <name> [--judge-endpoint <name>]` or [`server/10-evaluate.zsh`](../../server/10-evaluate.zsh).
 
 **Inputs:**
 
-- Experiment directory under `server/data/experiments/<name>/` with `training_config.yaml` pointing at `dataset_dir` (a prepared dataset under `server/data/processed/<dataset_id>/`).
-- SFT JSONL under `dataset_dir/sft/` (`train.jsonl`, `val.jsonl`, `test.jsonl` as present) and `sft/export_manifest.json`.
+- Experiment directory under `server/data/experiments/<name>/` with `training_config.yaml` pointing at `dataset_dir`.
+- `dataset_dir/sft/val.jsonl` (required). `dataset_dir/sft/test.jsonl` (optional, via `--include-test`).
 
-**Eval datasets** (three JSONL files written under the run’s `datasets/` folder):
+**What is evaluated:**
 
-| Name | Description |
-|------|-------------|
-| `temporal_val_recent` | Validation window from the temporal split. |
-| `temporal_test_recent` | Test window from the temporal split. |
-| `hash_benchmark` | Frozen hash-stratified benchmark (see `data/evaluations/hash_benchmarks/<answers_sha256>.json`). |
+| Flag | Split evaluated |
+|------|-----------------|
+| (default) | `val.jsonl` only |
+| `--include-test` | `val.jsonl` + `test.jsonl` |
 
 **Outputs** (under `server/data/evaluations/<experiment_slug>-<n>/`):
 
-- `datasets/*.jsonl` — rows with `messages`, `ticket_id`, `ticket_prompt`, etc.
-- `generations/<dataset_name>/<model>.json` — generation artifacts for judging.
-- `judgments/<dataset_name>.jsonl` — one judgment JSON line per example.
-- `evaluation.html`, `metrics.json`, `evaluation_manifest.json`.
+| Path | Contents |
+|------|----------|
+| `datasets/<split>.jsonl` | Eval rows in messages format (prompt only, no assistant turn). |
+| `generations/<split>/<model>.json` | Generated replies with gold + prompt recorded. |
+| `judgments/<split>.jsonl` | One judgment JSON line per example. |
+| `metrics.json` | ROUGE, BERTScore, and judge counts per split. |
+| `evaluation_manifest.json` | Run metadata (experiment, endpoint, model, config hash, etc.). |
+| `evaluation.html` | Human-readable HTML report. |
 
-**Preflight:** Before generation, the runner prints a short summary (paths, row counts, platinum overlap when a platinum file exists) and asks `Continue? [y/N]` unless **`--yes`** is passed (for scripts/CI).
+**Preflight:** Prints a short summary (row counts, platinum overlap) and asks `Continue? [y/N]` unless `--yes` is passed.
 
 ---
 
-## 3. Gold for judging
+## 3. Gold for judging and metrics
 
-The reference side of the judge (**Reply A / gold**) is normally the **last assistant turn** in the SFT `messages` array for that row — the same target the model was trained to predict. This is computed by `gold_text()` in [`server/training/train/generate_batch.py`](../server/training/train/generate_batch.py).
+The reference answer (**gold**) is always the **`assistant_target`** from the SFT row — the actual human-written support reply that was chosen as correct when the dataset was built (Stage 5). This is the last assistant turn in the `messages` array, extracted by `gold_text()` in `generate_batch.py`.
 
 ### Platinum override
 
-If `server/data/platinum/platinum.jsonl` contains a row for a **`ticket_id`**, that row’s **`ideal_response`** replaces SFT gold for **Stage 5 export** (`assistant_target` in train/val/test JSONL), for **generation output and judging** in Stage 10, and wherever else the pipeline loads platinum. The file may be empty or missing; then all examples use SFT gold only.
+If `server/data/platinum/platinum.jsonl` contains a row for a `ticket_id`, that row's `ideal_response` replaces SFT gold for both generation output and judging. Platinum-excluded tickets are skipped entirely.
 
-*(Previously the default path was `server/data/evaluations/platinum/platinum.jsonl`; update any local scripts or bookmarks.)*
-
-See [§ Platinum store](#5-platinum-store) below and [DATA_FORMAT.md § Platinum](DATA_FORMAT.md#6-platinum-ground-truth-platinumjsonl).
+See [§ Platinum store](#5-platinum-store) and [DATA_FORMAT.md § Platinum](DATA_FORMAT.md#6-platinum-ground-truth-platinumjsonl).
 
 ---
 
-## 4. Judge and cache
+## 4. Metrics
 
-The judge prompt and strict JSON schema live in [`server/training/train/judge.py`](../server/training/train/judge.py). Disk cache keys include the **gold** text and other parameters so that changing platinum (or SFT gold) **invalidates** cached judge results for affected examples.
+### LLM-as-judge
+
+The judge prompt and strict JSON schema live in [`server/training/train/judge.py`](../../server/training/train/judge.py). The judge is given the ticket, gold reply (A), and model reply (B), and returns:
+
+- `winner`: `"A"` (gold wins), `"B"` (model wins), or `"TIE"`
+- `scores`: four 0–10 dimensions: `relevance_correctness`, `empathy_tone`, `conciseness_clarity`, `resolution_effectiveness`
+- `rationale`: short explanation
+
+A disk cache keyed on (judge model, gold, generated, prompt template) avoids re-calling the judge API for identical inputs. Disable with `--no-judge-cache`.
+
+### ROUGE
+
+ROUGE-1, ROUGE-2, and ROUGE-L F1 are computed using the `rouge-score` package (pure Python, no model download). Mean F1 is reported per split.
+
+### BERTScore
+
+BERTScore precision/recall/F1 are computed using the `bert-score` package. The default model is `roberta-large` (~500 MB download on first use). Override with `--bertscore-model`:
+
+```zsh
+./10-evaluate.zsh data/experiments/MyExp --endpoint gen --bertscore-model distilbert-base-uncased
+```
+
+BERTScore uses GPU automatically if available.
+
+### Why multiple metrics?
+
+LLM-as-judge is non-deterministic and can vary between runs. ROUGE and BERTScore are fully deterministic, making them reliable for tracking regressions across runs and comparing experiments programmatically.
 
 ---
 
@@ -68,17 +99,17 @@ The judge prompt and strict JSON schema live in [`server/training/train/judge.py
 | Item | Location |
 |------|----------|
 | File | `server/data/platinum/platinum.jsonl` |
-| Semantics | One JSON object per line; **last row per `ticket_id` wins** (append-only convention, same idea as `answers.jsonl`). |
+| Semantics | One JSON object per line; last row per `ticket_id` wins (append-only convention). |
 
-**Per-row fields** (see DATA_FORMAT): `ticket_id`, `ideal_response`, `rubric_points` (reserved, always `[]` until a future update), `updated_at`, optional `source`.
+**Per-row fields:** `ticket_id`, `ideal_response`, `rubric_points` (reserved, always `[]`), `updated_at`, optional `source`.
 
-**Editing:** Use the **Platinum UI** (`python -m training.eval.platinum_ui`, see module docstring) or edit the JSONL carefully. **Remove** a ticket’s platinum row by deleting it from the file (or via the UI); the pipeline then falls back to SFT gold for that `ticket_id`.
+**Editing:** Use the Platinum UI (`python -m training.eval.platinum_ui`) or edit the JSONL directly.
 
 ---
 
 ## 6. Future: `rubric_points`
 
-The schema reserves **`rubric_points`** (list of strings) for ticket-specific checklist items to inject into the judge prompt. It is **not wired** yet; rows should keep `"rubric_points": []`. When implemented, judge prompt version and cache keys will be updated accordingly.
+The schema reserves `rubric_points` (list of strings) for ticket-specific checklist items to inject into the judge prompt. Not wired yet; rows should keep `"rubric_points": []`.
 
 ---
 
@@ -95,4 +126,4 @@ The schema reserves **`rubric_points`** (list of strings) for ticket-specific ch
 ## 8. Links
 
 - [DATA_FORMAT.md](DATA_FORMAT.md) — `platinum.jsonl` field reference.
-- [`evaluate.py`](../server/training/train/evaluate.py), [`generate_batch.py`](../server/training/train/generate_batch.py), [`judge.py`](../server/training/train/judge.py) — implementation.
+- [`evaluate.py`](../../server/training/train/evaluate.py), [`generate_batch.py`](../../server/training/train/generate_batch.py), [`judge.py`](../../server/training/train/judge.py), [`metrics.py`](../../server/training/train/metrics.py) — implementation.

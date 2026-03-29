@@ -37,6 +37,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
 import os
+import secrets
 import time
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,7 @@ from training.openai_endpoints import completion_token_limit_kwargs
 from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
 
 GENERATION_SCHEMA_VERSION = 3
+GENERATION_CACHE_VERSION = 1
 GENERATION_REQUIRED_KEYS = (
     "schema_version",
     "id",
@@ -59,6 +61,54 @@ GENERATION_REQUIRED_KEYS = (
     "prompt_hash",
     "gold_source",
 )
+
+
+def generation_cache_key(
+    *,
+    prompt_hash: str,
+    model: str,
+    temperature: float,
+    max_tokens: int,
+    completion_tokens_param: str,
+    enable_thinking: bool,
+) -> str:
+    payload = {
+        "v": GENERATION_CACHE_VERSION,
+        "prompt_hash": prompt_hash,
+        "model": model,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "ctp": completion_tokens_param,
+        "enable_thinking": enable_thinking,
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def read_generation_cache(cache_dir: Path, key: str) -> str | None:
+    path = cache_dir / key[:2] / f"{key}.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+    reply = data.get("reply")
+    return reply if isinstance(reply, str) else None
+
+
+def write_generation_cache(cache_dir: Path, key: str, reply: str) -> None:
+    path = cache_dir / key[:2] / f"{key}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{secrets.token_hex(8)}.tmp"
+    try:
+        tmp.write_text(json.dumps({"reply": reply}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
 
 def generate_reply(
@@ -159,6 +209,7 @@ def run_generate_batch(
     parallel: int = 1,
     platinum_by_ticket: dict[int, Any] | None = None,
     enable_thinking: bool = False,
+    cache_dir: Path | None = None,
 ) -> Path:
     if not api_key:
         raise SystemExit("Set OPENAI_API_KEY or pass --api-key")
@@ -206,15 +257,6 @@ def run_generate_batch(
         prompt_messages = [m for m in prompt_messages if isinstance(m, dict)]
         if not prompt_messages:
             return None
-        reply = generate_reply(
-            client,
-            model,
-            prompt_messages,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            completion_tokens_param=completion_tokens_param,
-            enable_thinking=enable_thinking,
-        )
         ticket = eval_ticket_text(example)
         gold = gold_text(example)
         gold_source = "sft"
@@ -230,6 +272,41 @@ def run_generate_batch(
             str(m.get("content", "")) for m in prompt_messages if isinstance(m.get("content"), str)
         )
         prompt_hash = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
+
+        if cache_dir is not None:
+            cache_key = generation_cache_key(
+                prompt_hash=prompt_hash,
+                model=model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                completion_tokens_param=completion_tokens_param,
+                enable_thinking=enable_thinking,
+            )
+            cached = read_generation_cache(cache_dir, cache_key)
+            if cached is not None:
+                reply = cached
+            else:
+                reply = generate_reply(
+                    client,
+                    model,
+                    prompt_messages,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    completion_tokens_param=completion_tokens_param,
+                    enable_thinking=enable_thinking,
+                )
+                write_generation_cache(cache_dir, cache_key, reply)
+        else:
+            reply = generate_reply(
+                client,
+                model,
+                prompt_messages,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                completion_tokens_param=completion_tokens_param,
+                enable_thinking=enable_thinking,
+            )
+
         ticket_id = tid if isinstance(tid, int) else None
         comment_idx = example.get("comment_idx") if isinstance(example.get("comment_idx"), int) else None
         row = {

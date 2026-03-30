@@ -1,5 +1,5 @@
 #!/usr/bin/env zsh
-# Stage 4 — compare two processed datasets by answers.jsonl and write an HTML report.
+# Stage 4 — compare two processed datasets (sharegpt / audit metrics; see compare-processed --help).
 #
 # Usage:
 #   ./4-compare-processed.zsh <left-dataset-dir> <right-dataset-dir> [optional compare-processed args...]

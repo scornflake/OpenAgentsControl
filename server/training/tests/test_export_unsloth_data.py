@@ -128,7 +128,7 @@ class TestExportUnslothData(unittest.TestCase):
                 "source": "llm_api_fail",
             },
         ]
-        with (dataset_dir / "answers.jsonl").open("w", encoding="utf-8") as fh:
+        with (dataset_dir / "stage_2_audit.jsonl").open("w", encoding="utf-8") as fh:
             for row in answers:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         return dataset_dir

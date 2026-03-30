@@ -1,4 +1,4 @@
-"""Compare two processed datasets (answers.jsonl metrics + sharegpt token estimates) and render an HTML diff report."""
+"""Compare two processed datasets (audit JSONL metrics + sharegpt token estimates) and render an HTML diff report."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import Any
 import tiktoken
 import yaml
 
-from training.data.data_preparation_layout import ANSWER_SELECTION_REQUIRED_KEYS
+from training.data.data_preparation_layout import ANSWER_SELECTION_REQUIRED_KEYS, resolve_audit_jsonl_path
 from training.data.date_window import (
     DateWindowBounds,
     parse_date_window_from_config,
@@ -758,14 +758,8 @@ def run_compare_processed(
 ) -> int:
     left_dir = left_dir.resolve()
     right_dir = right_dir.resolve()
-    left_answers = left_dir / "answers.jsonl"
-    right_answers = right_dir / "answers.jsonl"
-    if not left_answers.is_file():
-        print(f"compare-processed: answers not found: {left_answers}", file=sys.stderr)
-        return 1
-    if not right_answers.is_file():
-        print(f"compare-processed: answers not found: {right_answers}", file=sys.stderr)
-        return 1
+    left_answers = resolve_audit_jsonl_path(left_dir, tool_name="compare-processed")
+    right_answers = resolve_audit_jsonl_path(right_dir, tool_name="compare-processed")
 
     left_name = left_label.strip() if isinstance(left_label, str) and left_label.strip() else left_dir.name
     right_name = right_label.strip() if isinstance(right_label, str) and right_label.strip() else right_dir.name

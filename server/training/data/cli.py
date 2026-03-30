@@ -76,13 +76,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     ve = sub.add_parser(
         "visualize-experiment",
-        help="Render answers.jsonl + tickets NDJSON as a static Tailwind HTML report",
+        help="Render audit JSONL (stage_2_audit.jsonl or legacy answers.jsonl) + tickets NDJSON as HTML",
     )
     ve.add_argument(
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder containing answers.jsonl and answer-selection config YAML (e.g. data/datasets/<dataset-id>)",
+        help="Processed dataset folder with configuration.yaml and audit JSONL (e.g. data/datasets/<dataset-id>)",
     )
     ve.add_argument(
         "--out",
@@ -127,7 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DUR",
         help=(
             "Restrict the report to the most recent duration of answer-linked tickets by ticket.created_at "
-            "(e.g. 6m, 1y, 14d, 2w). Anchored to latest created_at in answers.jsonl; ignores config date_window."
+            "(e.g. 6m, 1y, 14d, 2w). Anchored to latest created_at in audit JSONL; ignores config date_window."
         ),
     )
     ve.set_defaults(_run=_run_visualize_experiment_cli)
@@ -221,13 +221,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     eu = sub.add_parser(
         "export-unsloth-data",
-        help="Stage 3: join answers.jsonl + tickets NDJSON into unsloth-data.jsonl",
+        help="Stage 3: join audit JSONL + tickets NDJSON into unsloth-data.jsonl",
     )
     eu.add_argument(
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder with answers.jsonl and answer-selection config YAML (e.g. data/datasets/<dataset-id>)",
+        help="Processed dataset folder with configuration.yaml and audit JSONL (e.g. data/datasets/<dataset-id>)",
     )
     eu.add_argument(
         "--out",
@@ -269,7 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
         "filter-oversized-processed",
         help=(
             "Drop tickets over --max-field-tokens from tickets.ndjson and matching rows from "
-            "dataset answers.jsonl (no LLM; rerun export-sft / openai-finetune after)"
+            "dataset audit JSONL (no LLM; rerun export-sft / openai-finetune after)"
         ),
     )
     fo.add_argument(
@@ -288,7 +288,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--tickets",
         type=Path,
         default=None,
-        help="Override tickets NDJSON path (default: answer_selection input)",
+        help="Override tickets NDJSON path (default: configuration.yaml input)",
     )
     fo.add_argument(
         "--max-field-tokens",
@@ -312,7 +312,7 @@ def build_parser() -> argparse.ArgumentParser:
     sd = sub.add_parser(
         "strip-dropped-answers",
         help=(
-            "Drop answers.jsonl rows whose ticket_id is not in the tickets NDJSON "
+            "Drop audit JSONL rows whose ticket_id is not in the tickets NDJSON "
             "(after regenerating tickets; re-run export-sft / export-unsloth-data without stage 3)"
         ),
     )
@@ -320,7 +320,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder (e.g. data/datasets/openai-54mini) with answers.jsonl",
+        help="Processed dataset folder with stage_2_audit.jsonl or legacy answers.jsonl",
     )
     sd.add_argument(
         "--base-dir",
@@ -332,23 +332,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--tickets",
         type=Path,
         default=None,
-        help="Override tickets NDJSON path (default: answer_selection.yaml input)",
+        help="Override tickets NDJSON path (default: configuration.yaml input)",
     )
     sd.add_argument(
         "--dry-run",
         action="store_true",
-        help="Print counts only; do not write answers.jsonl",
+        help="Print counts only; do not write audit JSONL",
     )
     sd.add_argument(
         "--no-backup",
         action="store_true",
-        help="Do not write answers.jsonl.bak before overwriting",
+        help="Do not write audit JSONL .bak before overwriting",
     )
     sd.set_defaults(_run=_run_strip_dropped_answers_cli)
 
     cp = sub.add_parser(
         "compare-processed",
-        help="Stage 4: compare two processed datasets (answers.jsonl) and write an HTML diff report",
+        help="Stage 4: compare two processed datasets (audit JSONL + sharegpt metrics) and write HTML",
     )
     cp.add_argument(
         "--left-dir",

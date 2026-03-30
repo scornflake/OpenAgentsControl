@@ -1,10 +1,16 @@
 # Training data flow and prompt contracts (reference)
 
-This document traces how supervised examples move from **`train.jsonl`** into the **SFT training step**, and what you must supply at **inference** (interactive chat or API) for **Approach A** (full thread, single user blob), **Approach B** (summary-conditioned, single user), **Approach C** (multi-turn full thread), and **Approach D** (multi-turn summary-conditioned).
+> **Current pipeline (Phase 2 ingest):** Stage 3 writes **`sharegpt.jsonl`** and **`stage_2_audit.jsonl`** from **`configuration.yaml`** (`schema_version: 2`, **`approach: multi-turn`** \| **`summarize`**). Stage 5 **`export-sft`** reads **`sharegpt.jsonl`** (+ dataset config and `tickets.ndjson`) and writes **`sft/{train,val,test}.jsonl`** with Hugging Face **`messages`** already populated. Stage 6 **`training.train sft`** consumes those rows **as-is**. Field-level detail: [DATA_FORMAT.md](DATA_FORMAT.md) §5.
+
+> **Below — legacy path:** Generic-row SFT built from **`answers.jsonl`** + tickets, **`export_sft._build_generic_row`**, and **`--approach A|B|C|D`** materialization in the trainer. Still relevant for older experiments and for chat/eval code until [ingest refactor legacy cleanup §2](../plans/ingest_refactor_legacy_cleanup.md) is complete.
+
+---
+
+This document traces how supervised examples move from **`train.jsonl`** into the **SFT training step** for the **legacy generic-row** path, and what you must supply at **inference** (interactive chat or API) for **Approach A** (full thread, single user blob), **Approach B** (summary-conditioned, single user), **Approach C** (multi-turn full thread), and **Approach D** (multi-turn summary-conditioned).
 
 **Definitive approach write-ups:** [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md), [Approach C.md](Approach%20C.md), [Approach D.md](Approach%20D.md). Companion docs: field schemas in [DATA_FORMAT.md](DATA_FORMAT.md), methodology in [ticket_answering_methodology.md](ticket_answering_methodology.md).
 
-**Important:** Stage 5 (`export-sft`) writes **generic** JSON lines (no pre-baked `messages`). Stage 6 (`training.train sft`) materializes chat **`messages`** from each row using `--approach A|B|C|D`. On-disk `train.jsonl` is the **same file** for all approaches; choosing the wrong `--approach` misaligns prompts.
+**Important (legacy generic rows):** Where Stage 5 (`export-sft`) emitted **generic** JSON lines (no pre-baked `messages`), Stage 6 (`training.train sft`) materialized chat **`messages`** from each row using `--approach A|B|C|D`. On-disk `train.jsonl` was the **same file** for all approaches; choosing the wrong `--approach` misaligns prompts. **ShareGPT-first exports** use prebuilt **`messages`** instead; see the callout above.
 
 ---
 

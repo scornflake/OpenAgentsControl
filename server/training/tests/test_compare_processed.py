@@ -81,14 +81,14 @@ class CompareProcessedTests(unittest.TestCase):
             left_dir.mkdir()
             right_dir.mkdir()
             _write_answers(
-                left_dir / "answers.jsonl",
+                left_dir / "stage_2_audit.jsonl",
                 [
                     {"ticket_id": 100, "answered": True, "comment_idx": 1},
                     {"ticket_id": 101, "answered": False, "comment_idx": 1},
                 ],
             )
             _write_answers(
-                right_dir / "answers.jsonl",
+                right_dir / "stage_2_audit.jsonl",
                 [
                     {"ticket_id": 100, "answered": True, "comment_idx": 1},
                     {"ticket_id": 101, "answered": True, "comment_idx": 1},
@@ -164,7 +164,7 @@ agent_ids_config: {authors_path}
                     "ticket_summary": "summary",
                     "source": "llm",
                 }
-                _write_answers(d / "answers.jsonl", [row])
+                _write_answers(d / "stage_2_audit.jsonl", [row])
                 sg = {
                     "conversations": [
                         {"from": "system", "value": "You are helpful."},
@@ -206,11 +206,11 @@ agent_ids_config: {authors_path}
             left_dir.mkdir()
             right_dir.mkdir()
             _write_answers(
-                left_dir / "answers.jsonl",
+                left_dir / "stage_2_audit.jsonl",
                 [{"ticket_id": 1, "answered": True, "comment_idx": 0}],
             )
             _write_answers(
-                right_dir / "answers.jsonl",
+                right_dir / "stage_2_audit.jsonl",
                 [{"ticket_id": 1, "answered": True, "comment_idx": 0}],
             )
             out = root / "x.html"

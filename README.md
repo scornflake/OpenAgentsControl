@@ -11,7 +11,7 @@ All commands below assume the working directory is **`server/`** (`.venv`, `requ
 | `server/training/train/` | `python -m training.train …` — LoRA SFT, OpenAI API fine-tune, batch gen, judge, GGUF/HF export, chat, evaluate |
 | `server/training/data/` | `python -m training.data …` — answer selection, SFT export, dataset utilities, HTML reports |
 | `server/training/zendesk/` | `python -m training.zendesk …` — pull, `to-ndjson`, `list-agents` |
-| `server/config/` | YAML for Zendesk fields, answer selection, SFT export, prompts (`config/prompts/`) |
+| `server/config/` | YAML for Zendesk fields, **`configuration.yaml`** (dataset / stage 3 template), SFT export, prompts (`config/prompts/`) |
 | `server/data/experiments/` | Stage 6+ runs: `training_config.yaml` + `artifacts/` — see [server/data/experiments/README.md](server/data/experiments/README.md) |
 | `server/requirements.txt` | Dependencies (Unsloth, TRL, Zendesk, httpx, …); local SFT needs **NVIDIA CUDA** |
 
@@ -126,8 +126,8 @@ python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/e
 
 ## Docs
 
-- [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — NDJSON, `sharegpt.jsonl`, answers, SFT JSONL; includes a **unittest command** for split/export coverage
-- [docs/training/INGEST_REFACTOR_LEGACY_PATHS.md](docs/training/INGEST_REFACTOR_LEGACY_PATHS.md) — code paths still using `answers.jsonl` for follow-up refactors
+- [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — NDJSON, `sharegpt.jsonl`, `stage_2_audit.jsonl`, SFT JSONL; includes a **unittest command** for split/export coverage
+- [docs/training/INGEST_REFACTOR_LEGACY_PATHS.md](docs/training/INGEST_REFACTOR_LEGACY_PATHS.md) — remaining code/tooling debt (e.g. utilities still joining **`answers.jsonl`**) tracked for follow-up refactors
 - [docs/training/evaluation.md](docs/training/evaluation.md) — Stage 10 evaluation, judge, platinum ground truth
 - [docs/training/qwen_models.md](docs/training/qwen_models.md) — CUDA / WSL2 / VRAM
 - [docs/features/zendesk.md](docs/features/zendesk.md) — pull, sync, fields

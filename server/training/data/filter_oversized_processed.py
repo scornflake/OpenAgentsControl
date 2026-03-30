@@ -1,7 +1,8 @@
 """Drop tickets whose description or any comment body exceeds a token limit (matches stage 2).
 
-Rewrites ``data/datasets/tickets.ndjson`` and the given dataset's ``answers.jsonl``.
-``tickets.ndjson`` is shared across experiments; other datasets' answers that reference
+Rewrites ``data/datasets/tickets.ndjson`` and the dataset audit JSONL (``stage_2_audit.jsonl``,
+or legacy ``answers.jsonl``).
+``tickets.ndjson`` is shared across experiments; other datasets' audit rows that reference
 removed tickets are unaffected until you export from those folders (those tickets will
 ``skipped_no_ticket``).
 """
@@ -17,7 +18,7 @@ from typing import Any
 
 import tiktoken
 
-from training.data.data_preparation_layout import load_answer_selection_config
+from training.data.data_preparation_layout import load_answer_selection_config, resolve_audit_jsonl_path
 from training.data.select_answers import load_existing_answers
 from training.zendesk.ticket_field_tokens import DEFAULT_TIKTOKEN_ENCODING, skip_reason_oversized_fields
 
@@ -56,10 +57,7 @@ def run_filter_oversized_processed(
             return 1
         nd_path = (base / rel).resolve() if not Path(rel).is_absolute() else Path(rel).resolve()
 
-    answers_path = ds / "answers.jsonl"
-    if not answers_path.is_file():
-        print(f"filter-oversized-processed: missing {answers_path}", file=sys.stderr)
-        return 1
+    answers_path = resolve_audit_jsonl_path(ds, tool_name="filter-oversized-processed")
     if not nd_path.is_file():
         print(f"filter-oversized-processed: missing tickets file {nd_path}", file=sys.stderr)
         return 1
@@ -137,14 +135,15 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=(
             "Remove oversized tickets from tickets.ndjson and drop matching rows from "
-            "dataset answers.jsonl (same per-field token limit as stage 2 to-ndjson)."
+            "dataset stage_2_audit.jsonl (or legacy answers.jsonl; same per-field token limit "
+            "as stage 2 to-ndjson)."
         )
     )
     p.add_argument(
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder (e.g. data/datasets/openai-4o) with answers.jsonl",
+        help="Processed dataset folder with stage_2_audit.jsonl (or legacy answers.jsonl)",
     )
     p.add_argument(
         "--base-dir",
@@ -156,7 +155,7 @@ def main() -> None:
         "--tickets",
         type=Path,
         default=None,
-        help="Override tickets NDJSON path (default: answer_selection.yaml input)",
+        help="Override tickets NDJSON path (default: configuration.yaml input)",
     )
     p.add_argument(
         "--max-field-tokens",

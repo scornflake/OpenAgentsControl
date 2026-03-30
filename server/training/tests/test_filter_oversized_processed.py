@@ -56,7 +56,7 @@ class FilterOversizedTests(unittest.TestCase):
             (ds / "select_answer_system.txt").write_text("s", encoding="utf-8")
             (ds / "select_answer_user.txt").write_text("u", encoding="utf-8")
 
-            answers = ds / "answers.jsonl"
+            answers = ds / "stage_2_audit.jsonl"
             answers.write_text(
                 json.dumps({"ticket_id": 1, "comment_idx": 0, "answered": True}) + "\n"
                 + json.dumps({"ticket_id": 2, "comment_idx": 0, "answered": True}) + "\n",

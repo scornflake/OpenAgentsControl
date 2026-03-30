@@ -236,7 +236,7 @@ def bounds_from_last_answers(
             max_dt = dt
     if max_dt is None:
         raise SystemExit(
-            "visualize-experiment --last: no parseable ticket.created_at among answers.jsonl rows "
+            "visualize-experiment --last: no parseable ticket.created_at among audit JSONL rows "
             "with a matching NDJSON ticket"
         )
     start = subtract_duration_from_utc(max_dt, amount, unit)

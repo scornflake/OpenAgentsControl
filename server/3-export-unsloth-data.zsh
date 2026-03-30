@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # Stage 3 helper — export unsloth-data.jsonl from a processed dataset folder.
-# Reads <dataset-dir>/answers.jsonl + frozen answer_selection.yaml input tickets path.
+# Reads dataset labels + tickets per export-unsloth-data (legacy answers.jsonl in older trees; prefer sharegpt-centric flows).
 #
 # Usage: ./3-export-unsloth-data.zsh <dataset-dir> (--answered|--unanswered) [extra export-unsloth-data args...]
 # Example: ./3-export-unsloth-data.zsh data/datasets/openai-54mini --answered

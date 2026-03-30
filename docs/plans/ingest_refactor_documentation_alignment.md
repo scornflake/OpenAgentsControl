@@ -1,6 +1,6 @@
 # Documentation alignment (post–strict Phase 2)
 
-**Status:** Not started — execute after **strict Phase 2** code is merged (`configuration.yaml` only, `select-answers --clean`, no v1 pipeline). Run **before** large tooling refactors so contributors read accurate filenames and approach names while code changes land.
+**Status:** **Step 1 (documentation alignment) complete** — README, Zendesk, `DATA_FORMAT.md`, dataset README, `sft_data_flow` callout, shell headers, and `INGEST_REFACTOR_LEGACY_PATHS.md` updated for Phase 2 filenames (`configuration.yaml`, `sharegpt.jsonl`, `stage_2_audit.jsonl`, `select-answers --clean`, `multi-turn` / `summarize`). Execute **strict Phase 2** code work before or in parallel as already merged in-repo.
 
 **Goal:** One consistent story across READMEs, training docs, pipeline tables, and inline code comments for the ingest refactor: **config name**, **stage 3 artifacts**, **approach enum**, and **stage 5 / SFT paths**.
 
@@ -62,11 +62,11 @@ This file is a **debt ledger**, not a spec.
 
 ## 6. Acceptance criteria
 
-- [ ] Top-level [`README.md`](../../README.md) pipeline table and stage descriptions match §§1–4 above.
-- [ ] Zendesk pipeline doc and dataset README agree on artifact names and stages.
-- [ ] `DATA_FORMAT.md` (and related training docs) list the canonical filenames for a Phase 2 dataset folder.
-- [ ] `INGEST_REFACTOR_LEGACY_PATHS.md` reflects what is **still** outstanding after the doc sweep (or is explicitly empty / retired).
-- [ ] No doc claims frozen **`answer_selection.yaml`** is accepted for new work.
+- [x] Top-level [`README.md`](../../README.md) pipeline table and stage descriptions match §§1–4 above.
+- [x] Zendesk pipeline doc and dataset README agree on artifact names and stages.
+- [x] `DATA_FORMAT.md` (and related training docs) list the canonical filenames for a Phase 2 dataset folder.
+- [x] `INGEST_REFACTOR_LEGACY_PATHS.md` reflects what is **still** outstanding after the doc sweep (tooling debt table retained; doc-only debt removed).
+- [x] No doc claims frozen **`answer_selection.yaml`** is accepted for new work.
 
 ---
 

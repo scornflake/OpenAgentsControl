@@ -8,6 +8,7 @@ from pathlib import Path
 
 import yaml
 
+from training.data.data_preparation_layout import resolve_audit_jsonl_path
 from training.data.dataset_config import (
     APPROACH_MULTI_TURN,
     APPROACH_SUMMARIZE,
@@ -180,6 +181,29 @@ class OldShapeNewShapeTests(unittest.TestCase):
         validate_dataset_config(new)  # must not raise
         self.assertEqual(new["approach"], "multi-turn")
         self.assertEqual(new["schema_version"], 2)
+
+
+class ResolveAuditJsonlPathTests(unittest.TestCase):
+    def test_prefers_stage_2_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            primary = d / "stage_2_audit.jsonl"
+            primary.write_text("{}\n", encoding="utf-8")
+            (d / "answers.jsonl").write_text("{}\n", encoding="utf-8")
+            self.assertEqual(resolve_audit_jsonl_path(d, tool_name="test"), primary.resolve())
+
+    def test_legacy_answers_when_primary_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            leg = d / "answers.jsonl"
+            leg.write_text("{}\n", encoding="utf-8")
+            self.assertEqual(resolve_audit_jsonl_path(d, tool_name="test"), leg.resolve())
+
+    def test_neither_exits(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            with self.assertRaises(SystemExit):
+                resolve_audit_jsonl_path(d, tool_name="test")
 
 
 class DropShortGoldTests(unittest.TestCase):

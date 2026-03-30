@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from training.data.data_preparation_layout import load_answer_selection_config
+from training.data.data_preparation_layout import load_answer_selection_config, resolve_audit_jsonl_path
 from training.data.select_answers import answer_row_is_valid_mapping, load_existing_answers
 from training.zendesk.authors_config import load_author_map
 
@@ -92,15 +92,12 @@ def run_export_unsloth_data(
         print(f"export-unsloth-data: dataset dir not found: {dataset_dir}", file=sys.stderr)
         return 1
 
-    answers_path = dataset_dir / "answers.jsonl"
-    if not answers_path.is_file():
-        print(f"export-unsloth-data: answers not found: {answers_path}", file=sys.stderr)
-        return 1
+    answers_path = resolve_audit_jsonl_path(dataset_dir, tool_name="export-unsloth-data")
 
     cfg = load_answer_selection_config(dataset_dir)
     input_val = cfg.get("input")
     if not isinstance(input_val, str) or not input_val.strip():
-        print("export-unsloth-data: answer selection config missing input path", file=sys.stderr)
+        print("export-unsloth-data: dataset config missing input path", file=sys.stderr)
         return 1
 
     ndjson_path = _resolve_tickets_path(input_val.strip(), dataset_dir=dataset_dir, base_dir=base_dir)

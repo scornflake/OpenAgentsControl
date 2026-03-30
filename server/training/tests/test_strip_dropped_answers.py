@@ -1,4 +1,4 @@
-"""Tests for strip-dropped-answers (answers.jsonl synced to tickets NDJSON)."""
+"""Tests for strip-dropped-answers (audit JSONL synced to tickets NDJSON)."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ class StripDroppedAnswersTests(unittest.TestCase):
                 encoding="utf-8",
             )
             ds = _write_cfg(root, "tickets.ndjson")
-            answers = ds / "answers.jsonl"
+            answers = ds / "stage_2_audit.jsonl"
             rows = [
                 {"ticket_id": 10, "comment_idx": 0, "answered": True},
                 {"ticket_id": 99, "comment_idx": 0, "answered": True},
@@ -70,7 +70,7 @@ class StripDroppedAnswersTests(unittest.TestCase):
                 encoding="utf-8",
             )
             ds = _write_cfg(root, "tickets.ndjson")
-            answers = ds / "answers.jsonl"
+            answers = ds / "stage_2_audit.jsonl"
             answers.write_text(
                 json.dumps({"ticket_id": 2, "comment_idx": 0}, ensure_ascii=False) + "\n",
                 encoding="utf-8",

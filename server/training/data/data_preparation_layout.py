@@ -29,6 +29,37 @@ import yaml
 
 from training.data.dataset_config import DatasetConfigError, validate_dataset_config
 
+# Gold-selection audit log: Phase 2 name vs legacy on-disk name.
+AUDIT_JSONL_PRIMARY_NAME = "stage_2_audit.jsonl"
+AUDIT_JSONL_LEGACY_NAME = "answers.jsonl"
+
+
+def resolve_audit_jsonl_path(exp_dir: Path, *, tool_name: str) -> Path:
+    """Return the path to the dataset audit JSONL, preferring Phase 2 naming.
+
+    Uses ``stage_2_audit.jsonl`` when present; otherwise ``answers.jsonl`` with a
+    deprecation warning to stderr. Exits the process if neither file exists.
+    """
+    exp_dir = exp_dir.resolve()
+    primary = exp_dir / AUDIT_JSONL_PRIMARY_NAME
+    if primary.is_file():
+        return primary
+    legacy = exp_dir / AUDIT_JSONL_LEGACY_NAME
+    if legacy.is_file():
+        print(
+            f"{tool_name}: using legacy {AUDIT_JSONL_LEGACY_NAME}; "
+            f"rename to {AUDIT_JSONL_PRIMARY_NAME} when convenient.",
+            file=sys.stderr,
+        )
+        return legacy
+    print(
+        f"{tool_name}: neither {AUDIT_JSONL_PRIMARY_NAME} nor {AUDIT_JSONL_LEGACY_NAME} "
+        f"found under {exp_dir}",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+
 # Keys shared with legacy tooling (e.g. compare-processed); frozen configs use
 # ``configuration.yaml`` with ``schema_version: 2`` and additional Phase 2 keys.
 ANSWER_SELECTION_REQUIRED_KEYS: frozenset[str] = frozenset({

@@ -1,4 +1,4 @@
-"""Generate a static HTML report for a stage-3 answer-selection experiment (answers.jsonl + tickets NDJSON)."""
+"""Generate a static HTML report for a stage-3 ingest experiment (audit JSONL + tickets NDJSON)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from training.data.data_preparation_layout import load_answer_selection_config
+from training.data.data_preparation_layout import load_answer_selection_config, resolve_audit_jsonl_path
 from training.data.date_window import (
     DateWindowBounds,
     bounds_from_last_answers,
@@ -493,10 +493,7 @@ def run_visualize_experiment(
     last: str | None = None,
 ) -> int:
     dataset_dir = dataset_dir.resolve()
-    answers_path = dataset_dir / "answers.jsonl"
-    if not answers_path.is_file():
-        print(f"visualize-experiment: answers not found: {answers_path}", file=sys.stderr)
-        return 1
+    answers_path = resolve_audit_jsonl_path(dataset_dir, tool_name="visualize-experiment")
 
     cfg = _load_experiment_config(dataset_dir)
     input_raw = cfg.get("input")
@@ -848,7 +845,7 @@ def run_visualize_experiment(
     if date_bounds is not None:
         header_rest = format_date_window_header(date_bounds)
         if last_label is not None:
-            line = f"Last {last_label} · {header_rest} (from answers.jsonl, ticket.created_at)"
+            line = f"Last {last_label} · {header_rest} (from audit JSONL, ticket.created_at)"
         else:
             line = header_rest
         df_h = html.escape(line)

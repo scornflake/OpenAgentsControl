@@ -15,7 +15,7 @@ class LlmProvider(Protocol):
 
     @property
     def model_display_name(self) -> str:
-        """Short identifier for the model (used in answers.jsonl and summaries)."""
+        """Short identifier for the model (used in audit JSONL and summaries)."""
         ...
 
     @property

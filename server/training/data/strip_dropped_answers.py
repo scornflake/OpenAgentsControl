@@ -1,4 +1,5 @@
-"""Drop rows from a dataset's ``answers.jsonl`` whose ``ticket_id`` is absent from tickets NDJSON.
+"""Drop rows from a dataset's audit JSONL (``stage_2_audit.jsonl`` or legacy ``answers.jsonl``)
+whose ``ticket_id`` is absent from tickets NDJSON.
 
 Use after regenerating or shrinking ``tickets.ndjson`` so you can re-export SFT / Unsloth data
 without re-running stage-3 LLM selection.
@@ -12,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from training.data.data_preparation_layout import load_answer_selection_config
+from training.data.data_preparation_layout import load_answer_selection_config, resolve_audit_jsonl_path
 
 
 def _index_ticket_ids(ndjson_path: Path) -> set[int]:
@@ -64,14 +65,11 @@ def run_strip_dropped_answers(
     else:
         rel = cfg.get("input")
         if not isinstance(rel, str) or not rel.strip():
-            print("strip-dropped-answers: answer_selection config missing input", file=sys.stderr)
+            print("strip-dropped-answers: configuration.yaml missing input", file=sys.stderr)
             return 1
         nd_path = _resolve_tickets_path(rel.strip(), dataset_dir=ds, base_dir=base)
 
-    answers_path = ds / "answers.jsonl"
-    if not answers_path.is_file():
-        print(f"strip-dropped-answers: missing {answers_path}", file=sys.stderr)
-        return 1
+    answers_path = resolve_audit_jsonl_path(ds, tool_name="strip-dropped-answers")
     if not nd_path.is_file():
         print(f"strip-dropped-answers: missing tickets NDJSON {nd_path}", file=sys.stderr)
         return 1

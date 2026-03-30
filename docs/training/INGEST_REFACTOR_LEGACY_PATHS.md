@@ -1,19 +1,19 @@
-# Ingest refactor — remaining legacy / `answers.jsonl` debt (follow-up)
+# Ingest refactor — remaining tooling debt (post–strict Phase 2 docs)
 
-**Stage 3 (`select-answers`)** is **Phase 2 only**: `configuration.yaml` with `schema_version: 2`, outputs **`sharegpt.jsonl`** + **`stage_2_audit.jsonl`**. Resets use **`select-answers --clean`** (no v1 pipeline, no new `answers.jsonl` writes). The shell helper **`3-strip-dropped-answers.zsh`** is removed; see [`docs/plans/ingest_refactor_post_phase2_tools_and_cleanup.md`](../plans/ingest_refactor_post_phase2_tools_and_cleanup.md) for **visualize**, **filter-oversized**, **compare**, **strip-dropped** Python CLI, and frozen-YAML cleanup.
+**Canonical pipeline (documented):** Stage 3 **`select-answers`** uses **`configuration.yaml`** (`schema_version: 2`), writes **`sharegpt.jsonl`** + **`stage_2_audit.jsonl`**, and resets with **`select-answers --clean`**. Stage 5 **`export-sft`** reads **`sharegpt.jsonl`** → **`sft/`**. See [DATA_FORMAT.md](DATA_FORMAT.md), [README.md](../../README.md), and [docs/plans/ingest_refactor_documentation_alignment.md](../plans/ingest_refactor_documentation_alignment.md) (step 1 complete).
 
-The following areas still reference **`answers.jsonl`**, generic Stage-5 rows, or older join semantics — they may need refactors or docs-only updates in a later pass:
+This file lists **code and tooling** that still assume **`answers.jsonl`**, generic-row stage 5, or old join semantics — for [post–Phase 2 tools cleanup](../plans/ingest_refactor_post_phase2_tools_and_cleanup.md). It is a **tracker**, not a specification.
 
 | Area | Path / entrypoint | Notes |
 |------|-------------------|--------|
-| CLI help & utilities | `training/data/cli.py` — `visualize-experiment`, `export-unsloth-data`, `filter-oversized-processed`, `strip-dropped-answers`, `compare-processed` (title text) | Some subcommands still assume `answers.jsonl` for joins or cleanup. |
-| Unsloth export | `training/data/export_unsloth_data.py` | Joins `answers.jsonl` + tickets. |
-| Oversized / strip helpers | `training/data/filter_oversized_processed.py`, `training/data/strip_dropped_answers.py` | Operate on `answers.jsonl` alongside `tickets.ndjson`. |
-| HTML visualize | `training/data/visualize_experiment.py` | Report from `answers.jsonl` + tickets. |
-| Compare-processed (metrics) | `training/data/compare_processed.py` | **Token breakdown** uses `sharegpt.jsonl`; **answer-diff metrics** may still load `answers.jsonl` for left/right comparison. |
-| Docs | `docs/training/sft_data_flow_and_prompt_contracts.md` | Describes older flows; revise when that doc is next edited. |
-| Dataset README | `server/data/datasets/README.md` | May mention stage 5 + `answers.jsonl` in places. |
-| Zendesk helper comment | `training/zendesk/body_strip.py` | Comment references export-sft (stale). |
-| Eval / chat | `training/train/chat_local.py`, `training/prompts/ticket_user_prompt.py` | Generic-row and approach A–D paths remain for inference UX and legacy JSONL. |
+| CLI help & utilities | `training/data/cli.py` — `visualize-experiment`, `export-unsloth-data`, `filter-oversized-processed`, `strip-dropped-answers`, `compare-processed` | Help text / behavior may still mention **`answers.jsonl`**. |
+| Unsloth export | `training/data/export_unsloth_data.py` | Reads audit JSONL via resolver (writes legacy filename only if that was the resolved path). |
+| Oversized / strip helpers | `training/data/filter_oversized_processed.py`, `training/data/strip_dropped_answers.py` | Same resolver; rewrites the file that was opened. |
+| HTML visualize | `training/data/visualize_experiment.py` | Uses **`resolve_audit_jsonl_path`** (stage 2 audit first, legacy **`answers.jsonl`** fallback). Further UX/report updates optional. |
+| Compare-processed (metrics) | `training/data/compare_processed.py` | Same resolver for answer-diff; token side unchanged (**`sharegpt.jsonl`**). |
+| Zendesk helper comment | `training/zendesk/body_strip.py` | Comment may reference old export-sft wording. |
+| Eval / chat | `training/train/chat_local.py`, `training/prompts/ticket_user_prompt.py` | Generic-row and approach **A–D** paths for legacy UX. |
 
-This file is **not** a specification; it tracks cleanup debt after Phase 4 tooling alignment.
+**Removed from this list (addressed in doc alignment):** top-level README / dataset README / `sft_data_flow_and_prompt_contracts.md` / `DATA_FORMAT.md` now describe Phase 2 filenames first; frozen **`answer_selection.yaml`** is not documented as supported for new work.
+
+When a row is fixed, delete it here or update the note in the same PR. Goal: **empty table** after [`ingest_refactor_post_phase2_tools_and_cleanup.md`](../plans/ingest_refactor_post_phase2_tools_and_cleanup.md) lands.

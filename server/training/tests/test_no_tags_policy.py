@@ -85,7 +85,7 @@ class TestNoTagsPolicyStage4Ui(unittest.TestCase):
                 + "\n",
                 encoding="utf-8",
             )
-            (dataset_dir / "answers.jsonl").write_text(
+            (dataset_dir / "stage_2_audit.jsonl").write_text(
                 json.dumps(
                     {
                         "ticket_id": 123,

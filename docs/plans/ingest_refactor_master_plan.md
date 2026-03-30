@@ -14,19 +14,21 @@ Check items off as each slice merges. Details live in the linked plan per step.
 
 ### Step 1 — Documentation alignment
 
-- [ ] **1.1** Top-level [`README.md`](../../README.md): pipeline table + stage blurbs match `configuration.yaml`, `sharegpt.jsonl` / `stage_2_audit.jsonl`, `select-answers --clean`, stage 5 / `sft/`.
-- [ ] **1.2** [`docs/features/zendesk.md`](../features/zendesk.md): same story as README for stages 3–5.
-- [ ] **1.3** [`docs/training/DATA_FORMAT.md`](../training/DATA_FORMAT.md): canonical dataset-folder filenames and approach terms (`multi-turn` / `summarize`).
-- [ ] **1.4** [`server/data/datasets/README.md`](../../server/data/datasets/README.md): artifact names and stages.
-- [ ] **1.5** [`docs/training/sft_data_flow_and_prompt_contracts.md`](../training/sft_data_flow_and_prompt_contracts.md) (if still in use): aligned or marked superseded.
-- [ ] **1.6** Shell script headers in `server/*.zsh` (as needed): no stale `answer_selection.yaml` / `answers.jsonl` as the primary path.
-- [ ] **1.7** [`docs/training/INGEST_REFACTOR_LEGACY_PATHS.md`](../training/INGEST_REFACTOR_LEGACY_PATHS.md): rewrite intro; drop or shrink rows already fixed by strict Phase 2 + this doc sweep.
-- [ ] **1.8** Close [documentation alignment](ingest_refactor_documentation_alignment.md) acceptance criteria (§6 there).
+- [x] **1.1** Top-level [`README.md`](../../README.md): pipeline table + stage blurbs match `configuration.yaml`, `sharegpt.jsonl` / `stage_2_audit.jsonl`, `select-answers --clean`, stage 5 / `sft/`.
+- [x] **1.2** [`docs/features/zendesk.md`](../features/zendesk.md): same story as README for stages 3–5.
+- [x] **1.3** [`docs/training/DATA_FORMAT.md`](../training/DATA_FORMAT.md): canonical dataset-folder filenames and approach terms (`multi-turn` / `summarize`).
+- [x] **1.4** [`server/data/datasets/README.md`](../../server/data/datasets/README.md): artifact names and stages.
+- [x] **1.5** [`docs/training/sft_data_flow_and_prompt_contracts.md`](../training/sft_data_flow_and_prompt_contracts.md) (if still in use): aligned or marked superseded.
+- [x] **1.6** Shell script headers in `server/*.zsh` (as needed): no stale `answer_selection.yaml` / `answers.jsonl` as the primary path.
+- [x] **1.7** [`docs/training/INGEST_REFACTOR_LEGACY_PATHS.md`](../training/INGEST_REFACTOR_LEGACY_PATHS.md): rewrite intro; drop or shrink rows already fixed by strict Phase 2 + this doc sweep.
+- [x] **1.8** Close [documentation alignment](ingest_refactor_documentation_alignment.md) acceptance criteria (§6 there).
 
 ### Step 2 — Rename `answers.jsonl` (code + fixtures)
 
-- [ ] **2.1** Execute [`ingest_refactor_rename_answers_jsonl.md`](ingest_refactor_rename_answers_jsonl.md): readers, tests, on-disk policy, `export_sft` behavior per that plan.
-- [ ] **2.2** Reconcile any overlap with step 3 before merging risky refactors (rename plan + legacy cleanup header still applies).
+- [x] **2.1** Execute [`ingest_refactor_rename_answers_jsonl.md`](ingest_refactor_rename_answers_jsonl.md): readers, tests, on-disk policy, `export_sft` behavior per that plan.
+- [x] **2.2** Reconcile any overlap with step 3 before merging risky refactors (rename plan + legacy cleanup header still applies).
+
+**Done:** [`resolve_audit_jsonl_path`](../../server/training/data/data_preparation_layout.py) prefers `stage_2_audit.jsonl`, falls back to legacy `answers.jsonl` with stderr warning. Wired into visualize, compare-processed, filter-oversized, strip-dropped, export-unsloth; CLI/help + tests updated. `export_sft` already read `sharegpt.jsonl` only — no change.
 
 ### Step 3 — Post–Phase 2 tools + repo cleanup
 

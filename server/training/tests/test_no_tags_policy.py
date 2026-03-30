@@ -67,17 +67,22 @@ class TestNoTagsPolicyStage4Ui(unittest.TestCase):
             authors = root / "authors.yaml"
             authors.write_text("authors:\n  999: Agent\n", encoding="utf-8")
 
-            answer_cfg = {
-                "experiment": "dataset",
-                "provider": "openai_compat",
-                "generation": {"temperature": 0.1},
-                "system_prompt_file": "select_answer_system.txt",
-                "user_prompt_file": "select_answer_user.txt",
-                "input": str(ndjson),
-                "agent_ids_config": str(authors),
-            }
-            (dataset_dir / "answer_selection.yaml").write_text(
-                json.dumps(answer_cfg),
+            (dataset_dir / "configuration.yaml").write_text(
+                "\n".join(
+                    [
+                        "schema_version: 2",
+                        "approach: multi-turn",
+                        "experiment: dataset",
+                        "provider: openai_compat",
+                        "generation:",
+                        "  temperature: 0.1",
+                        "system_prompt_file: select_answer_system.txt",
+                        "user_prompt_file: select_answer_user.txt",
+                        f"input: {ndjson}",
+                        f"agent_ids_config: {authors}",
+                    ]
+                )
+                + "\n",
                 encoding="utf-8",
             )
             (dataset_dir / "answers.jsonl").write_text(

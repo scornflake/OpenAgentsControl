@@ -1,4 +1,4 @@
-"""Tests for SFT export helpers (temporal split, as-of parsing)."""
+"""Tests for SFT export (ShareGPT → HF messages), temporal split, as-of parsing."""
 
 from __future__ import annotations
 
@@ -17,10 +17,90 @@ from training.data.export_sft import (
 )
 
 
+def _sharegpt_line(
+    *,
+    ticket_id: int,
+    comment_idx: int,
+    answered: bool,
+    question_quality: str,
+    system: str,
+    human: str,
+    gpt: str,
+) -> dict:
+    return {
+        "conversations": [
+            {"from": "system", "value": system},
+            {"from": "human", "value": human},
+            {"from": "gpt", "value": gpt},
+        ],
+        "ticket_id": ticket_id,
+        "comment_idx": comment_idx,
+        "answered": answered,
+        "question_quality": question_quality,
+        "question_quality_confidence": "high",
+    }
+
+
 class TestExportSft(unittest.TestCase):
     def test_run_export_sft_no_approach_parameter(self) -> None:
         sig = inspect.signature(run_export_sft)
         self.assertNotIn("approach", sig.parameters)
+        self.assertIn("min_quality", sig.parameters)
+
+    def test_min_quality_med_excludes_low_tier_row(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dataset_dir, sft_cfg = self._write_minimal_fixture(root)
+            # Replace sharegpt with one high + one low quality row (same as 1001/1002 content).
+            sys_txt = "test system prompt"
+            sg = [
+                _sharegpt_line(
+                    ticket_id=1001,
+                    comment_idx=1,
+                    answered=True,
+                    question_quality="low",
+                    system=sys_txt,
+                    human="customer",
+                    gpt="low tier",
+                ),
+                _sharegpt_line(
+                    ticket_id=1002,
+                    comment_idx=1,
+                    answered=True,
+                    question_quality="high",
+                    system=sys_txt,
+                    human="customer",
+                    gpt="agent reply",
+                ),
+            ]
+            with (dataset_dir / "sharegpt.jsonl").open("w", encoding="utf-8") as fh:
+                for row in sg:
+                    fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+            rc = run_export_sft(
+                dataset_dir=dataset_dir,
+                sft_config_path=sft_cfg,
+                answered_only=False,
+                split_mode="hash",
+                seed="s",
+                train_ratio=1.0,
+                val_ratio=0.0,
+                test_ratio=0.0,
+                as_of=None,
+                out_dir=None,
+                base_dir=root,
+                min_quality="med",
+            )
+            self.assertEqual(rc, 0)
+            train_rows = [
+                json.loads(line)
+                for line in (dataset_dir / "sft" / "train.jsonl").read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(train_rows), 1)
+            self.assertEqual(train_rows[0]["ticket_id"], 1002)
+            manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["skipped"].get("quality_below_floor"), 1)
 
     def test_assign_temporal_split_ordering(self) -> None:
         a = {"ticket_id": 1, "__ts__": datetime(2020, 1, 1, tzinfo=timezone.utc)}
@@ -47,7 +127,6 @@ class TestExportSft(unittest.TestCase):
         dataset_dir = root / "dataset"
         dataset_dir.mkdir(parents=True, exist_ok=True)
 
-        # Minimal Phase 2 frozen config (configuration.yaml) required by find_answer_selection_config.
         (dataset_dir / "configuration.yaml").write_text(
             "\n".join(
                 [
@@ -100,20 +179,34 @@ class TestExportSft(unittest.TestCase):
             fh.write(json.dumps(ticket_1, ensure_ascii=False) + "\n")
             fh.write(json.dumps(ticket_2, ensure_ascii=False) + "\n")
 
-        answers = [
-            {"ticket_id": 1001, "comment_idx": 1, "answered": True, "source": "llm"},
-            {"ticket_id": 1002, "comment_idx": 1, "answered": True, "source": "llm"},
+        sys_txt = "test system prompt"
+        sg = [
+            _sharegpt_line(
+                ticket_id=1001,
+                comment_idx=1,
+                answered=True,
+                question_quality="high",
+                system=sys_txt,
+                human="customer",
+                gpt="",
+            ),
+            _sharegpt_line(
+                ticket_id=1002,
+                comment_idx=1,
+                answered=True,
+                question_quality="high",
+                system=sys_txt,
+                human="customer",
+                gpt="agent reply",
+            ),
         ]
-        with (dataset_dir / "answers.jsonl").open("w", encoding="utf-8") as fh:
-            for row in answers:
+        with (dataset_dir / "sharegpt.jsonl").open("w", encoding="utf-8") as fh:
+            for row in sg:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
-        body_cfg = (Path(__file__).resolve().parents[2] / "config" / "zendesk_body_strip.yaml").resolve()
         lines = [
             "schema_version: 1",
-            "system_prompt: test system prompt",
-            "y_none: fallback",
-            f"body_strip_config: {body_cfg}",
+            f"system_prompt: {sys_txt}",
         ]
         if skip_empty_answered_target is not None:
             lines.append(f"skip_empty_answered_target: {'true' if skip_empty_answered_target else 'false'}")
@@ -150,17 +243,11 @@ class TestExportSft(unittest.TestCase):
 
             manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["schema_version"], EXPORT_MANIFEST_SCHEMA_VERSION)
-            self.assertEqual(
-                manifest.get("ticket_description_projection"),
-                "comments0_body_when_comment_idx_ge_1_else_zendesk_description",
-            )
+            self.assertEqual(manifest.get("export_row_format"), "sharegpt_jsonl_to_hf_messages")
             self.assertNotIn("platinum", manifest)
             self.assertEqual(manifest["skipped"]["empty_answered_target"], 1)
 
-            r = train_rows[0]
-            self.assertEqual(r["ticket_id"], 1002)
-            self.assertEqual(r["ticket"]["description"], "customer")
-            self.assertEqual(r["prior_comments"], [])
+            self.assertEqual(train_rows[0]["messages"][-1]["content"], "agent reply")
 
     def test_run_export_sft_can_disable_skip_empty_answered_target(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -194,10 +281,8 @@ class TestExportSft(unittest.TestCase):
             self.assertEqual(manifest["skipped"]["empty_answered_target"], 0)
 
             by_id = {r["ticket_id"]: r for r in train_rows}
-            self.assertEqual(by_id[1002]["ticket"]["description"], "customer")
-            self.assertEqual(by_id[1002]["prior_comments"], [])
-            self.assertEqual(by_id[1001]["ticket"]["description"], "customer")
-            self.assertEqual(by_id[1001]["prior_comments"], [])
+            self.assertEqual(by_id[1002]["messages"][-1]["content"], "agent reply")
+            self.assertEqual(by_id[1001]["messages"][-1]["content"], "")
 
     def test_run_export_sft_comment_idx_zero_uses_zendesk_description(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -240,24 +325,25 @@ class TestExportSft(unittest.TestCase):
             with (root / "tickets.ndjson").open("w", encoding="utf-8") as fh:
                 fh.write(json.dumps(ticket_3, ensure_ascii=False) + "\n")
 
-            with (dataset_dir / "answers.jsonl").open("w", encoding="utf-8") as fh:
-                fh.write(
-                    json.dumps(
-                        {"ticket_id": 1003, "comment_idx": 0, "answered": True, "source": "llm"},
-                        ensure_ascii=False,
-                    )
-                    + "\n"
-                )
+            sys_txt = "test system prompt"
+            sg = _sharegpt_line(
+                ticket_id=1003,
+                comment_idx=0,
+                answered=True,
+                question_quality="high",
+                system=sys_txt,
+                human="first_turn_body",
+                gpt="first_turn_body",
+            )
+            with (dataset_dir / "sharegpt.jsonl").open("w", encoding="utf-8") as fh:
+                fh.write(json.dumps(sg, ensure_ascii=False) + "\n")
 
-            body_cfg = (Path(__file__).resolve().parents[2] / "config" / "zendesk_body_strip.yaml").resolve()
             sft_cfg = root / "sft_export.yaml"
             sft_cfg.write_text(
                 "\n".join(
                     [
                         "schema_version: 1",
-                        "system_prompt: test system prompt",
-                        "y_none: fallback",
-                        f"body_strip_config: {body_cfg}",
+                        f"system_prompt: {sys_txt}",
                     ]
                 )
                 + "\n",
@@ -285,9 +371,7 @@ class TestExportSft(unittest.TestCase):
             ]
             self.assertEqual(len(rows), 1)
             r = rows[0]
-            self.assertEqual(r["ticket"]["description"], "ZD_ONLY")
-            self.assertEqual(r["prior_comments"], [])
-            self.assertEqual(r["assistant_target"], "first_turn_body")
+            self.assertEqual(r["messages"][-1]["content"], "first_turn_body")
 
     def test_run_export_sft_platinum_overrides_assistant_target(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -331,8 +415,8 @@ class TestExportSft(unittest.TestCase):
             ]
             by_id = {r["ticket_id"]: r for r in train_rows}
             self.assertEqual(len(train_rows), 2)
-            self.assertEqual(by_id[1001]["assistant_target"], "curated reply")
-            self.assertEqual(by_id[1002]["assistant_target"], "agent reply")
+            self.assertEqual(by_id[1001]["messages"][-1]["content"], "curated reply")
+            self.assertEqual(by_id[1002]["messages"][-1]["content"], "agent reply")
 
             manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["schema_version"], EXPORT_MANIFEST_SCHEMA_VERSION)
@@ -425,7 +509,6 @@ class TestExportSft(unittest.TestCase):
             self.assertEqual(rc, 0)
             sft_dir = dataset_dir / "sft"
 
-            # excluded.jsonl must exist and contain ticket 1001
             excluded_path = sft_dir / "excluded.jsonl"
             self.assertTrue(excluded_path.is_file(), "excluded.jsonl not written")
             excluded_rows = [
@@ -436,7 +519,6 @@ class TestExportSft(unittest.TestCase):
             self.assertEqual(len(excluded_rows), 1)
             self.assertEqual(excluded_rows[0]["ticket_id"], 1001)
 
-            # 1001 must be absent from all training splits
             for split in ("train", "val", "test"):
                 split_path = sft_dir / f"{split}.jsonl"
                 if not split_path.is_file():
@@ -449,12 +531,10 @@ class TestExportSft(unittest.TestCase):
                 split_ids = {r["ticket_id"] for r in split_rows}
                 self.assertNotIn(1001, split_ids, f"ticket 1001 should not appear in {split}.jsonl")
 
-            # manifest counts.excluded reflects the sidecar
             manifest = json.loads((sft_dir / "export_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["counts"].get("excluded"), 1)
             self.assertEqual(manifest["counts"].get("train"), 1)
 
-            # no internal __ keys leaked into excluded rows
             self.assertNotIn("__ts__", excluded_rows[0])
             self.assertNotIn("__platinum_applied__", excluded_rows[0])
 

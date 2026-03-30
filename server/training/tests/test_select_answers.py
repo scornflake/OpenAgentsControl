@@ -3,17 +3,101 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
+
+import yaml
 
 from training.data.select_answers import (
     answer_row_is_valid_mapping,
     build_system_prompt,
     build_user_prompt,
     is_non_agent_fallback_row,
+    load_config,
     parse_llm_response,
+    run_clean_dataset_outputs,
     should_drop_non_agent_fallback_row,
     ticket_ids_with_valid_mapping,
 )
+
+
+def _minimal_v2_config_dict(experiment: str = "t_ex") -> dict[str, object]:
+    return {
+        "schema_version": 2,
+        "approach": "multi-turn",
+        "experiment": experiment,
+        "provider": {"name": "openai_compat", "endpoint": "default"},
+        "generation": {"model": "x"},
+        "system_prompt_file": "select_answer_system.txt",
+        "user_prompt_file": "select_answer_user.txt",
+        "input": "data/datasets/tickets.ndjson",
+        "agent_ids_config": "config/zendesk_author_ids.yaml",
+    }
+
+
+class LoadConfigTests(unittest.TestCase):
+    def test_rejects_schema_v1(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "cfg.yaml"
+            p.write_text(
+                yaml.dump(
+                    {
+                        "experiment": "x",
+                        "provider": {},
+                        "generation": {},
+                        "system_prompt_file": "a.txt",
+                        "user_prompt_file": "b.txt",
+                        "input": "i.ndjson",
+                        "agent_ids_config": "agents.yaml",
+                        "schema_version": 1,
+                    },
+                    sort_keys=False,
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(SystemExit):
+                load_config(p)
+
+    def test_accepts_v2(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "cfg.yaml"
+            p.write_text(yaml.dump(_minimal_v2_config_dict()), encoding="utf-8")
+            cfg = load_config(p)
+            self.assertEqual(cfg["schema_version"], 2)
+            self.assertEqual(cfg["approach"], "multi-turn")
+
+
+class RunCleanDatasetOutputsTests(unittest.TestCase):
+    def test_deletes_artifacts_with_yes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ds = root / "data" / "datasets" / "myexp"
+            ds.mkdir(parents=True)
+            (ds / "sharegpt.jsonl").write_text("{}\n", encoding="utf-8")
+            (ds / "stage_2_audit.jsonl").write_text("{}\n", encoding="utf-8")
+            (ds / "parse_failures.jsonl").write_text("{}\n", encoding="utf-8")
+            (ds / "experiment_summary.md").write_text("# x\n", encoding="utf-8")
+            (ds / "answers.jsonl").write_text("{}\n", encoding="utf-8")
+            (ds / "configuration.yaml").write_text("# keep\n", encoding="utf-8")
+            sft = ds / "sft"
+            sft.mkdir()
+            (sft / "train.jsonl").write_text("[]\n", encoding="utf-8")
+
+            cfg_path = root / "configuration.yaml"
+            cfg_path.write_text(yaml.dump(_minimal_v2_config_dict("myexp")), encoding="utf-8")
+
+            old = os.getcwd()
+            try:
+                os.chdir(root)
+                rc = run_clean_dataset_outputs(config_path=cfg_path, yes=True)
+            finally:
+                os.chdir(old)
+            self.assertEqual(rc, 0)
+            self.assertFalse((ds / "sharegpt.jsonl").exists())
+            self.assertFalse(sft.exists())
+            self.assertTrue((ds / "configuration.yaml").is_file())
 
 
 def _full_json(**kwargs: object) -> str:

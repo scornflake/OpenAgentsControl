@@ -13,9 +13,11 @@ from training.data.strip_dropped_answers import run_strip_dropped_answers
 def _write_cfg(root: Path, ndjson_rel: str) -> Path:
     ds = root / "exp"
     ds.mkdir(parents=True)
-    (ds / "answer_selection.yaml").write_text(
+    (ds / "configuration.yaml").write_text(
         "\n".join(
             [
+                "schema_version: 2",
+                "approach: multi-turn",
                 "experiment: t",
                 "provider: openai_compat",
                 "generation: {}",

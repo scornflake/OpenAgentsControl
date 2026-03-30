@@ -165,6 +165,19 @@ agent_ids_config: {authors_path}
                     "source": "llm",
                 }
                 _write_answers(d / "answers.jsonl", [row])
+                sg = {
+                    "conversations": [
+                        {"from": "system", "value": "You are helpful."},
+                        {"from": "human", "value": "Customer question"},
+                        {"from": "gpt", "value": "Agent reply for training target."},
+                    ],
+                    "ticket_id": 4242,
+                    "comment_idx": 1,
+                    "answered": True,
+                    "question_quality": "high",
+                    "question_quality_confidence": "high",
+                }
+                (d / "sharegpt.jsonl").write_text(json.dumps(sg, ensure_ascii=False) + "\n", encoding="utf-8")
                 return d
 
             left_dir = _write_dataset("left-exp")
@@ -181,8 +194,7 @@ agent_ids_config: {authors_path}
             self.assertEqual(rc, 0)
             body = out.read_text(encoding="utf-8")
             self.assertIn("Proposed SFT tokens (estimate)", body)
-            self.assertIn(">A</th>", body)
-            self.assertIn(">B</th>", body)
+            self.assertIn("Ingest (HF messages)", body)
             self.assertIn("&gt; 1024", body)
             self.assertIn("Rows counted: 1", body)
 

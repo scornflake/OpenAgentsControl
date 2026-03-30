@@ -1,4 +1,9 @@
-"""Post–stage-3 export: join tickets NDJSON + experiment answers.jsonl → generic JSONL for SFT."""
+"""Post–ingest export: read ``sharegpt.jsonl`` → filter/split → train/val/test JSONL for SFT.
+
+Rows are produced by ingest (Phases 1–2); this stage only selects tickets (platinum, quality,
+answered-only, date window), optionally overrides assistant text from platinum, assigns splits,
+and writes HF ``messages`` — no Zendesk body strip or HTML normalizer (see Phase 4 spec).
+"""
 
 from __future__ import annotations
 
@@ -20,26 +25,24 @@ from training.data.date_window import (
     ticket_datetime_utc,
     ticket_rec_matches_date_window,
 )
-from training.data.select_answers import (
-    answer_row_is_valid_mapping,
-    classify_comments,
-    load_existing_answers,
+from training.data.sharegpt_sft_export import (
+    MinQuality,
+    apply_platinum_to_conversations,
+    dedupe_sharegpt_by_ticket_id,
+    last_assistant_content,
+    load_sharegpt_rows,
+    quality_meets_floor,
+    sharegpt_conversations_to_hf_messages,
+    validate_export_sharegpt_row,
 )
 from training.data.split_ndjson import assign_split
 from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
-from training.zendesk.body_strip import (
-    BodyStripConfig,
-    apply_body_strip_to_record,
-    load_body_strip_config,
-    strip_one_text,
-    ticket_has_diagnostic_or_crash_noise,
-)
 
 SplitMode = Literal["hash", "temporal"]
 BucketName = Literal["train", "val", "test"]
 
 # Bump when ``export_manifest.json`` fields change incompatibly.
-EXPORT_MANIFEST_SCHEMA_VERSION = 4
+EXPORT_MANIFEST_SCHEMA_VERSION = 5
 
 
 def _load_yaml_mapping(path: Path) -> dict[str, Any]:
@@ -64,7 +67,7 @@ def _system_prompt_file_for_manifest(cfg: dict[str, Any], base_dir: Path) -> tup
     return None, None
 
 
-def _load_system_prompt(cfg: dict[str, Any], base_dir: Path) -> str:
+def _load_system_prompt_optional(cfg: dict[str, Any], base_dir: Path) -> str | None:
     rel = cfg.get("system_prompt_file")
     if isinstance(rel, str) and rel.strip():
         p = (base_dir / rel).resolve() if not Path(rel).is_absolute() else Path(rel)
@@ -72,7 +75,7 @@ def _load_system_prompt(cfg: dict[str, Any], base_dir: Path) -> str:
     raw = cfg.get("system_prompt")
     if isinstance(raw, str) and raw.strip():
         return raw.strip()
-    raise SystemExit("export-sft: set system_prompt_file or system_prompt in config")
+    return None
 
 
 def _index_tickets(ndjson_path: Path) -> dict[int, dict[str, Any]]:
@@ -92,117 +95,10 @@ def _index_tickets(ndjson_path: Path) -> dict[int, dict[str, Any]]:
     return by_id
 
 
-def _load_agent_ids(path: Path) -> set[int]:
-    doc = _load_yaml_mapping(path)
-    authors = doc.get("authors")
-    if not isinstance(authors, dict):
-        raise SystemExit(f"export-sft: {path} must contain authors: {{id: name}}")
-    out: set[int] = set()
-    for k in authors.keys():
-        if isinstance(k, int):
-            out.add(k)
-        elif isinstance(k, str) and k.strip().isdigit():
-            out.add(int(k.strip()))
-    return out
-
-
-def _build_generic_row(
-    ticket_rec: dict[str, Any],
-    answer: dict[str, Any],
-    *,
-    system_text: str,
-    y_none: str,
-    body_cfg: BodyStripConfig,
-    agent_ids: set[int],
-) -> dict[str, Any] | None:
-    tid = answer.get("ticket_id")
-    if not isinstance(tid, int):
-        return None
-    if not answer_row_is_valid_mapping(answer):
-        return None
-
-    idx_val = answer.get("comment_idx")
-    if not isinstance(idx_val, int):
-        return None
-
-    rec = copy.deepcopy(ticket_rec)
-    if ticket_has_diagnostic_or_crash_noise(rec, body_cfg):
-        return None
-    apply_body_strip_to_record(rec, body_cfg, ticket_id=tid)
-
-    ticket = rec.get("ticket")
-    comments = rec.get("comments")
-    if not isinstance(ticket, dict) or not isinstance(comments, list):
-        return None
-
-    n = len(comments)
-    if idx_val not in range(n):
-        return None
-
-    requester_id = ticket.get("requester_id")
-    if not isinstance(requester_id, int):
-        return None
-
-    roles = classify_comments(comments, agent_ids, requester_id)
-    k = idx_val
-    # Prior thread for prompts: comments [1, k-1] only; opening text is comments[0] in ticket.description (k>=1).
-    answered = bool(answer.get("answered"))
-    ts = answer.get("ticket_summary")
-    if not isinstance(ts, str):
-        ts = ""
-
-    if answered:
-        body_raw = (comments[k].get("body") or "") if k < len(comments) else ""
-        assistant_content = strip_one_text(body_raw, body_cfg).strip()
-        if not assistant_content:
-            assistant_content = body_raw.strip()
-    else:
-        assistant_content = y_none.strip()
-
-    prior_comments: list[dict[str, Any]] = []
-    for i in range(1, k):
-        if i >= len(comments):
-            break
-        c = comments[i]
-        role = roles[i] if i < len(roles) else "Unknown"
-        body = (c.get("body") or "") if isinstance(c, dict) else ""
-        pub = bool(c.get("public", True)) if isinstance(c, dict) else True
-        prior_comments.append(
-            {
-                "role": role,
-                "public": pub,
-                "body": str(body).strip(),
-            }
-        )
-
-    if k >= 1 and comments:
-        c0 = comments[0]
-        body0 = (c0.get("body") or "") if isinstance(c0, dict) else ""
-        opening_description = str(body0).strip()
-    else:
-        opening_description = str(ticket.get("description") or "").strip()
-
-    ticket_payload: dict[str, Any] = {
-        "subject": str(ticket.get("subject") or "").strip(),
-        "tags": [],
-        "description": opening_description,
-    }
-
-    return {
-        "system_prompt": system_text,
-        "ticket": ticket_payload,
-        "prior_comments": prior_comments,
-        "ticket_summary": ts.strip(),
-        "assistant_target": assistant_content,
-        "ticket_id": tid,
-        "comment_idx": k,
-        "answered": answered,
-        "target_public": bool(comments[k].get("public", True)) if isinstance(comments[k], dict) else True,
-    }
-
-
-def _apply_platinum_assistant_target(ex: dict[str, Any], platinum: dict[int, Any]) -> bool:
-    """If ``ticket_id`` has a platinum row, set ``assistant_target`` from ``ideal_response``. Returns True if applied."""
+def _apply_platinum_assistant_target(
+    ex: dict[str, Any], platinum: dict[int, Any], *, conversations: list[dict[str, Any]]
+) -> bool:
+    """If ``ticket_id`` has a platinum row with ideal_response, set last gpt turn + messages. Returns True if applied."""
     ex.pop("__platinum_applied__", None)
     tid = ex.get("ticket_id")
     if not isinstance(tid, int) or not platinum:
@@ -213,7 +109,8 @@ def _apply_platinum_assistant_target(ex: dict[str, Any], platinum: dict[int, Any
     ideal = getattr(pr, "ideal_response", None)
     if not isinstance(ideal, str):
         return False
-    ex["assistant_target"] = ideal.strip()
+    apply_platinum_to_conversations(conversations, ideal)
+    ex["messages"] = sharegpt_conversations_to_hf_messages(conversations)
     ex["__platinum_applied__"] = True
     return True
 
@@ -265,6 +162,25 @@ def assign_temporal_split(
     return out
 
 
+def _build_training_record(
+    *,
+    row: dict[str, Any],
+    conversations_work: list[dict[str, Any]],
+) -> dict[str, Any]:
+    msgs = sharegpt_conversations_to_hf_messages(conversations_work)
+    rec: dict[str, Any] = {
+        "messages": msgs,
+        "ticket_id": row["ticket_id"],
+        "comment_idx": row.get("comment_idx"),
+        "answered": bool(row.get("answered")),
+        "question_quality": row.get("question_quality"),
+    }
+    qconf = row.get("question_quality_confidence")
+    if isinstance(qconf, str):
+        rec["question_quality_confidence"] = qconf
+    return rec
+
+
 def run_export_sft(
     *,
     dataset_dir: Path,
@@ -279,6 +195,7 @@ def run_export_sft(
     out_dir: Path | None,
     base_dir: Path | None,
     platinum_path: Path | None = None,
+    min_quality: MinQuality = "med",
 ) -> int:
     """Build train/val/test JSONL under ``out_dir`` (default: dataset_dir/sft). Return exit code."""
     base = base_dir if base_dir is not None else Path.cwd()
@@ -293,36 +210,20 @@ def run_export_sft(
     if not isinstance(ndjson_rel, str) or not ndjson_rel.strip():
         print("export-sft: experiment config missing input (tickets NDJSON path)", file=sys.stderr)
         return 1
+
     ndjson_path = (base / ndjson_rel).resolve() if not Path(ndjson_rel).is_absolute() else Path(ndjson_rel)
 
-    agent_rel = exp_cfg.get("agent_ids_config")
-    if not isinstance(agent_rel, str) or not agent_rel.strip():
-        print("export-sft: experiment config missing agent_ids_config", file=sys.stderr)
-        return 1
-    agent_path = (base / agent_rel).resolve() if not Path(agent_rel).is_absolute() else Path(agent_rel)
-
-    answers_path = ds_dir / "answers.jsonl"
-    if not answers_path.is_file():
-        print(f"export-sft: answers.jsonl not found: {answers_path}", file=sys.stderr)
+    sharegpt_path = ds_dir / "sharegpt.jsonl"
+    if not sharegpt_path.is_file():
+        print(f"export-sft: sharegpt.jsonl not found: {sharegpt_path}", file=sys.stderr)
         return 1
 
-    body_rel = merged.get("body_strip_config", "config/zendesk_body_strip.yaml")
-    if not isinstance(body_rel, str):
-        print("export-sft: body_strip_config must be a string path", file=sys.stderr)
-        return 1
-    body_strip_path = (base / body_rel).resolve() if not Path(body_rel).is_absolute() else Path(body_rel)
-    body_cfg = load_body_strip_config(body_strip_path)
-
-    y_none = merged.get("y_none")
-    if not isinstance(y_none, str) or not y_none.strip():
-        print("export-sft: y_none must be a non-empty string in config", file=sys.stderr)
-        return 1
     skip_empty_answered_target = merged.get("skip_empty_answered_target", True)
     if not isinstance(skip_empty_answered_target, bool):
         print("export-sft: skip_empty_answered_target must be a boolean", file=sys.stderr)
         return 1
 
-    system_text = _load_system_prompt(merged, base)
+    _ = _load_system_prompt_optional(merged, base)
 
     bounds: DateWindowBounds | None = None
     if "date_window" in merged and merged["date_window"] is not None:
@@ -334,9 +235,9 @@ def run_export_sft(
     if not isinstance(experiment_name, str):
         experiment_name = str(ds_dir.name)
 
-    agent_ids = _load_agent_ids(agent_path)
     ticket_index = _index_tickets(ndjson_path)
-    answers_map = load_existing_answers(answers_path)
+    raw_rows = load_sharegpt_rows(sharegpt_path)
+    sharegpt_rows = dedupe_sharegpt_by_ticket_id(raw_rows)
 
     resolved_platinum = (
         platinum_path.resolve()
@@ -354,14 +255,30 @@ def run_export_sft(
     skipped_no_ts = 0
     skipped_empty_answered_target = 0
     skipped_platinum_excluded = 0
+    skipped_quality = 0
 
-    for tid, ans in answers_map.items():
+    for row in sharegpt_rows:
+        errs = validate_export_sharegpt_row(row)
+        if errs:
+            print(
+                f"export-sft: invalid sharegpt row ticket_id={row.get('ticket_id')!r}: "
+                + "; ".join(errs),
+                file=sys.stderr,
+            )
+            return 1
+
+        tid = row["ticket_id"]
         rec = ticket_index.get(tid)
         if rec is None:
             skipped_no_ticket += 1
             continue
         if bounds is not None and not ticket_rec_matches_date_window(rec, bounds):
             skipped_dw += 1
+            continue
+
+        qq = row.get("question_quality")
+        if isinstance(qq, str) and not quality_meets_floor(qq, min_quality):
+            skipped_quality += 1
             continue
 
         t = rec.get("ticket")
@@ -374,27 +291,23 @@ def run_export_sft(
                 skipped_as_of += 1
                 continue
 
-        ex = _build_generic_row(
-            rec,
-            ans,
-            system_text=system_text,
-            y_none=y_none,
-            body_cfg=body_cfg,
-            agent_ids=agent_ids,
-        )
-        if ex is None:
-            skipped_invalid += 1
-            continue
+        conversations_work = copy.deepcopy(row["conversations"])
+        ex = _build_training_record(row=row, conversations_work=conversations_work)
+
         if is_platinum_excluded(platinum, ex.get("ticket_id")):
             skipped_platinum_excluded += 1
-            clean_ex = {k: v for k, v in ex.items() if not k.startswith("__")}
+            conv_ex = copy.deepcopy(row["conversations"])
+            ex_side = _build_training_record(row=row, conversations_work=conv_ex)
+            clean_ex = {k: v for k, v in ex_side.items() if not k.startswith("__")}
             excluded_rows.append(clean_ex)
             continue
-        _apply_platinum_assistant_target(ex, platinum)
+
+        _apply_platinum_assistant_target(ex, platinum, conversations=conversations_work)
+
         if (
             skip_empty_answered_target
             and bool(ex.get("answered"))
-            and not str(ex.get("assistant_target") or "").strip()
+            and not last_assistant_content(ex.get("messages", [])).strip()
         ):
             skipped_empty_answered_target += 1
             continue
@@ -406,7 +319,6 @@ def run_export_sft(
         ex["__ts__"] = dt
         built.append(ex)
 
-    # Temporal split requires timestamps
     if split_mode == "temporal":
         valid_for_split: list[dict[str, Any]] = []
         for ex in built:
@@ -455,16 +367,15 @@ def run_export_sft(
 
     manifest: dict[str, Any] = {
         "schema_version": EXPORT_MANIFEST_SCHEMA_VERSION,
-        "ticket_description_projection": "comments0_body_when_comment_idx_ge_1_else_zendesk_description",
-        "prior_comments_indices": "1_through_comment_idx_minus_1",
+        "export_row_format": "sharegpt_jsonl_to_hf_messages",
+        "min_quality": min_quality,
         "dataset_dir": str(ds_dir),
         "experiment_name": experiment_name,
-        "answers_jsonl": str(answers_path),
-        "answers_sha256": _sha256_file(answers_path),
+        "sharegpt_jsonl": str(sharegpt_path),
+        "sharegpt_sha256": _sha256_file(sharegpt_path),
         "tickets_ndjson": str(ndjson_path),
         "sft_config": str(sft_path),
         "sft_export_config_sha256": sft_export_config_sha256,
-        "body_strip_config": str(body_strip_path),
         "system_prompt_file": sys_rel,
         "system_prompt_sha256": system_prompt_sha256,
         "answered_only": answered_only,
@@ -489,6 +400,7 @@ def run_export_sft(
             "as_of_cutoff": skipped_as_of,
             "temporal_missing_created_at": skipped_no_ts,
             "platinum_excluded": skipped_platinum_excluded,
+            "quality_below_floor": skipped_quality,
         },
     }
     if resolved_platinum.is_file():
@@ -511,11 +423,12 @@ def run_export_sft(
         )
     print(
         f"export-sft: wrote {out_root}/train.jsonl, val.jsonl, test.jsonl, excluded.jsonl "
-        f"(generic rows, split {split_mode})\n"
+        f"(HF messages from sharegpt.jsonl, split {split_mode})\n"
         f"  Date window: {header}\n"
         f"  Counts: train={len(buckets['train'])} val={len(buckets['val'])} test={len(buckets['test'])} "
         f"excluded={len(excluded_rows)}\n"
         f"  Skipped: no_ticket={skipped_no_ticket} invalid={skipped_invalid} "
+        f"quality_below_floor={skipped_quality} "
         f"empty_answered_target={skipped_empty_answered_target} date_window={skipped_dw} "
         f"as_of={skipped_as_of} temporal_no_ts={skipped_no_ts}"
         f"{plat_line}"

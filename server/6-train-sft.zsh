@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # Stage 6 — LoRA SFT using export-sft JSONL from a prepared dataset (post–stage 5).
-# Reads `training_config.yaml` from <experiment-dir>/ to locate `dataset_dir/sft/{train,val}.jsonl`,
-# then runs `training.train sft` with a default --output under <experiment-dir>/artifacts.
+# Reads `training_config.yaml` from <experiment-dir>/ to locate `dataset_dir/sft/{train,val}.jsonl`
+# (rows with prebuilt HF `messages` from sharegpt.jsonl), then runs `training.train sft`.
 # Loads HF_TOKEN from .env and runs huggingface_hub.login before training (gated models).
 #
 # Prerequisite: `5-export-sft.zsh` (or `python -m training.data export-sft`) so train/val.jsonl exist.

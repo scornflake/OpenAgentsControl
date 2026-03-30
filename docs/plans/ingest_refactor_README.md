@@ -26,3 +26,5 @@ Do not merge a phase with only manual verification unless explicitly agreed; opt
 | 3 | [`ingest_refactor_phase_4_split_train.md`](ingest_refactor_phase_4_split_train.md) | Thin split/export stage; `--answered-only`; quality floor (default medium); platinum overrides |
 
 After Phase 3, remove or rewrite obsolete scripts/docs that still reference `answer_selection.yaml` / approach A/B / text-blob training paths.
+
+**Post-refactor ordering (docs, renames, tools, legacy cleanup):** see [`ingest_refactor_master_plan.md`](ingest_refactor_master_plan.md). **Documentation alignment** (filenames, approaches, pipeline copy) is [**step 1**](ingest_refactor_documentation_alignment.md) before large code migrations.

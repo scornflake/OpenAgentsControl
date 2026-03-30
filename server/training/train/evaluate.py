@@ -144,7 +144,11 @@ def _build_eval_dataset(
     for r in rows:
         if is_platinum_excluded(platinum, r.get("ticket_id")):
             continue
-        msgs = build_messages_from_generic_row(r, approach=approach)
+        pre = r.get("messages")
+        if isinstance(pre, list) and len(pre) > 0:
+            msgs = pre
+        else:
+            msgs = build_messages_from_generic_row(r, approach=approach)
         clean.append(
             {
                 "messages": msgs,

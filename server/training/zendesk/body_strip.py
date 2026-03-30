@@ -54,7 +54,7 @@ def _field_has_diagnostic_noise(text: str, diag: DiagnosticsStripConfig) -> bool
 def ticket_has_diagnostic_or_crash_noise(obj: dict[str, Any], cfg: BodyStripConfig) -> bool:
     """True if existing diagnostic/crash detectors would strip something (subject or body fields).
 
-    Used by Stage 2 and export-sft to omit entire tickets when ``diagnostics.drop_ticket_if_detected``
+    Used by Stage 2 (and any tool that still projects tickets for labeling) to omit entire tickets when ``diagnostics.drop_ticket_if_detected``
     is set. No-op when body strip or diagnostics is disabled.
     """
     if not cfg.enabled or not cfg.diagnostics.enabled or not cfg.diagnostics.drop_ticket_if_detected:

@@ -17,7 +17,7 @@ from training.data.visualize_experiment import run_visualize_experiment
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m training.data",
-        description="Dataset utilities: answer selection (stage 3), SFT export (post–stage 3), oversized filtering, and experiment HTML reports.",
+        description="Dataset utilities: answer selection / ingest, SFT export (sharegpt.jsonl → splits), oversized filtering, and experiment HTML reports.",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
@@ -32,10 +32,23 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("config/configuration.yaml"),
         help=(
-            "Path to dataset config YAML (default: config/configuration.yaml). "
-            "Phase 2 configs must have schema_version: 2 and an approach field. "
-            "Legacy answer_selection.yaml files are still accepted."
+            "Path to dataset configuration.yaml (default: config/configuration.yaml). "
+            "Must have schema_version: 2 and an approach field (multi-turn | summarize)."
         ),
+    )
+    sa.add_argument(
+        "--clean",
+        action="store_true",
+        help=(
+            "Delete derived outputs under data/datasets/<experiment>/: sharegpt.jsonl, "
+            "stage_2_audit.jsonl, parse_failures.jsonl, experiment_summary.md, legacy "
+            "answers.jsonl if present, and sft/. Does not remove configuration.yaml or prompts."
+        ),
+    )
+    sa.add_argument(
+        "--yes",
+        action="store_true",
+        help="With --clean, skip confirmation (non-interactive safe)",
     )
     sa.add_argument(
         "--dry-run",
@@ -121,13 +134,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     ex = sub.add_parser(
         "export-sft",
-        help="After stage 3: join tickets + answers.jsonl → train/val/test generic SFT JSONL",
+        help="After ingest: read sharegpt.jsonl + tickets → filter/split → train/val/test SFT JSONL (HF messages)",
     )
     ex.add_argument(
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder with answers.jsonl and answer-selection config YAML (e.g. data/datasets/<dataset-id>)",
+        help="Processed dataset folder with sharegpt.jsonl and configuration.yaml (e.g. data/datasets/<dataset-id>)",
     )
     ex.add_argument(
         "--config",
@@ -196,6 +209,13 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Platinum JSONL: override assistant_target per ticket_id (default: data/platinum/platinum.jsonl under --base-dir)"
         ),
+    )
+    ex.add_argument(
+        "--min-quality",
+        dest="min_quality",
+        choices=("high", "med", "low"),
+        default="med",
+        help="Minimum question_quality tier to include: high, med, or low (default: med — trains on high and med)",
     )
     ex.set_defaults(_run=_run_export_sft)
 
@@ -386,6 +406,8 @@ def _run_select_answers(args: argparse.Namespace) -> int:
         limit=args.limit,
         skip_llm_probe=args.skip_llm_probe,
         no_progress=args.no_progress,
+        clean=args.clean,
+        yes=args.yes,
     )
 
 
@@ -438,6 +460,7 @@ def _run_export_sft(args: argparse.Namespace) -> int:
         out_dir=args.out_dir,
         base_dir=args.base_dir,
         platinum_path=args.platinum_path,
+        min_quality=args.min_quality,
     )
 
 

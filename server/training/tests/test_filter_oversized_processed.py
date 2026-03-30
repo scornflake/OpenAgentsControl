@@ -36,10 +36,11 @@ class FilterOversizedTests(unittest.TestCase):
             nd = base / "tickets.ndjson"
             nd.write_text(line_ok + "\n" + line_bad + "\n", encoding="utf-8")
 
-            (ds / "answer_selection.yaml").write_text(
+            (ds / "configuration.yaml").write_text(
                 "\n".join(
                     [
-                        "schema_version: 1",
+                        "schema_version: 2",
+                        "approach: multi-turn",
                         "experiment: e",
                         "provider: openai_compat",
                         "generation: {temperature: 0.1, max_tokens: 100}",
@@ -47,8 +48,6 @@ class FilterOversizedTests(unittest.TestCase):
                         "user_prompt_file: select_answer_user.txt",
                         f"input: {nd.as_posix()}",
                         "agent_ids_config: config/zendesk_author_ids.yaml",
-                        "openai_compat:",
-                        "  endpoint: x",
                     ]
                 )
                 + "\n",

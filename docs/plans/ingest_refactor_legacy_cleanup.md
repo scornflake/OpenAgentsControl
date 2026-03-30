@@ -1,5 +1,7 @@
 # Legacy code cleanup after ingest refactor
 
+**Ordering:** Prefer [`ingest_refactor_master_plan.md`](ingest_refactor_master_plan.md) over the §“Recommended execution order” at the bottom of this file when they conflict (master plan assumes **strict Phase 2** + **docs-first** alignment).
+
 **Prerequisite:** Phase 2 and Phase 3 ingest refactor complete and merged.
 
 **Relationship:** This plan and [`ingest_refactor_rename_answers_jsonl.md`](ingest_refactor_rename_answers_jsonl.md) are tightly coupled — many items here touch the same files as the `answers.jsonl` rename. Review and reconcile both plans together before executing either. The rename plan is a prerequisite subtask of this one.

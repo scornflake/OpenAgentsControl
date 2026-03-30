@@ -1,7 +1,8 @@
-"""Compare two processed datasets (answers.jsonl) and render an HTML diff report."""
+"""Compare two processed datasets (answers.jsonl metrics + sharegpt token estimates) and render an HTML diff report."""
 
 from __future__ import annotations
 
+import copy
 import html
 import json
 import sys
@@ -20,17 +21,20 @@ from training.data.date_window import (
     ticket_datetime_utc,
     ticket_rec_matches_date_window,
 )
-from training.data.export_sft import (
-    _build_generic_row,
-    _index_tickets,
-    _load_agent_ids,
-    _load_system_prompt,
-    _load_yaml_mapping,
+
+from training.data.export_sft import _index_tickets, _load_yaml_mapping
+from training.data.sharegpt_sft_export import (
+    MinQuality,
+    apply_platinum_to_conversations,
+    dedupe_sharegpt_by_ticket_id,
+    last_assistant_content,
+    load_sharegpt_rows,
+    quality_meets_floor,
+    sharegpt_conversations_to_hf_messages,
+    validate_export_sharegpt_row,
 )
-from training.data.select_answers import load_existing_answers
-from training.prompts.ticket_user_prompt import build_messages_from_generic_row
+from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
 from training.train.openai_finetune import estimate_messages_tokens_openai_ft
-from training.zendesk.body_strip import load_body_strip_config
 
 TOKEN_THRESHOLDS: tuple[int, ...] = (1024, 2048, 4096)
 
@@ -104,6 +108,25 @@ def _get_ticket_index_cached(
     return cache[key]
 
 
+def _final_messages_for_sharegpt_row(
+    row: dict[str, Any],
+    platinum: dict[int, Any],
+) -> list[dict[str, str]] | None:
+    """Training HF messages after platinum override, or None if ticket is platinum-excluded."""
+    tid = row.get("ticket_id")
+    if not isinstance(tid, int):
+        return None
+    if is_platinum_excluded(platinum, tid):
+        return None
+    conv = copy.deepcopy(row["conversations"])
+    pr = platinum.get(tid)
+    if pr is not None and not pr.excluded:
+        ideal = getattr(pr, "ideal_response", None)
+        if isinstance(ideal, str) and ideal.strip():
+            apply_platinum_to_conversations(conv, ideal)
+    return sharegpt_conversations_to_hf_messages(conv)
+
+
 def _collect_candidate_generic_rows_for_tokens(
     dataset_dir: Path,
     base_dir: Path,
@@ -112,14 +135,10 @@ def _collect_candidate_generic_rows_for_tokens(
     manifest: dict[str, Any] | None,
     answered_only_no_manifest: bool,
 ) -> tuple[list[dict[str, Any]], str, str | None]:
-    """Same row inclusion as export-sft up to train/val/test split. Returns (rows, source, error)."""
+    """Same row inclusion as export-sft up to train/val/test split. Returns (rows with ``messages``, source, error)."""
     exp_cfg = _try_load_exp_cfg(dataset_dir)
     if exp_cfg is None:
         return [], "", "no valid answer-selection YAML in dataset directory"
-
-    agent_rel = exp_cfg.get("agent_ids_config")
-    if not isinstance(agent_rel, str) or not agent_rel.strip():
-        return [], "", "experiment config missing agent_ids_config"
 
     base = base_dir.resolve()
     as_of: datetime | None = None
@@ -160,27 +179,15 @@ def _collect_candidate_generic_rows_for_tokens(
         return [], "", str(e) if str(e) else "failed to load sft config"
 
     merged: dict[str, Any] = dict(sft_cfg)
-    body_rel = merged.get("body_strip_config", "config/zendesk_body_strip.yaml")
-    if not isinstance(body_rel, str):
-        return [], "", "body_strip_config must be a string path"
-    body_strip_path = (base / body_rel).resolve() if not Path(body_rel).is_absolute() else Path(body_rel).resolve()
-    try:
-        body_cfg = load_body_strip_config(body_strip_path)
-    except Exception as e:
-        return [], "", f"body strip config: {e}"
-
-    y_none = merged.get("y_none")
-    if not isinstance(y_none, str) or not y_none.strip():
-        return [], "", "sft_export: y_none must be a non-empty string"
-
     skip_empty_answered_target = merged.get("skip_empty_answered_target", True)
     if not isinstance(skip_empty_answered_target, bool):
         skip_empty_answered_target = True
 
-    try:
-        system_text = _load_system_prompt(merged, base)
-    except SystemExit as e:
-        return [], "", str(e) if str(e) else "failed to load system prompt"
+    min_quality: MinQuality = "med"
+    if manifest is not None:
+        mq = manifest.get("min_quality")
+        if mq in ("high", "med", "low"):
+            min_quality = mq  # type: ignore[assignment]
 
     bounds: DateWindowBounds | None = None
     if "date_window" in merged and merged["date_window"] is not None:
@@ -188,25 +195,43 @@ def _collect_candidate_generic_rows_for_tokens(
     elif "date_window" in exp_cfg and exp_cfg["date_window"] is not None:
         bounds = parse_date_window_from_config(exp_cfg)
 
-    agent_path = (base / agent_rel).resolve() if not Path(agent_rel).is_absolute() else Path(agent_rel).resolve()
-    try:
-        agent_ids = _load_agent_ids(agent_path)
-    except SystemExit as e:
-        return [], "", str(e) if str(e) else "failed to load agent ids"
+    sharegpt_path = dataset_dir / "sharegpt.jsonl"
+    if not sharegpt_path.is_file():
+        return [], "", f"sharegpt.jsonl not found: {sharegpt_path}"
 
     if not ndjson_path.is_file():
         return [], "", f"tickets NDJSON not found: {ndjson_path}"
 
     ticket_index = _get_ticket_index_cached(ndjson_path, ticket_index_cache)
-    answers_path = dataset_dir / "answers.jsonl"
-    answers_map = load_existing_answers(answers_path)
+    raw_rows = load_sharegpt_rows(sharegpt_path)
+    sharegpt_rows = dedupe_sharegpt_by_ticket_id(raw_rows)
+
+    plat_path = default_platinum_path(base)
+    if manifest is not None:
+        pm = manifest.get("platinum")
+        if isinstance(pm, dict):
+            pp = pm.get("path")
+            if isinstance(pp, str):
+                ppp = Path(pp)
+                if ppp.is_file():
+                    plat_path = ppp.resolve()
+    platinum = load_platinum(plat_path)
 
     built: list[dict[str, Any]] = []
-    for tid, ans in answers_map.items():
+    for row in sharegpt_rows:
+        errs = validate_export_sharegpt_row(row)
+        if errs:
+            return [], "", "invalid sharegpt row ticket_id=%r: %s" % (row.get("ticket_id"), "; ".join(errs))
+
+        tid = row["ticket_id"]
         rec = ticket_index.get(tid)
         if rec is None:
             continue
         if bounds is not None and not ticket_rec_matches_date_window(rec, bounds):
+            continue
+
+        qq = row.get("question_quality")
+        if isinstance(qq, str) and not quality_meets_floor(qq, min_quality):
             continue
 
         t = rec.get("ticket")
@@ -217,39 +242,41 @@ def _collect_candidate_generic_rows_for_tokens(
             if dt_cut > as_of:
                 continue
 
-        ex = _build_generic_row(
-            rec,
-            ans,
-            system_text=system_text,
-            y_none=y_none,
-            body_cfg=body_cfg,
-            agent_ids=agent_ids,
-        )
-        if ex is None:
+        if is_platinum_excluded(platinum, tid):
+            continue
+
+        msgs = _final_messages_for_sharegpt_row(row, platinum)
+        if msgs is None:
             continue
         if (
             skip_empty_answered_target
-            and bool(ex.get("answered"))
-            and not str(ex.get("assistant_target") or "").strip()
+            and bool(row.get("answered"))
+            and not last_assistant_content(msgs).strip()
         ):
             continue
-        if answered_only and not ex["answered"]:
+        if answered_only and not row.get("answered"):
             continue
 
-        t_inner = rec.get("ticket")
-        dt = ticket_datetime_utc(t_inner, "created_at") if isinstance(t_inner, dict) else None
-        ex["__ts__"] = dt
-        built.append(ex)
+        built.append({"messages": msgs, "ticket_id": tid})
 
     if split_mode == "temporal":
-        built = [ex for ex in built if ex.get("__ts__") is not None]
-
-    clean_rows: list[dict[str, Any]] = []
-    for ex in built:
-        clean_rows.append({k: v for k, v in ex.items() if not k.startswith("__")})
+        temporal_ok: list[dict[str, Any]] = []
+        for ex in built:
+            tid2 = ex.get("ticket_id")
+            if not isinstance(tid2, int):
+                continue
+            rec2 = ticket_index.get(tid2)
+            if not isinstance(rec2, dict):
+                continue
+            t_inner = rec2.get("ticket")
+            dt = ticket_datetime_utc(t_inner, "created_at") if isinstance(t_inner, dict) else None
+            if dt is None:
+                continue
+            temporal_ok.append(ex)
+        built = temporal_ok
 
     source = "manifest" if manifest is not None else "config"
-    return clean_rows, source, None
+    return built, source, None
 
 
 def _compute_token_breakdown_for_dataset(
@@ -270,34 +297,18 @@ def _compute_token_breakdown_for_dataset(
     if err is not None:
         return None, err
     enc = tiktoken.get_encoding("o200k_base")
-    counts_a = {t: 0 for t in TOKEN_THRESHOLDS}
-    counts_b = {t: 0 for t in TOKEN_THRESHOLDS}
-    counts_c = {t: 0 for t in TOKEN_THRESHOLDS}
-    counts_d = {t: 0 for t in TOKEN_THRESHOLDS}
+    counts_ingest = {t: 0 for t in TOKEN_THRESHOLDS}
     for row in rows:
-        msgs_a = build_messages_from_generic_row(row, approach="A")
-        msgs_b = build_messages_from_generic_row(row, approach="B")
-        msgs_c = build_messages_from_generic_row(row, approach="C")
-        msgs_d = build_messages_from_generic_row(row, approach="D")
-        na = estimate_messages_tokens_openai_ft(msgs_a, enc)
-        nb = estimate_messages_tokens_openai_ft(msgs_b, enc)
-        nc = estimate_messages_tokens_openai_ft(msgs_c, enc)
-        nd = estimate_messages_tokens_openai_ft(msgs_d, enc)
+        msgs = row.get("messages")
+        if not isinstance(msgs, list):
+            continue
+        n = estimate_messages_tokens_openai_ft(msgs, enc)
         for t in TOKEN_THRESHOLDS:
-            if na > t:
-                counts_a[t] += 1
-            if nb > t:
-                counts_b[t] += 1
-            if nc > t:
-                counts_c[t] += 1
-            if nd > t:
-                counts_d[t] += 1
+            if n > t:
+                counts_ingest[t] += 1
     return {
         "rows_counted": len(rows),
-        "approach_a": {f"gt_{t}": counts_a[t] for t in TOKEN_THRESHOLDS},
-        "approach_b": {f"gt_{t}": counts_b[t] for t in TOKEN_THRESHOLDS},
-        "approach_c": {f"gt_{t}": counts_c[t] for t in TOKEN_THRESHOLDS},
-        "approach_d": {f"gt_{t}": counts_d[t] for t in TOKEN_THRESHOLDS},
+        "ingest": {f"gt_{t}": counts_ingest[t] for t in TOKEN_THRESHOLDS},
         "source": source,
     }, None
 
@@ -319,9 +330,9 @@ def _format_token_breakdown_section_html(
       <h2 class="text-lg font-semibold text-slate-900">Proposed SFT tokens (estimate)</h2>
       <p class="mt-2 text-sm text-slate-600">
         tiktoken <code class="rounded bg-slate-100 px-1 text-xs">o200k_base</code> —
-        full <code class="rounded bg-slate-100 px-1 text-xs">messages</code> (approaches A–D)
-        via <code class="rounded bg-slate-100 px-1 text-xs">estimate_messages_tokens_openai_ft</code>.
-        Rows match export-sft filters (including date window / as-of when set); train/val/test split is not applied.
+        full HF <code class="rounded bg-slate-100 px-1 text-xs">messages</code> produced from
+        <code class="rounded bg-slate-100 px-1 text-xs">sharegpt.jsonl</code> (same filters as export-sft;
+        platinum overrides applied when counting). Train/val/test split is not applied.
         Threshold counts are examples with <span class="font-medium">strictly more</span> than N tokens.
       </p>"""
 
@@ -331,24 +342,18 @@ def _format_token_breakdown_section_html(
     ) -> str:
         if err:
             return (
-                f'<tr><td colspan="5" class="px-3 py-2 text-sm text-red-800">{html.escape(err)}</td></tr>'
+                f'<tr><td colspan="2" class="px-3 py-2 text-sm text-red-800">{html.escape(err)}</td></tr>'
             )
         if bd is None:
-            return '<tr><td colspan="5" class="px-3 py-2 text-center text-slate-500">—</td></tr>'
-        aa = bd["approach_a"]
-        ab = bd["approach_b"]
-        ac = bd["approach_c"]
-        ad = bd["approach_d"]
+            return '<tr><td colspan="2" class="px-3 py-2 text-center text-slate-500">—</td></tr>'
+        ing = bd["ingest"]
         parts: list[str] = []
         for t in TOKEN_THRESHOLDS:
             parts.append(
                 f"""
           <tr>
             <td class="px-3 py-2 font-mono text-xs text-slate-700">&gt; {t}</td>
-            <td class="px-3 py-2 text-right tabular-nums">{aa[f"gt_{t}"]}</td>
-            <td class="px-3 py-2 text-right tabular-nums">{ab[f"gt_{t}"]}</td>
-            <td class="px-3 py-2 text-right tabular-nums">{ac[f"gt_{t}"]}</td>
-            <td class="px-3 py-2 text-right tabular-nums">{ad[f"gt_{t}"]}</td>
+            <td class="px-3 py-2 text-right tabular-nums">{ing[f"gt_{t}"]}</td>
           </tr>"""
             )
         return "\n".join(parts)
@@ -371,10 +376,7 @@ def _format_token_breakdown_section_html(
             <thead>
               <tr class="border-b border-slate-200 text-slate-700">
                 <th class="px-3 py-2 text-left">Threshold</th>
-                <th class="px-3 py-2 text-right">A</th>
-                <th class="px-3 py-2 text-right">B</th>
-                <th class="px-3 py-2 text-right">C</th>
-                <th class="px-3 py-2 text-right">D</th>
+                <th class="px-3 py-2 text-right">Ingest (HF messages)</th>
               </tr>
             </thead>
             <tbody>
@@ -389,10 +391,7 @@ def _format_token_breakdown_section_html(
             <thead>
               <tr class="border-b border-slate-200 text-slate-700">
                 <th class="px-3 py-2 text-left">Threshold</th>
-                <th class="px-3 py-2 text-right">A</th>
-                <th class="px-3 py-2 text-right">B</th>
-                <th class="px-3 py-2 text-right">C</th>
-                <th class="px-3 py-2 text-right">D</th>
+                <th class="px-3 py-2 text-right">Ingest (HF messages)</th>
               </tr>
             </thead>
             <tbody>

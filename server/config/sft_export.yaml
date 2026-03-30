@@ -1,24 +1,25 @@
-# Defaults for `python -m training.data export-sft` (post–stage-4 SFT JSONL).
+# Defaults for `python -m training.data export-sft` (ShareGPT → train/val/test HF messages).
 # Override paths or embed experiment-dir relative paths via CLI.
 
 schema_version: 1
 
-# Instruction prefix for both Approach A (full thread) and B (summary).
+# Optional: hash for manifest metadata when using inline system_prompt below.
+# Ingest already embeds the system turn in sharegpt.jsonl; this file is mainly for
+# skip_empty_answered_target and optional date_window.
 system_prompt_file: config/prompts/sharegpt_system_prompt.txt
 
-# When answers.jsonl has answered: false, use this assistant target (canonical abstention).
-y_none: |
-  I don't have enough context to send a safe, accurate reply. I'll escalate this to a teammate who can review the thread and follow up.
+# Legacy (generic export): abstention target when answered=false — not used when
+# training rows come from sharegpt.jsonl (ingest defines the gpt turn).
+# y_none: |
+#   I don't have enough context...
 
-# Same stripping as stage-2 NDJSON projection (signatures, footers).
-body_strip_config: config/zendesk_body_strip.yaml
+# Legacy: body strip — export-sft no longer loads this; stripping is done in ingest.
+# body_strip_config: config/zendesk_body_strip.yaml
 
-# Skip answered=true rows if the resolved assistant target body is empty.
-# Default is true to prevent Stage 6 training aborts on blank targets.
+# Skip answered=true rows if the last assistant message in HF messages is empty/whitespace.
 skip_empty_answered_target: true
 
 # Optional: only tickets whose ticket.created_at falls in this window (UTC).
-# Same semantics as answer_selection date_window; omit for all labeled tickets.
 # date_window:
 #   field: created_at
 #   from: "2020-01-01"

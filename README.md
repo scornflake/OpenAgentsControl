@@ -35,12 +35,11 @@ Numbered scripts mirror the default pipeline; each `cd`s to `server/` and prefer
 |--------|--------|--------|
 | `1-extract.zsh` | 1 — Zendesk pull | `pull --next-one` or `pull --limit N` if first arg is a positive integer; extra args forwarded |
 | `2-zendesk-to-ndjson.zsh` | 2 — raw JSON → NDJSON | `python -m training.zendesk to-ndjson` |
-| `3-grade-experiment-answers.zsh` | 3 — answer selection | **First arg:** answer-selection YAML (e.g. `config/answer_selection.yaml`). Optional `few` before the config → `--limit` (default 5; override `FEW_LIMIT`) |
+| `3-grade-experiment-answers.zsh` | 3 — answer selection | **First arg:** `configuration.yaml` (e.g. `config/configuration.yaml`). Optional `few` before the config → `--limit` (default 5; override `FEW_LIMIT`). Use `--clean` to reset stage-3 outputs (delegates to `select-answers --clean`) |
 | `3-export-unsloth-data.zsh` | 3 — optional Unsloth JSONL | `export-unsloth-data`; requires `--answered` or `--unanswered` |
-| `3-strip-dropped-answers.zsh` | 3 — cleanup | `strip-dropped-answers` after ticket/answer drift |
 | `4-visualize.zsh` | 4 — HTML report | `visualize-experiment` (pass dataset dir) |
 | `4-compare-processed.zsh` | 4 — dataset diff | `compare-processed --left-dir … --right-dir …` |
-| `5-export-sft.zsh` | 5 — generic SFT JSONL | `export-sft` → `<dataset>/sft/{train,val,test}.jsonl` |
+| `5-export-sft.zsh` | 5 — SFT JSONL (HF `messages`) | `export-sft` reads `<dataset>/sharegpt.jsonl` → `<dataset>/sft/{train,val,test}.jsonl` |
 | `6-train-sft.zsh` | 6 — LoRA SFT | `training.train sft` from `<experiment>/training_config.yaml` |
 | `6-openai-finetune.zsh` | 6b — OpenAI API SFT | **Disabled in-repo** (hard exit); remove the block in the script to enable billing-risk command → `training.train openai-finetune` |
 | `7-export-gguf.zsh` | 7 | `export-gguf` |
@@ -54,9 +53,9 @@ Other: `setup-venv.zsh`, `activate-venv.zsh`, `cli.zsh` (forwards to `python -m 
 
 - `data/raw_zendesk/` — per-ticket JSON + `sync_state.json` (pull)
 - `data/datasets/tickets.ndjson` — stage 2 output (all tickets)
-- `data/datasets/{train,val,test}.ndjson` — **optional** manual shards for external tools; **not** used by `export-sft` (splits come from `tickets.ndjson` + `answers.jsonl`)
-- `data/datasets/{dataset_id}/` — stage 3: `answers.jsonl`, frozen config/prompts, `experiment_summary.md`, etc.
-- `data/datasets/{dataset_id}/sft/{train,val,test}.jsonl` — stage 5; manifest `export_manifest.json`
+- `data/datasets/{train,val,test}.ndjson` — **optional** manual shards for external tools; **not** used by `export-sft`
+- `data/datasets/{dataset_id}/` — ingest: `sharegpt.jsonl` (primary for SFT), `stage_2_audit.jsonl`, frozen `configuration.yaml`/prompts; legacy `answers.jsonl` may remain from older runs until cleaned
+- `data/datasets/{dataset_id}/sft/{train,val,test}.jsonl` — stage 5 (`export-sft`); manifest `export_manifest.json`
 - `data/experiments/{experiment}/` — `training_config.yaml` + `artifacts/` (adapter, checkpoints, optional `gguf/`, `merged-hf/`, `generations/`, …)
 - `data/evaluations/` — stage 10 eval outputs (see `evaluate` / `10-evaluate.zsh`)
 - `data/replay_buffer.jsonl` — optional for `continue-sft --replay`
@@ -104,7 +103,7 @@ Older monolithic layouts: re-run stage 3 if needed, ensure `training_config.yaml
 
 **Stage 2 — NDJSON:** `python -m training.zendesk to-ndjson` → default `data/datasets/tickets.ndjson`. Projection: `config/zendesk_export_fields.yaml`. Or `./2-zendesk-to-ndjson.zsh`.
 
-**Stage 3 — answer selection:** `python -m training.data select-answers` with `config/answer_selection.yaml` (`provider: openai_compat` or `anthropic`; OpenAI-compatible endpoints in `config/openai_endpoints.yaml` from `openai_endpoints.example.yaml`). Or `./3-grade-experiment-answers.zsh config/answer_selection.yaml`.
+**Stage 3 — answer selection:** `python -m training.data select-answers` with `config/configuration.yaml` (`schema_version: 2`, `provider: openai_compat` or `anthropic`; OpenAI-compatible endpoints in `config/openai_endpoints.yaml` from `openai_endpoints.example.yaml`). Reset derived outputs: `select-answers --clean --config …` (or `./3-grade-experiment-answers.zsh --clean …`). Or `./3-grade-experiment-answers.zsh config/configuration.yaml`.
 
 **Stage 5 — SFT JSONL:** `python -m training.data export-sft --dataset-dir data/datasets/<id> --base-dir . --split temporal` (see `--help` for `--approach`, `--as-of`, …). Or `./5-export-sft.zsh data/datasets/<id>`.
 
@@ -127,7 +126,8 @@ python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/e
 
 ## Docs
 
-- [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — NDJSON, answers, SFT JSONL
+- [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — NDJSON, `sharegpt.jsonl`, answers, SFT JSONL; includes a **unittest command** for split/export coverage
+- [docs/training/INGEST_REFACTOR_LEGACY_PATHS.md](docs/training/INGEST_REFACTOR_LEGACY_PATHS.md) — code paths still using `answers.jsonl` for follow-up refactors
 - [docs/training/evaluation.md](docs/training/evaluation.md) — Stage 10 evaluation, judge, platinum ground truth
 - [docs/training/qwen_models.md](docs/training/qwen_models.md) — CUDA / WSL2 / VRAM
 - [docs/features/zendesk.md](docs/features/zendesk.md) — pull, sync, fields

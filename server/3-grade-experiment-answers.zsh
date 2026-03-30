@@ -1,16 +1,16 @@
 #!/usr/bin/env zsh
-# Stage 3 — LLM-assisted selection of the best agent answer per ticket.
-# Runs after stage 2 (tickets.ndjson). See README and config/answer_selection.yaml.
+# Stage 3 — LLM-assisted selection of the best agent answer per ticket (Phase 2).
+# Runs after stage 2 (tickets.ndjson). See README and configuration.yaml.
 #
 # Usage (from server/):
-#   ./3-grade-experiment-answers.zsh <answer_selection_config.yaml> [select-answers args...]
-#       First argument is required: path to answer-selection YAML (passed as --config).
-#   ./3-grade-experiment-answers.zsh few <answer_selection_config.yaml> [extra args...]
+#   ./3-grade-experiment-answers.zsh <configuration.yaml> [select-answers args...]
+#       First argument is required: path to dataset config (passed as --config).
+#   ./3-grade-experiment-answers.zsh few <configuration.yaml> [extra args...]
 #       Small batch: inserts --limit after --config (default N=5).
-#       Override: FEW_LIMIT=10 ./3-grade-experiment-answers.zsh few config/answer_selection.yaml
-#   ./3-grade-experiment-answers.zsh --clean <answer_selection_config.yaml> [extra args...]
-#       Delete answers.jsonl and the sft/ folder for the experiment (prompts for confirmation),
-#       then proceed with grading. Combine with few: --clean few <config>.
+#       Override: FEW_LIMIT=10 ./3-grade-experiment-answers.zsh few config/configuration.yaml
+#   ./3-grade-experiment-answers.zsh --clean [--yes] <configuration.yaml> [extra args...]
+#       Resets stage-3 outputs via python -m training.data select-answers --clean (see --help).
+#       Combine with few: --clean few <config> (add --yes to skip confirmation).
 #
 # With no arguments the script exits with status 1 (config is mandatory).
 #
@@ -21,17 +21,16 @@ cd "$(dirname "$0")" || exit 1
 HERE="$(pwd -P 2>/dev/null || pwd)"
 PY="${HERE}/.venv/bin/python"
 [[ -x "$PY" ]] || PY=python3
-# zsh: $0 inside a function is the function name; keep the script path for messages.
 PROG="$0"
 
 usage() {
-  echo "usage: $PROG <answer_selection_config.yaml> [select-answers args...]" >&2
-  echo "       $PROG few <answer_selection_config.yaml> [select-answers args...]" >&2
-  echo "       $PROG --clean <answer_selection_config.yaml> [select-answers args...]" >&2
-  echo "example: $PROG config/answer_selection.yaml" >&2
-  echo "example: $PROG data/datasets/qwen3.5/answer_selection.yaml --dry-run" >&2
-  echo "example: FEW_LIMIT=10 $PROG few config/answer_selection.yaml" >&2
-  echo "example: $PROG --clean config/answer_selection.yaml" >&2
+  echo "usage: $PROG <configuration.yaml> [select-answers args...]" >&2
+  echo "       $PROG few <configuration.yaml> [select-answers args...]" >&2
+  echo "       $PROG --clean [--yes] <configuration.yaml> [select-answers args...]" >&2
+  echo "example: $PROG config/configuration.yaml" >&2
+  echo "example: $PROG data/datasets/qwen3.5/configuration.yaml --dry-run" >&2
+  echo "example: FEW_LIMIT=10 $PROG few config/configuration.yaml" >&2
+  echo "example: $PROG --clean --yes config/configuration.yaml" >&2
   exit 1
 }
 
@@ -40,19 +39,19 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
 fi
 
 if [[ $# -eq 0 ]]; then
-  echo "$PROG: missing required answer-selection config path (first argument)." >&2
+  echo "$PROG: missing required configuration.yaml path." >&2
   usage
 fi
 
-# Strip --clean from the argument list; handle it before exec-ing Python.
 CLEAN=false
+YES=false
 FILTERED_ARGS=()
 for arg in "$@"; do
-  if [[ "$arg" == "--clean" ]]; then
-    CLEAN=true
-  else
-    FILTERED_ARGS+=("$arg")
-  fi
+  case "$arg" in
+    --clean) CLEAN=true ;;
+    --yes) YES=true ;;
+    *) FILTERED_ARGS+=("$arg") ;;
+  esac
 done
 set -- "${FILTERED_ARGS[@]}"
 
@@ -60,7 +59,7 @@ FEW_MODE=false
 if [[ "${1:-}" == few ]]; then
   shift
   if [[ $# -eq 0 ]]; then
-    echo "$PROG: few mode requires <answer_selection_config.yaml> after 'few'." >&2
+    echo "$PROG: few mode requires <configuration.yaml> after 'few'." >&2
     usage
   fi
   CONFIG="$1"
@@ -76,50 +75,17 @@ if [[ ! -f "$CONFIG" ]]; then
   exit 1
 fi
 
+CMD=( "$PY" -m training.data select-answers )
 if $CLEAN; then
-  EXP_NAME=$("$PY" -c "
-import yaml, sys
-try:
-    cfg = yaml.safe_load(open('$CONFIG', encoding='utf-8'))
-    print(cfg.get('experiment', ''))
-except Exception as e:
-    print('', end='')
-" 2>/dev/null) || true
-
-  if [[ -z "$EXP_NAME" ]]; then
-    echo "$PROG: --clean: could not read 'experiment' key from $CONFIG" >&2
-    exit 1
-  fi
-
-  DATASET_DIR="data/datasets/$EXP_NAME"
-  ANSWERS_FILE="$DATASET_DIR/answers.jsonl"
-  SFT_DIR="$DATASET_DIR/sft"
-
-  TO_DELETE=()
-  [[ -f "$ANSWERS_FILE" ]] && TO_DELETE+=("$ANSWERS_FILE")
-  [[ -d "$SFT_DIR" ]] && TO_DELETE+=("$SFT_DIR/")
-
-  if [[ ${#TO_DELETE[@]} -eq 0 ]]; then
-    echo "$PROG: nothing to clean for experiment '$EXP_NAME' (answers.jsonl and sft/ not found)."
-  else
-    echo "The following will be permanently deleted for experiment '$EXP_NAME':"
-    for item in "${TO_DELETE[@]}"; do
-      echo "  $item"
-    done
-    printf "Proceed? [y/N] "
-    read -r CONFIRM
-    if [[ "${CONFIRM:-}" != [Yy] ]]; then
-      echo "Aborted."
-      exit 0
-    fi
-    [[ -f "$ANSWERS_FILE" ]] && { rm "$ANSWERS_FILE"; echo "  Deleted: $ANSWERS_FILE"; }
-    [[ -d "$SFT_DIR" ]] && { rm -rf "$SFT_DIR"; echo "  Deleted: $SFT_DIR/"; }
-    echo "$PROG: clean complete."
-  fi
+  CMD+=( --clean )
 fi
-
+if $YES; then
+  CMD+=( --yes )
+fi
+CMD+=( --config "$CONFIG" )
 if $FEW_MODE; then
-  exec "$PY" -m training.data select-answers --config "$CONFIG" --limit "${FEW_LIMIT:-5}" "$@"
-else
-  exec "$PY" -m training.data select-answers --config "$CONFIG" "$@"
+  CMD+=( --limit "${FEW_LIMIT:-5}" )
 fi
+CMD+=( "$@" )
+
+exec "${CMD[@]}"

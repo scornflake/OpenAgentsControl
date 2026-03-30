@@ -1,0 +1,75 @@
+"""Tests for ShareGPT export helpers (quality floor, validation)."""
+
+from __future__ import annotations
+
+import unittest
+
+from training.data.sharegpt_sft_export import (
+    quality_meets_floor,
+    sharegpt_conversations_to_hf_messages,
+    validate_export_sharegpt_row,
+)
+
+
+class TestQualityMeetsFloor(unittest.TestCase):
+    def test_med_floor_excludes_low(self) -> None:
+        self.assertFalse(quality_meets_floor("low", "med"))
+        self.assertTrue(quality_meets_floor("med", "med"))
+        self.assertTrue(quality_meets_floor("high", "med"))
+
+    def test_low_floor_includes_low(self) -> None:
+        self.assertTrue(quality_meets_floor("low", "low"))
+
+    def test_high_floor_only_high(self) -> None:
+        self.assertTrue(quality_meets_floor("high", "high"))
+        self.assertFalse(quality_meets_floor("med", "high"))
+        self.assertFalse(quality_meets_floor("low", "high"))
+
+
+class TestValidateExportSharegptRow(unittest.TestCase):
+    def test_valid_row(self) -> None:
+        row = {
+            "conversations": [
+                {"from": "system", "value": "s"},
+                {"from": "human", "value": "h"},
+                {"from": "gpt", "value": "g"},
+            ],
+            "ticket_id": 1,
+            "comment_idx": 0,
+            "answered": True,
+            "question_quality": "high",
+            "question_quality_confidence": "high",
+        }
+        self.assertEqual(validate_export_sharegpt_row(row), [])
+
+    def test_missing_ticket_id(self) -> None:
+        row = {
+            "conversations": [{"from": "system", "value": "s"}],
+            "answered": True,
+            "question_quality": "high",
+            "question_quality_confidence": "high",
+        }
+        errs = validate_export_sharegpt_row(row)
+        self.assertTrue(any("ticket_id" in e for e in errs))
+
+
+class TestConversationsToMessages(unittest.TestCase):
+    def test_maps_roles(self) -> None:
+        conv = [
+            {"from": "system", "value": "sys"},
+            {"from": "human", "value": "u"},
+            {"from": "gpt", "value": "a"},
+        ]
+        msgs = sharegpt_conversations_to_hf_messages(conv)
+        self.assertEqual(
+            msgs,
+            [
+                {"role": "system", "content": "sys"},
+                {"role": "user", "content": "u"},
+                {"role": "assistant", "content": "a"},
+            ],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

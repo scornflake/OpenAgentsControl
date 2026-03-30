@@ -5,10 +5,11 @@ This document is the **field-level** reference for on-disk artifacts used to bui
 **Layout:**
 
 1. [`tickets.ndjson`](#1-ticketsndjson) — stage 2: one Zendesk ticket per line (projected fields).
-2. [`answers.jsonl`](#2-answersjsonl-per-experiment) — stage 4: one labeled row per ticket (subset of tickets), keyed by `ticket_id`.
-3. [Join and label use](#3-join-and-how-labels-map-to-the-thread) — how `comment_idx` relates to `comments[]`.
-4. [Approach A vs B](#4-approach-a-full-thread-vs-approach-b-summary-conditioned) — what differs when you build prompts (see [ticket_answering_methodology.md](ticket_answering_methodology.md) for full detail).
-5. [SFT JSONL (generic export vs training)](#5-sft-jsonl-generic-export-vs-training) — `train.jsonl` / eval files from `export-sft`, then Stage 6 materialization.
+2. [`answers.jsonl`](#2-answersjsonl-per-experiment) — labeling / selection output (append-only; used with `select-answers` and some utilities).
+3. [`sharegpt.jsonl`](#sharegptjsonl-primary-sft-input) — **primary** ingest output for training: ShareGPT turns + `answered` / `question_quality` (Phase 2).
+4. [Join and label use](#3-join-and-how-labels-map-to-the-thread) — how `comment_idx` relates to `comments[]`.
+5. [Approach A vs B](#4-approach-a-full-thread-vs-approach-b-summary-conditioned) — legacy framing for generic rows; ingest emits multi-turn or summarize ShareGPT (see [Approach C.md](Approach%20C.md) / [Approach D.md](Approach%20D.md)).
+6. [SFT JSONL (`export-sft` → training)](#5-sft-jsonl-export-sft--training) — `train.jsonl` / `val.jsonl` / `test.jsonl` with HF **`messages`**, then Stage 6.
 
 Paths below are relative to the **`server/`** directory unless stated otherwise.
 
@@ -104,37 +105,48 @@ Both use the same **`answers.jsonl`** labels; they differ in **what goes into th
 
 Details: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3-three-possible-training--testing-approaches), [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md).
 
+## `sharegpt.jsonl` (primary SFT input)
+
+**Location:** `data/datasets/{dataset_id}/sharegpt.jsonl`.
+
+**Produced by:** ingest / `select-answers` (Phase 2). Each line is one JSON object: ShareGPT **`conversations`** (`system` / `human` / `gpt` turns built in ingest), plus **`ticket_id`**, **`comment_idx`**, **`answered`** (bool), **`question_quality`** (`high` \| `med` \| `low`), and **`question_quality_confidence`**. Text normalization and HTML stripping happen **only** in ingest — not in `export-sft`.
+
 ---
 
-## 5. SFT JSONL (generic export vs training)
+## 5. SFT JSONL (`export-sft` → training)
 
-**Stage 5** (`python -m training.data export-sft`) writes **generic** JSON lines under `server/data/datasets/{dataset_id}/sft/{train,val,test}.jsonl` (see [`export_sft.py`](../../server/training/data/export_sft.py)). Each object includes **`system_prompt`**, **`ticket`**, **`prior_comments`**, **`ticket_summary`**, **`assistant_target`**, **`ticket_id`**, **`comment_idx`**, **`answered`**, etc. There is **no** `messages` field on disk. For `comment_idx >= 1`, **`ticket.description`** is the stripped body of **`comments[0]`** (opening message), not the raw Zendesk description field; **`prior_comments`** lists **`comments[1]` … `comments[comment_idx-1]`** only. For **`comment_idx == 0`**, **`ticket.description`** is the Zendesk field and **`prior_comments`** is empty. If [`platinum.jsonl`](#6-platinum-ground-truth-platinumjsonl) has a row for that `ticket_id`, **`assistant_target`** is set from **`ideal_response`** (after the usual target is built). **`export_manifest.json`** records schema version, optional `ticket_description_projection` / `prior_comments_indices`, and a `platinum` block when the platinum file exists.
+**`export-sft`** (`python -m training.data export-sft`, e.g. `./5-export-sft.zsh <dataset-dir>`) reads **`sharegpt.jsonl`** and the dataset’s **`configuration.yaml`** (for `input` → `tickets.ndjson`, date windows, etc.). It **does not** rebuild prompts from raw Zendesk or run body strip; it only **filters** (platinum exclusions, optional `--answered-only`, **`--min-quality`** defaulting to **`med`** on `question_quality`, optional date / `--as-of`) and **splits** (hash or temporal, default ratios 0.85 / 0.10 / 0.05). It maps ShareGPT turns to Hugging Face chat **`messages`** (`system` / `user` / `assistant`) and writes `server/data/datasets/{dataset_id}/sft/{train,val,test,excluded}.jsonl`. If [`platinum.jsonl`](#6-platinum-ground-truth-platinumjsonl) has a non-excluded row for a ticket, the **last `gpt`** turn is replaced with **`ideal_response`** before emitting `messages`. **`export_manifest.json`** (schema version ≥ 5) records `sharegpt_jsonl`, `min_quality`, splits, skip counts, and optional `platinum`.
 
-**Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads that JSONL and passes **`--approach A|B|C|D`**. It materializes a **`messages`** array per row (three turns for A/B; multi-turn for C/D), then the trainer maps `messages` → templated **`text`**. See [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md).
+**Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads `sft/train.jsonl` (and optional `val.jsonl`). Rows already contain **`messages`**; the trainer uses them **as-is** (the **`approach`** flag in `training_config.yaml` is for **generic** rows without `messages`, or for chat/eval code paths that still materialize from generic shapes).
 
-- **Loss masking:** Cross-entropy on the **assistant** span (gold reply or \(y_{\mathrm{none}}\)); see TRL/Unsloth behavior in that doc.
-- **Inference / eval:** Build prompts with `messages[:-1]` (drop gold assistant) so the model predicts the reply; **`evaluate.py`** builds `messages` from generic rows using the experiment’s `approach`.
+- **Loss masking:** Cross-entropy on the **assistant** span; see [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md).
+- **Inference / eval:** `evaluate.py` uses prebuilt **`messages`** when present on disk.
 
-### Example sketch — generic row (Stage 5)
+### Example sketch — one `train.jsonl` row (current)
 
 ```json
 {
-  "system_prompt": "…",
-  "ticket": { "subject": "…", "tags": [], "description": "<opening = comments[0].body when comment_idx >= 1>" },
-  "prior_comments": [ { "role": "Agent", "public": true, "body": "…" } ],
-  "ticket_summary": "…",
-  "assistant_target": "<normalized reply or y_none>",
+  "messages": [
+    { "role": "system", "content": "…" },
+    { "role": "user", "content": "…" },
+    { "role": "assistant", "content": "…" }
+  ],
   "ticket_id": 1,
   "comment_idx": 2,
-  "answered": true
+  "answered": true,
+  "question_quality": "high",
+  "question_quality_confidence": "high"
 }
 ```
 
-### Example sketch — three-turn `messages` after materialization
+Default output path: `server/data/datasets/{dataset_id}/sft/{train,val,test}.jsonl`. Use `./6-train-sft.zsh <experiment-dir>` so `training_config.yaml` supplies `dataset_dir` and `base_model` (and `approach` for tooling that still expects it).
 
-The same generic row yields different `messages` for A, B, C, or D; wording is fixed in [`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py). Full detail: [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md), [Approach C.md](Approach%20C.md), [Approach D.md](Approach%20D.md).
+### Tests (Phase 4 split / export)
 
-Default output path: `server/data/datasets/{dataset_id}/sft/{train,val,test}.jsonl`. Use `./6-train-sft.zsh <experiment-dir>` so `training_config.yaml` supplies `dataset_dir`, `base_model`, and **`approach`** (passed through as `--approach`).
+From `server/`:  
+`python -m unittest training.tests.test_export_sft training.tests.test_sharegpt_sft_export training.tests.test_export_sft_cli training.tests.test_export_sft_answered_only training.tests.test_export_sft_no_formatting training.tests.test_export_sft_integration training.tests.test_compare_processed -v`
+
+**Legacy:** Older **`export_manifest.json`** (schema version &lt; 5) described generic rows built from `answers.jsonl` + tickets; that path has been removed from `export-sft`. See [INGEST_REFACTOR_LEGACY_PATHS.md](INGEST_REFACTOR_LEGACY_PATHS.md) for tools that still mention `answers.jsonl` for maintenance or follow-up.
 
 ---
 
@@ -142,7 +154,7 @@ Default output path: `server/data/datasets/{dataset_id}/sft/{train,val,test}.jso
 
 **Location:** `server/data/platinum/platinum.jsonl` (relative to `server/`).
 
-**Role:** Optional **manual** gold replies keyed by `ticket_id`. When present, Stage 5 **export-sft** writes `ideal_response` into **`assistant_target`** for that ticket, and Stage 10 still uses platinum as the generation/judge **gold** (aligned when the dataset was exported after curation). Empty or missing file means “no overrides.”
+**Role:** Optional **manual** gold replies keyed by `ticket_id`. When present, **export-sft** applies `ideal_response` to the **last assistant (`gpt`)** turn when emitting HF **`messages`**, and Stage 10 still uses platinum as the generation/judge **gold** (aligned when the dataset was exported after curation). Empty or missing file means “no overrides.”
 
 **Format:** One JSON object per line; **last row per `ticket_id` wins** (same append-only convention as `answers.jsonl`).
 
@@ -153,7 +165,7 @@ Default output path: `server/data/datasets/{dataset_id}/sft/{train,val,test}.jso
 | `rubric_points` | array of strings | Reserved; use `[]` until wired (see [evaluation.md](evaluation.md)). |
 | `updated_at` | string | ISO 8601 timestamp. |
 | `source` | string (optional) | e.g. `manual`, `imported`. |
-| `excluded` | boolean (optional) | If **true**, no generic SFT rows for this `ticket_id` are emitted by **export-sft** (all splits); stage 10 **evaluate** drops matching rows from eval datasets when loading platinum, and **generate-batch** skips those examples. `ideal_response` may be `""`. Does not edit `answers.jsonl`. |
+| `excluded` | boolean (optional) | If **true**, no SFT rows for this `ticket_id` are emitted by **export-sft** (all splits); stage 10 **evaluate** drops matching rows from eval datasets when loading platinum, and **generate-batch** skips those examples. `ideal_response` may be `""`. Does not edit `answers.jsonl` or `sharegpt.jsonl`. |
 
 **Strategy and pipeline behavior:** [evaluation.md](evaluation.md).
 

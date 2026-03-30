@@ -1,10 +1,10 @@
 #!/usr/bin/env zsh
-# Stage 5 — export generic SFT JSONL from a processed dataset (post–stage 3).
-# Joins tickets NDJSON + answers.jsonl; writes approach-neutral train/val/test JSONL under <dataset-dir>/sft/.
+# Stage 5 — export SFT JSONL (HF chat messages) from a processed dataset (post–ingest).
+# Reads sharegpt.jsonl + tickets NDJSON; filters/splits into train/val/test under <dataset-dir>/sft/.
 #
-# Prerequisite: stage 3 completed for the experiment (answers.jsonl).
+# Prerequisite: sharegpt.jsonl present (e.g. after select-answers / ingest Phase 2).
 # Calls: python -m training.data export-sft
-# Docs: README.md, docs/features/zendesk.md
+# Docs: README.md, docs/training/DATA_FORMAT.md
 #
 # Usage: ./5-export-sft.zsh <dataset-dir> [extra export-sft args...]
 # Example: ./5-export-sft.zsh data/datasets/baseline-qwen35-s --split temporal

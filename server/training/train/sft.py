@@ -86,7 +86,7 @@ def main() -> None:
         description=(
             "Continue LoRA SFT from a previous adapter."
             if cont
-            else "Supervised fine-tuning (LoRA) on generic SFT JSONL."
+            else "Supervised fine-tuning (LoRA) on SFT JSONL (HF messages or generic rows + approach)."
         ),
     )
     parser.add_argument("--model", default="meta-llama/Llama-3.1-8B-Instruct", type=str)
@@ -106,7 +106,7 @@ def main() -> None:
         "--data",
         required=not cont,
         type=str,
-        help="Training JSONL (generic Stage-5 schema), e.g. data/experiments/<exp>/sft/train.jsonl",
+        help="Training JSONL: HF messages from export-sft (sharegpt pipeline) or generic rows + --approach",
     )
     parser.add_argument(
         "--new-data",
@@ -118,7 +118,7 @@ def main() -> None:
         "--approach",
         required=True,
         choices=("A", "B", "C", "D"),
-        help="Prompting approach to materialize training messages from generic rows.",
+        help="When rows lack prebuilt messages: approach for generic rows (ignored if messages present).",
     )
     parser.add_argument(
         "--replay",
@@ -333,15 +333,19 @@ def main() -> None:
 
     hf_tok = ensure_hf_tokenizer(model_name_for_tokenizer, tokenizer)
     def _row_to_messages(example: dict[str, object]) -> dict[str, object]:
-        try:
-            msgs = build_messages_from_generic_row(example, approach=args.approach)
-        except ValueError as e:
-            tid = example.get("ticket_id")
-            cidx = example.get("comment_idx")
-            raise SystemExit(
-                f"SFT: invalid generic row for approach {args.approach} "
-                f"(ticket_id={tid!r}, comment_idx={cidx!r}): {e}"
-            ) from e
+        prebuilt = example.get("messages")
+        if isinstance(prebuilt, list) and len(prebuilt) > 0:
+            msgs = prebuilt
+        else:
+            try:
+                msgs = build_messages_from_generic_row(example, approach=args.approach)
+            except ValueError as e:
+                tid = example.get("ticket_id")
+                cidx = example.get("comment_idx")
+                raise SystemExit(
+                    f"SFT: invalid generic row for approach {args.approach} "
+                    f"(ticket_id={tid!r}, comment_idx={cidx!r}): {e}"
+                ) from e
         tid = example.get("ticket_id")
         cidx = example.get("comment_idx")
         ans = example.get("answered")

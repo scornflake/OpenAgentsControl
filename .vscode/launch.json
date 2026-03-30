@@ -11,9 +11,9 @@
       "args": [
         "sft",
         "--data",
-        "${workspaceFolder}/server/data/processed/openai-54mini/sft/train.jsonl",
+        "${workspaceFolder}/server/data/datasets/openai-54mini/sft/train.jsonl",
         "--eval-data",
-        "${workspaceFolder}/server/data/processed/openai-54mini/sft/val.jsonl",
+        "${workspaceFolder}/server/data/datasets/openai-54mini/sft/val.jsonl",
         "--model",
         "Qwen/Qwen3.5-0.8B",
         "--approach",

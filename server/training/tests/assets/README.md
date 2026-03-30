@@ -4,12 +4,12 @@
 
 This file is a **manual copy** of Stage 2 output:
 
-- **Source:** `server/data/processed/tickets.ndjson` (from `python -m training.zendesk to-ndjson …`)
+- **Source:** `server/data/datasets/tickets.ndjson` (from `python -m training.zendesk to-ndjson …`)
 
 Refresh when you need the corpus to reflect a newer Zendesk export:
 
 ```bash
-cp server/data/processed/tickets.ndjson server/training/tests/assets/tickets.ndjson
+cp server/data/datasets/tickets.ndjson server/training/tests/assets/tickets.ndjson
 ```
 
 ## Requirements

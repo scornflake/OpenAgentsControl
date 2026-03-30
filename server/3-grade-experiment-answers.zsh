@@ -14,7 +14,7 @@
 #
 # With no arguments the script exits with status 1 (config is mandatory).
 #
-# Prerequisite: data/processed/tickets.ndjson (e.g. 2-zendesk-to-ndjson).
+# Prerequisite: data/datasets/tickets.ndjson (e.g. 2-zendesk-to-ndjson).
 # Calls: python -m training.data select-answers --config <yaml> ...
 set -euo pipefail
 cd "$(dirname "$0")" || exit 1
@@ -29,7 +29,7 @@ usage() {
   echo "       $PROG few <answer_selection_config.yaml> [select-answers args...]" >&2
   echo "       $PROG --clean <answer_selection_config.yaml> [select-answers args...]" >&2
   echo "example: $PROG config/answer_selection.yaml" >&2
-  echo "example: $PROG data/processed/qwen3.5/answer_selection.yaml --dry-run" >&2
+  echo "example: $PROG data/datasets/qwen3.5/answer_selection.yaml --dry-run" >&2
   echo "example: FEW_LIMIT=10 $PROG few config/answer_selection.yaml" >&2
   echo "example: $PROG --clean config/answer_selection.yaml" >&2
   exit 1
@@ -91,7 +91,7 @@ except Exception as e:
     exit 1
   fi
 
-  DATASET_DIR="data/processed/$EXP_NAME"
+  DATASET_DIR="data/datasets/$EXP_NAME"
   ANSWERS_FILE="$DATASET_DIR/answers.jsonl"
   SFT_DIR="$DATASET_DIR/sft"
 

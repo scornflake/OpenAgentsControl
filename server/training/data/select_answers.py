@@ -5,7 +5,7 @@ reply for use as a training target, or record ``answered: false`` when no agent
 message qualifies. The LLM returns **JSON** matching
 ``training.data.select_answer_schema.SELECT_ANSWER_JSON_SCHEMA`` (enforced by
 the API provider). Results are persisted per-prepared-dataset under
-``data/processed/{experiment}/answers.jsonl`` with frozen config and prompt
+``data/datasets/{experiment}/answers.jsonl`` with frozen config and prompt
 snapshots so runs are reproducible.
 
 Each answer row includes ``answered`` (boolean): ``True`` when the chosen
@@ -91,7 +91,7 @@ def init_prepared_dataset(cfg: dict[str, Any], cfg_path: Path) -> Path:
         cfg["user_prompt_file"]             → <exp_dir>/<basename>
     """
     exp_name: str = cfg["experiment"]
-    out_dir = Path("data/processed") / exp_name
+    out_dir = Path("data/datasets") / exp_name
     out_dir.mkdir(parents=True, exist_ok=True)
 
     frozen_cfg_path = out_dir / cfg_path.name

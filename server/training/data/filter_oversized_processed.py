@@ -1,6 +1,6 @@
 """Drop tickets whose description or any comment body exceeds a token limit (matches stage 2).
 
-Rewrites ``data/processed/tickets.ndjson`` and the given dataset's ``answers.jsonl``.
+Rewrites ``data/datasets/tickets.ndjson`` and the given dataset's ``answers.jsonl``.
 ``tickets.ndjson`` is shared across experiments; other datasets' answers that reference
 removed tickets are unaffected until you export from those folders (those tickets will
 ``skipped_no_ticket``).
@@ -144,7 +144,7 @@ def main() -> None:
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder (e.g. data/processed/openai-4o) with answers.jsonl",
+        help="Processed dataset folder (e.g. data/datasets/openai-4o) with answers.jsonl",
     )
     p.add_argument(
         "--base-dir",

@@ -3,7 +3,7 @@
 This note is based **only** on:
 
 - `server/data/experiments/baseline-qwen35-s/answers.jsonl` (one row per labeled ticket in this export)
-- `server/data/processed/tickets.ndjson` (Zendesk ticket metadata plus ordered `comments[]`)
+- `server/data/datasets/tickets.ndjson` (Zendesk ticket metadata plus ordered `comments[]`)
 
 It is **methodology-first** (data, splits, losses, and evaluation concepts). **Implementation** in this repo: LoRA SFT via Unsloth/TRL ([`server/training/train/sft.py`](../../server/training/train/sft.py), wrapper [`server/6-train-sft.zsh`](../../server/6-train-sft.zsh)); offline comparison uses batch generation and an LLM-as-judge ([`server/training/train/generate_batch.py`](../../server/training/train/generate_batch.py), [`server/training/train/judge.py`](../../server/training/train/judge.py)). Subcommands: [`server/training/train/__main__.py`](../../server/training/train/__main__.py). Continued training uses the same [`sft.py`](../../server/training/train/sft.py) module as `continue-sft` with `--prev-adapter`.
 

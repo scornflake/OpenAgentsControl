@@ -65,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder containing answers.jsonl and answer-selection config YAML (e.g. data/processed/<dataset-id>)",
+        help="Processed dataset folder containing answers.jsonl and answer-selection config YAML (e.g. data/datasets/<dataset-id>)",
     )
     ve.add_argument(
         "--out",
@@ -123,7 +123,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder with answers.jsonl and answer-selection config YAML (e.g. data/processed/<dataset-id>)",
+        help="Processed dataset folder with answers.jsonl and answer-selection config YAML (e.g. data/datasets/<dataset-id>)",
     )
     ex.add_argument(
         "--config",
@@ -203,7 +203,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder with answers.jsonl and answer-selection config YAML (e.g. data/processed/<dataset-id>)",
+        help="Processed dataset folder with answers.jsonl and answer-selection config YAML (e.g. data/datasets/<dataset-id>)",
     )
     eu.add_argument(
         "--out",
@@ -252,7 +252,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder (e.g. data/processed/openai-4o)",
+        help="Processed dataset folder (e.g. data/datasets/openai-4o)",
     )
     fo.add_argument(
         "--base-dir",
@@ -296,7 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder (e.g. data/processed/openai-54mini) with answers.jsonl",
+        help="Processed dataset folder (e.g. data/datasets/openai-54mini) with answers.jsonl",
     )
     sd.add_argument(
         "--base-dir",
@@ -330,13 +330,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--left-dir",
         type=Path,
         required=True,
-        help="Left processed dataset folder (e.g. data/processed/openai-4o)",
+        help="Left processed dataset folder (e.g. data/datasets/openai-4o)",
     )
     cp.add_argument(
         "--right-dir",
         type=Path,
         required=True,
-        help="Right processed dataset folder (e.g. data/processed/openai-54mini)",
+        help="Right processed dataset folder (e.g. data/datasets/openai-54mini)",
     )
     cp.add_argument(
         "--left-label",

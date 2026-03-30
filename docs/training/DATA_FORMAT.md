@@ -16,7 +16,7 @@ Paths below are relative to the **`server/`** directory unless stated otherwise.
 
 ## 1. `tickets.ndjson`
 
-**Location:** `data/processed/tickets.ndjson` (default; override via `to-ndjson --output`).
+**Location:** `data/datasets/tickets.ndjson` (default; override via `to-ndjson --output`).
 
 **Format:** one UTF-8 JSON object per line (NDJSON). Produced from `data/raw_zendesk/{ticket_id}.json` with field projection from [`config/zendesk_export_fields.yaml`](../../server/config/zendesk_export_fields.yaml) (use `--full` to skip projection).
 
@@ -53,7 +53,7 @@ Bodies may contain HTML; **normalization** for training (strip HTML, collapse wh
 
 ## 2. `answers.jsonl` (per experiment)
 
-**Location:** `data/processed/{dataset_id}/answers.jsonl`.
+**Location:** `data/datasets/{dataset_id}/answers.jsonl`.
 
 **Format:** one JSON object per line, **append-only** across resumed runs; last row per `ticket_id` wins when deduplicating (see `select-answers` implementation).
 
@@ -78,7 +78,7 @@ Schema for successful LLM output is defined in [`select_answer_schema.py`](../..
 
 ### Parse-failure stub (`parse_failed: true`)
 
-When the model output cannot be validated, a stub row is still appended for debugging (and the same ticket is listed in `parse_failures.jsonl`). Stub rows include e.g. `parse_failed`, `parse_failure_reason`, `source: "llm_parse_fail"`, nullable `comment_idx` / `answered` / summaries, and raw `llm_response`. These rows **do not** count as mapped labels until a later successful row exists for the same `ticket_id` (see [`server/data/processed/README.md`](../../server/data/processed/README.md)).
+When the model output cannot be validated, a stub row is still appended for debugging (and the same ticket is listed in `parse_failures.jsonl`). Stub rows include e.g. `parse_failed`, `parse_failure_reason`, `source: "llm_parse_fail"`, nullable `comment_idx` / `answered` / summaries, and raw `llm_response`. These rows **do not** count as mapped labels until a later successful row exists for the same `ticket_id` (see [`server/data/datasets/README.md`](../../server/data/datasets/README.md)).
 
 ---
 
@@ -108,7 +108,7 @@ Details: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3
 
 ## 5. SFT JSONL (generic export vs training)
 
-**Stage 5** (`python -m training.data export-sft`) writes **generic** JSON lines under `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl` (see [`export_sft.py`](../../server/training/data/export_sft.py)). Each object includes **`system_prompt`**, **`ticket`**, **`prior_comments`**, **`ticket_summary`**, **`assistant_target`**, **`ticket_id`**, **`comment_idx`**, **`answered`**, etc. There is **no** `messages` field on disk. For `comment_idx >= 1`, **`ticket.description`** is the stripped body of **`comments[0]`** (opening message), not the raw Zendesk description field; **`prior_comments`** lists **`comments[1]` … `comments[comment_idx-1]`** only. For **`comment_idx == 0`**, **`ticket.description`** is the Zendesk field and **`prior_comments`** is empty. If [`platinum.jsonl`](#6-platinum-ground-truth-platinumjsonl) has a row for that `ticket_id`, **`assistant_target`** is set from **`ideal_response`** (after the usual target is built). **`export_manifest.json`** records schema version, optional `ticket_description_projection` / `prior_comments_indices`, and a `platinum` block when the platinum file exists.
+**Stage 5** (`python -m training.data export-sft`) writes **generic** JSON lines under `server/data/datasets/{dataset_id}/sft/{train,val,test}.jsonl` (see [`export_sft.py`](../../server/training/data/export_sft.py)). Each object includes **`system_prompt`**, **`ticket`**, **`prior_comments`**, **`ticket_summary`**, **`assistant_target`**, **`ticket_id`**, **`comment_idx`**, **`answered`**, etc. There is **no** `messages` field on disk. For `comment_idx >= 1`, **`ticket.description`** is the stripped body of **`comments[0]`** (opening message), not the raw Zendesk description field; **`prior_comments`** lists **`comments[1]` … `comments[comment_idx-1]`** only. For **`comment_idx == 0`**, **`ticket.description`** is the Zendesk field and **`prior_comments`** is empty. If [`platinum.jsonl`](#6-platinum-ground-truth-platinumjsonl) has a row for that `ticket_id`, **`assistant_target`** is set from **`ideal_response`** (after the usual target is built). **`export_manifest.json`** records schema version, optional `ticket_description_projection` / `prior_comments_indices`, and a `platinum` block when the platinum file exists.
 
 **Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads that JSONL and passes **`--approach A|B|C|D`**. It materializes a **`messages`** array per row (three turns for A/B; multi-turn for C/D), then the trainer maps `messages` → templated **`text`**. See [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md).
 
@@ -134,7 +134,7 @@ Details: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3
 
 The same generic row yields different `messages` for A, B, C, or D; wording is fixed in [`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py). Full detail: [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md), [Approach C.md](Approach%20C.md), [Approach D.md](Approach%20D.md).
 
-Default output path: `server/data/processed/{dataset_id}/sft/{train,val,test}.jsonl`. Use `./6-train-sft.zsh <experiment-dir>` so `training_config.yaml` supplies `dataset_dir`, `base_model`, and **`approach`** (passed through as `--approach`).
+Default output path: `server/data/datasets/{dataset_id}/sft/{train,val,test}.jsonl`. Use `./6-train-sft.zsh <experiment-dir>` so `training_config.yaml` supplies `dataset_dir`, `base_model`, and **`approach`** (passed through as `--approach`).
 
 ---
 

@@ -21,7 +21,7 @@
 
 - [x] Factor out all OpenAI compatible LLM endpoints to a single file
     - [x] named endpoints, e.g: windows-qwen3.5-9
-    - [x] use those in stage 3 to configure the openapi class/service. Adjust the associated stage 3 config files (in /data/processed/<model name>)
+    - [x] use those in stage 3 to configure the openapi class/service. Adjust the associated stage 3 config files (in /data/datasets/<model name>)
     - [x] use those in stage 10 as well, so that there's one common place to grab openai compatible servers from
 
 ~~- Remove duplicated system message from all training data?~~

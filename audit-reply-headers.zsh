@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # Reply-header audit: tickets with ticket.created_at in 2020 or later (UTC).
-# Writes HTML + plain-text tails under server/data/processed/.
+# Writes HTML + plain-text tails under server/data/datasets/.
 #
 #   ./audit-reply-headers.zsh
 #   ./audit-reply-headers.zsh --patterns on_wrote_medium
@@ -13,6 +13,6 @@ SERVER="$ROOT/server"
 PY="${SERVER}/.venv/bin/python"
 exec "$PY" "$SERVER/scripts/audit_reply_headers.py" \
   --ticket-since 2020-01-01 \
-  --output-html "$SERVER/data/processed/reply_header_audit_2020plus.html" \
-  --output-text "$SERVER/data/processed/reply_header_matches_2020plus.txt" \
+  --output-html "$SERVER/data/datasets/reply_header_audit_2020plus.html" \
+  --output-text "$SERVER/data/datasets/reply_header_matches_2020plus.txt" \
   "$@"

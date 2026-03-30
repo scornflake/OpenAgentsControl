@@ -53,19 +53,19 @@ Other: `setup-venv.zsh`, `activate-venv.zsh`, `cli.zsh` (forwards to `python -m 
 ## Data locations (under `server/`)
 
 - `data/raw_zendesk/` — per-ticket JSON + `sync_state.json` (pull)
-- `data/processed/tickets.ndjson` — stage 2 output (all tickets)
-- `data/processed/{train,val,test}.ndjson` — **optional** manual shards for external tools; **not** used by `export-sft` (splits come from `tickets.ndjson` + `answers.jsonl`)
-- `data/processed/{dataset_id}/` — stage 3: `answers.jsonl`, frozen config/prompts, `experiment_summary.md`, etc.
-- `data/processed/{dataset_id}/sft/{train,val,test}.jsonl` — stage 5; manifest `export_manifest.json`
+- `data/datasets/tickets.ndjson` — stage 2 output (all tickets)
+- `data/datasets/{train,val,test}.ndjson` — **optional** manual shards for external tools; **not** used by `export-sft` (splits come from `tickets.ndjson` + `answers.jsonl`)
+- `data/datasets/{dataset_id}/` — stage 3: `answers.jsonl`, frozen config/prompts, `experiment_summary.md`, etc.
+- `data/datasets/{dataset_id}/sft/{train,val,test}.jsonl` — stage 5; manifest `export_manifest.json`
 - `data/experiments/{experiment}/` — `training_config.yaml` + `artifacts/` (adapter, checkpoints, optional `gguf/`, `merged-hf/`, `generations/`, …)
 - `data/evaluations/` — stage 10 eval outputs (see `evaluate` / `10-evaluate.zsh`)
 - `data/replay_buffer.jsonl` — optional for `continue-sft --replay`
 - `data/eval_cache/judge/` — optional judge cache (evaluate)
 - `models/<repo-name>/` — optional local weights (mostly gitignored)
 
-## Migration: `data/processed/` vs `data/experiments/`
+## Migration: `data/datasets/` vs `data/experiments/`
 
-Processed datasets live under `data/processed/<dataset_id>/`. Training runs live under `data/experiments/<train_name>/` with `dataset_dir` pointing at the processed folder.
+Processed datasets live under `data/datasets/<dataset_id>/`. Training runs live under `data/experiments/<train_name>/` with `dataset_dir` pointing at the processed folder.
 
 Older monolithic layouts: re-run stage 3 if needed, ensure `training_config.yaml` has `dataset_dir` and `base_model`, then stage 5 → 6 as usual.
 
@@ -102,11 +102,11 @@ Older monolithic layouts: re-run stage 3 if needed, ensure `training_config.yaml
 
 **Stage 1 — pull:** `python -m training.zendesk pull` (credentials in `.env`; see [docs/features/zendesk.md](docs/features/zendesk.md)). Or `./1-extract.zsh`.
 
-**Stage 2 — NDJSON:** `python -m training.zendesk to-ndjson` → default `data/processed/tickets.ndjson`. Projection: `config/zendesk_export_fields.yaml`. Or `./2-zendesk-to-ndjson.zsh`.
+**Stage 2 — NDJSON:** `python -m training.zendesk to-ndjson` → default `data/datasets/tickets.ndjson`. Projection: `config/zendesk_export_fields.yaml`. Or `./2-zendesk-to-ndjson.zsh`.
 
 **Stage 3 — answer selection:** `python -m training.data select-answers` with `config/answer_selection.yaml` (`provider: openai_compat` or `anthropic`; OpenAI-compatible endpoints in `config/openai_endpoints.yaml` from `openai_endpoints.example.yaml`). Or `./3-grade-experiment-answers.zsh config/answer_selection.yaml`.
 
-**Stage 5 — SFT JSONL:** `python -m training.data export-sft --dataset-dir data/processed/<id> --base-dir . --split temporal` (see `--help` for `--approach`, `--as-of`, …). Or `./5-export-sft.zsh data/processed/<id>`.
+**Stage 5 — SFT JSONL:** `python -m training.data export-sft --dataset-dir data/datasets/<id> --base-dir . --split temporal` (see `--help` for `--approach`, `--as-of`, …). Or `./5-export-sft.zsh data/datasets/<id>`.
 
 **Stage 6 — train:** `python -m training.train sft --data … --eval-data … --output data/experiments/<exp>/artifacts` or `./6-train-sft.zsh data/experiments/<exp>` (reads `training_config.yaml`, loads `HF_TOKEN` from `.env` for gated models). OOM hints: `--eval-batch 1`, lower `--batch` / `--max-seq` (see script header).
 
@@ -119,7 +119,7 @@ Older monolithic layouts: re-run stage 3 if needed, ensure `training_config.yaml
 **Batch + judge (manual):** set `OPENAI_API_KEY` (and optional `OPENAI_BASE_URL`):
 
 ```bash
-python -m training.train generate-batch --model gpt-4o-mini --test data/processed/<id>/sft/test.jsonl
+python -m training.train generate-batch --model gpt-4o-mini --test data/datasets/<id>/sft/test.jsonl
 python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/experiments/<exp>
 ```
 

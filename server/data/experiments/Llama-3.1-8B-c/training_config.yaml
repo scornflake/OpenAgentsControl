@@ -1,4 +1,4 @@
-dataset_dir: data/processed/openai-54mini
+dataset_dir: data/datasets/openai-54mini
 base_model: meta-llama/Llama-3.1-8B-Instruct
 approach: C
 enable_thinking: false

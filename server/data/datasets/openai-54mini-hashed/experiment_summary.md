@@ -3,7 +3,7 @@
 **Run date**: 2026-03-28 06:06:22 UTC
 **Model**: gpt-5.4-mini
 **Parallel requests**: 20
-**Input**: data/processed/tickets.ndjson
+**Input**: data/datasets/tickets.ndjson
 
 - NDJSON rows: 7646
 - Date window: Created · Jan 1, 2020 onward (UTC)

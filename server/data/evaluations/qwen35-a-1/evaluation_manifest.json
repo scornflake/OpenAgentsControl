@@ -4,7 +4,7 @@
   "run_n": 1,
   "experiment": "qwen35-a",
   "experiment_dir": "/home/neil/Development/ai/support-trainer/server/data/experiments/qwen35-a",
-  "dataset_dir": "/home/neil/Development/ai/support-trainer/server/data/processed/openai-54mini",
+  "dataset_dir": "/home/neil/Development/ai/support-trainer/server/data/datasets/openai-54mini",
   "policy": "val_set",
   "splits_evaluated": [
     "val"
@@ -40,7 +40,7 @@
   "created_at_utc": "2026-03-29T22:36:24Z",
   "config_hash_sha256": "2e5180512355b5c936b094caea80edbd3cdb080befc789f8e893153b0016fe86",
   "training_config": {
-    "dataset_dir": "data/processed/openai-54mini",
+    "dataset_dir": "data/datasets/openai-54mini",
     "base_model": "Qwen/Qwen3.5-0.8B",
     "approach": "A",
     "enable_thinking": false,

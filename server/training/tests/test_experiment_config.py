@@ -19,7 +19,7 @@ class ExperimentConfigTests(unittest.TestCase):
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
-                    dataset_dir: data/processed/demo
+                    dataset_dir: data/datasets/demo
                     base_model: Qwen/Qwen3.5-0.8B
                     approach: C
                     enable_thinking: false
@@ -32,7 +32,7 @@ class ExperimentConfigTests(unittest.TestCase):
             cfg = load_experiment_prompt_config(exp_dir, here=root, label="chat")
 
             self.assertEqual(cfg.dataset_dir, dataset_dir.resolve())
-            self.assertEqual(cfg.dataset_dir_rel, "data/processed/demo")
+            self.assertEqual(cfg.dataset_dir_rel, "data/datasets/demo")
             self.assertEqual(cfg.base_model, "Qwen/Qwen3.5-0.8B")
             self.assertEqual(cfg.approach, "C")
             self.assertFalse(cfg.enable_thinking)
@@ -46,7 +46,7 @@ class ExperimentConfigTests(unittest.TestCase):
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
-                    dataset_dir: data/processed/demo
+                    dataset_dir: data/datasets/demo
                     base_model: Qwen/Qwen3.5-0.8B
                     approach: C
                     """
@@ -67,7 +67,7 @@ class ExperimentConfigTests(unittest.TestCase):
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
-                    dataset_dir: data/processed/demo
+                    dataset_dir: data/datasets/demo
                     approach: C
                     enable_thinking: false
                     """
@@ -87,7 +87,7 @@ class ExperimentConfigTests(unittest.TestCase):
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
-                    dataset_dir: data/processed/demo
+                    dataset_dir: data/datasets/demo
                     base_model: Qwen/Qwen3.5-0.8B
                     approach: C
                     enable_thinking: magic
@@ -108,7 +108,7 @@ class ExperimentConfigTests(unittest.TestCase):
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
-                    dataset_dir: data/processed/demo
+                    dataset_dir: data/datasets/demo
                     base_model: Qwen/Qwen3.5-0.8B
                     approach: C
                     enable_thinking: false
@@ -130,7 +130,7 @@ class ExperimentConfigTests(unittest.TestCase):
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
-                    dataset_dir: data/processed/demo
+                    dataset_dir: data/datasets/demo
                     base_model: Qwen/Qwen3.5-0.8B
                     approach: C
                     enable_thinking: false

@@ -1,6 +1,6 @@
 # Minimal experiment YAML (no extended header). Optional keys: epochs, batch, grad_accum,
 # max_seq, eval_batch, rank, base_load (base load 4bit|non_quantized — see docs/training/terms.md).
-dataset_dir: data/processed/openai-54mini
+dataset_dir: data/datasets/openai-54mini
 base_model: Qwen/Qwen3.5-0.8B  
 approach: B
 enable_thinking: false

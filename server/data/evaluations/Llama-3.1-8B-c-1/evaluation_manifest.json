@@ -4,7 +4,7 @@
   "run_n": 1,
   "experiment": "Llama-3.1-8B-c",
   "experiment_dir": "/home/neil/Development/ai/support-trainer/server/data/experiments/Llama-3.1-8B-c",
-  "dataset_dir": "/home/neil/Development/ai/support-trainer/server/data/processed/openai-54mini",
+  "dataset_dir": "/home/neil/Development/ai/support-trainer/server/data/datasets/openai-54mini",
   "policy": "val_set",
   "splits_evaluated": [
     "val"
@@ -40,7 +40,7 @@
   "created_at_utc": "2026-03-29T22:52:34Z",
   "config_hash_sha256": "e947cdb132f5d195e961f5e1c2c16f387597f470aa181885d60ef5d260cc7963",
   "training_config": {
-    "dataset_dir": "data/processed/openai-54mini",
+    "dataset_dir": "data/datasets/openai-54mini",
     "base_model": "meta-llama/Llama-3.1-8B-Instruct",
     "approach": "C",
     "enable_thinking": false,

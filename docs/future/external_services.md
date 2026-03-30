@@ -40,7 +40,7 @@ LoRA SFT produces a small **adapter** plus tokenizer sidecars; you do not need t
 
 - **OS**: Linux with **NVIDIA drivers** and a **CUDA stack compatible with your PyTorch wheel** (or use a **Docker image** that already matches PyTorch+CUDA, then `pip install` project deps including Unsloth/TRL).
 - **Auth**: **`HF_TOKEN`** for gated models — inject via the provider’s secret/env mechanism; do not commit `.env` or tokens into the image.
-- **Data**: Sync prepared dataset dirs (e.g. `server/data/processed/<dataset_id>/sft/train.jsonl`) and keep **`export_manifest.json`** with the run for traceability.
+- **Data**: Sync prepared dataset dirs (e.g. `server/data/datasets/<dataset_id>/sft/train.jsonl`) and keep **`export_manifest.json`** with the run for traceability.
 - **Artifacts**: Download **`artifacts/adapter/`**, tokenizer files, `training_run.json`, and checkpoints as needed; run **merge / GGUF export** on the same machine or locally if VRAM allows (see [`ticket_answering_methodology.md`](ticket_answering_methodology.md) and repo `README.md`).
 
 If you hit **VRAM limits** on a smaller remote GPU, the same levers apply as locally: lower **`--max-seq`**, reduce **`--batch`**, increase **`--grad-accum`**, use **`--eval-batch 1`** for eval-only OOMs (see comments in [`server/6-train-sft.zsh`](../../server/6-train-sft.zsh)).

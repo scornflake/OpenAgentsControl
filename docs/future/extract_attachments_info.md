@@ -2,9 +2,9 @@
 
 **Status:** design-only (not implemented).
 
-This document describes how to surface **attachment-related metadata** for tickets that **actually appear in training pipelines**—that is, rows in **`answers.jsonl`** (per dataset under `data/processed/<dataset_id>/`), joined to the shared **`tickets.ndjson`** line for the same `ticket_id`. The goal is to relate model behavior and labels to **images/files** the text-only reply model does not see as pixels (HTML reports, optional dataset diffs, downstream analysis).
+This document describes how to surface **attachment-related metadata** for tickets that **actually appear in training pipelines**—that is, rows in **`answers.jsonl`** (per dataset under `data/datasets/<dataset_id>/`), joined to the shared **`tickets.ndjson`** line for the same `ticket_id`. The goal is to relate model behavior and labels to **images/files** the text-only reply model does not see as pixels (HTML reports, optional dataset diffs, downstream analysis).
 
-**Note on “stage” numbers:** different docs and scripts use different indices (e.g. root [README.md](../../README.md) calls `select-answers` stage 3; [data/processed/README.md](../../server/data/processed/README.md) uses stage 4 for `visualize-experiment` and stage 5 for `export-sft`; [DATA_FORMAT.md](../training/DATA_FORMAT.md) labels `answers.jsonl` as stage 4 in its table). Prefer **command names** below over a single global stage id.
+**Note on “stage” numbers:** different docs and scripts use different indices (e.g. root [README.md](../../README.md) calls `select-answers` stage 3; [data/datasets/README.md](../../server/data/datasets/README.md) uses stage 4 for `visualize-experiment` and stage 5 for `export-sft`; [DATA_FORMAT.md](../training/DATA_FORMAT.md) labels `answers.jsonl` as stage 4 in its table). Prefer **command names** below over a single global stage id.
 
 **Context:** Gold agent replies in `comments[].body` often say “see attached screenshot” while files live in `comments[].attachments`. [ticket_answering_methodology.md §4–5](../training/ticket_answering_methodology.md) notes that **abstention** is appropriate when evidence is missing from text; attachment stats help **measure** how often that situation occurs.
 
@@ -44,7 +44,7 @@ Full **answer row** fields (`ticket_id`, `comment_idx`, `comment_id`, `answered`
 
 ## Pipeline placement (commands, not a single stage id)
 
-**When:** After **`select-answers`** has produced `answers.jsonl` for a dataset (see [data/processed/README.md](../../server/data/processed/README.md)).
+**When:** After **`select-answers`** has produced `answers.jsonl` for a dataset (see [data/datasets/README.md](../../server/data/datasets/README.md)).
 
 **Compute:** pure extraction (no LLM): for each `answers.jsonl` row, resolve `ticket_id` → line in `tickets.ndjson`, validate `comment_idx` in range, walk `comments[]` and attachment arrays.
 

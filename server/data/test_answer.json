@@ -1,0 +1,14 @@
+{
+    "ticket_id": 67207,
+    "comment_id": 1438623531691,
+    "comment_idx": 1,
+    "answered": false,
+    "llm_response": "{\"answered\":false,\"comment_idx\":1,\"confidence\":\"high\",\"reasoning\":\"The only allowlisted agent reply asks for a screenshot and a driver clarification, which is information gathering rather than a resolution.\",\"ticket_summary\":\"I'm using the newest version of iShowU Instant on Mojave and my recordings have no audio even after reinstalling and restarting, so I need help fixing sound capture.\",\"comments_summary\":\"I asked for a screenshot of the settings and whether the new SWB Audio Driver was being used, then the customer found the issue was eqMac claiming the audio driver and said turning it off lets iShowU work again.\",\"product\":\"iShowU Instant\"}",
+    "confidence": "high",
+    "source": "llm",
+    "model": "gpt-5.4-mini",
+    "reasoning": "The only allowlisted agent reply asks for a screenshot and a driver clarification, which is information gathering rather than a resolution.",
+    "ticket_summary": "I'm using the newest version of iShowU Instant on Mojave and my recordings have no audio even after reinstalling and restarting, so I need help fixing sound capture.",
+    "comments_summary": "I asked for a screenshot of the settings and whether the new SWB Audio Driver was being used, then the customer found the issue was eqMac claiming the audio driver and said turning it off lets iShowU work again.",
+    "created_at": "2026-03-29T19:40:03.572141+00:00"
+}

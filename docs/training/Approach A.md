@@ -16,7 +16,7 @@ The gold agent message at `comments[comment_idx]` appears **only** in the **assi
 ## Inputs (data pipeline)
 
 1. **`tickets.ndjson`** — Zendesk tickets with `ticket` + chronological `comments[]` (see [DATA_FORMAT.md](DATA_FORMAT.md)).
-2. **`data/processed/<dataset_id>/answers.jsonl`** — One label row per ticket (subset): `ticket_id`, `comment_idx`, `answered`, `ticket_summary`, etc. For Approach A, the **user** prompt is built from **`ticket.description`** (opening) + **`prior_comments`** (follow-on thread) as projected by Stage 5; `ticket_summary` is stored on the row but **not** used in the Approach A user string.
+2. **`data/datasets/<dataset_id>/answers.jsonl`** — One label row per ticket (subset): `ticket_id`, `comment_idx`, `answered`, `ticket_summary`, etc. For Approach A, the **user** prompt is built from **`ticket.description`** (opening) + **`prior_comments`** (follow-on thread) as projected by Stage 5; `ticket_summary` is stored on the row but **not** used in the Approach A user string.
 3. **Stage 5** — `./5-export-sft.zsh <dataset-dir>` runs `export-sft`, which joins NDJSON + `answers.jsonl`, applies body strip / filters, assigns train/val/test, and writes **generic** JSONL under `<dataset_dir>/sft/`. Export is **approach-neutral** (same file can be trained as A or B).
 4. **Shared config** — System prompt from `config/sft_export.yaml` (`system_prompt_file`, default `config/prompts/sft_system.txt`), abstention text `y_none` when `answered == false`, body-strip settings, etc.
 
@@ -54,4 +54,4 @@ To avoid train/serve skew, at run time build the **same** user string shape: sys
 
 ## Example experiment in this repo
 
-`server/data/experiments/qwen35-a/training_config.yaml` — `approach: A` with `dataset_dir: data/processed/openai-54mini`. The dataset name does **not** define the approach; **`approach: A` in `training_config.yaml`** does.
+`server/data/experiments/qwen35-a/training_config.yaml` — `approach: A` with `dataset_dir: data/datasets/openai-54mini`. The dataset name does **not** define the approach; **`approach: A` in `training_config.yaml`** does.

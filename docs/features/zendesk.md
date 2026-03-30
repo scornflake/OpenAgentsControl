@@ -22,7 +22,7 @@ Shell wrappers live in `server/`; they prefer `server/.venv/bin/python` when pre
 | **5** | Join tickets NDJSON + `answers.jsonl` → train/val/test JSONL | [`5-export-sft.zsh`](../../server/5-export-sft.zsh) | `python -m training.data export-sft` — if you omit `--answered-only`, the script passes it by default |
 | **6** | LoRA SFT (local GPU) | [`6-train-sft.zsh`](../../server/6-train-sft.zsh) | `python -m training.train sft` — reads `<experiment-dir>/training_config.yaml`, uses `<dataset_dir>/sft/{train,val}.jsonl` |
 
-Stage **3** writes under `data/processed/<experiment>/`: frozen answer-selection YAML, prompt copies, `answers.jsonl`, and related artifacts (see `select_answers.py`).
+Stage **3** writes under `data/datasets/<experiment>/`: frozen answer-selection YAML, prompt copies, `answers.jsonl`, and related artifacts (see `select_answers.py`).
 
 **Also:** `python -m training.zendesk list-agents` — dump user ids/names for [`config/zendesk_author_ids.yaml`](../../server/config/zendesk_author_ids.yaml).
 
@@ -67,7 +67,7 @@ python -m training.zendesk pull [--data-dir data/raw_zendesk] [--since-id TICKET
 ## `to-ndjson`
 
 ```text
-python -m training.zendesk to-ndjson [--data-dir data/raw_zendesk] [--output data/processed/tickets.ndjson]
+python -m training.zendesk to-ndjson [--data-dir data/raw_zendesk] [--output data/datasets/tickets.ndjson]
                                [--full] [--fields-config …] [--authors-config …] [--validate-agent-authors]
                                [--body-strip-config …] [--body-strip-verbose] [--max-field-tokens N]
 ```
@@ -98,7 +98,7 @@ Train/val/test splits for SFT are produced by **`export-sft`** (hash or temporal
 
 ## Gitignore
 
-Raw exports and large processed artifacts are ignored — see [`.gitignore`](../../.gitignore) (`server/data/raw_zendesk/`, `server/data/processed/`, experiment artifacts, `.env`).
+Raw exports and large processed artifacts are ignored — see [`.gitignore`](../../.gitignore) (`server/data/raw_zendesk/`, `server/data/datasets/`, experiment artifacts, `.env`).
 
 ---
 

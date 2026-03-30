@@ -25,7 +25,7 @@ drop_non_agent_fallback_rows: false
 system_prompt_file: select_answer_system.txt
 user_prompt_file: select_answer_user.txt
 
-input: data/processed/tickets.ndjson
+input: data/datasets/tickets.ndjson
 
 agent_ids_config: config/zendesk_author_ids.yaml
 

@@ -3,7 +3,7 @@
 # Reads <dataset-dir>/answers.jsonl + frozen answer_selection.yaml input tickets path.
 #
 # Usage: ./3-export-unsloth-data.zsh <dataset-dir> (--answered|--unanswered) [extra export-unsloth-data args...]
-# Example: ./3-export-unsloth-data.zsh data/processed/openai-54mini --answered
+# Example: ./3-export-unsloth-data.zsh data/datasets/openai-54mini --answered
 set -euo pipefail
 cd "$(dirname "$0")" || exit 1
 HERE="$(pwd -P 2>/dev/null || pwd)"
@@ -12,7 +12,7 @@ PY="${HERE}/.venv/bin/python"
 
 if [[ $# -lt 1 ]]; then
   echo "Usage: ${0:t} <dataset-dir> (--answered|--unanswered) [export-unsloth-data args...]" >&2
-  echo "Example: ${0:t} data/processed/openai-54mini --answered" >&2
+  echo "Example: ${0:t} data/datasets/openai-54mini --answered" >&2
   exit 2
 fi
 

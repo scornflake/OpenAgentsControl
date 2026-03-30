@@ -7,7 +7,7 @@
 # Docs: README.md, docs/features/zendesk.md
 #
 # Usage: ./5-export-sft.zsh <dataset-dir> [extra export-sft args...]
-# Example: ./5-export-sft.zsh data/processed/baseline-qwen35-s --split temporal
+# Example: ./5-export-sft.zsh data/datasets/baseline-qwen35-s --split temporal
 set -euo pipefail
 cd "$(dirname "$0")" || exit 1
 HERE="$(pwd -P 2>/dev/null || pwd)"
@@ -16,7 +16,7 @@ PY="${HERE}/.venv/bin/python"
 
 if [[ $# -lt 1 ]]; then
   echo "Usage: ${0:t} <dataset-dir> [export-sft args...]" >&2
-  echo "Example: ${0:t} data/processed/baseline-qwen35-s --split temporal" >&2
+  echo "Example: ${0:t} data/datasets/baseline-qwen35-s --split temporal" >&2
   exit 2
 fi
 

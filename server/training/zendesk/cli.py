@@ -101,8 +101,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ndj.add_argument(
         "--output",
-        default="data/processed/tickets.ndjson",
-        help="Output NDJSON path (default: data/processed/tickets.ndjson)",
+        default="data/datasets/tickets.ndjson",
+        help="Output NDJSON path (default: data/datasets/tickets.ndjson)",
     )
     ndj.add_argument(
         "--full",

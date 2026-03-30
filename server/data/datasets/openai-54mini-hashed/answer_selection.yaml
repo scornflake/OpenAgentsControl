@@ -4,14 +4,14 @@
 
 schema_version: 1
 
-experiment: qwen3.5
+experiment: openai-54mini
 
 provider: openai_compat
 
 # OpenAI-compatible API provider (e.g. LM Studio, vLLM, Ollama)
 # To use, change `provider: openai_compat` above and uncomment the block below.
 openai_compat:
-  endpoint: windows-qwen3.5-9
+  endpoint: openai-54mini
 
 generation:
   temperature: 0.1
@@ -20,7 +20,7 @@ generation:
 system_prompt_file: select_answer_system.txt
 user_prompt_file: select_answer_user.txt
 
-input: data/processed/tickets.ndjson
+input: data/datasets/tickets.ndjson
 
 agent_ids_config: config/zendesk_author_ids.yaml
 

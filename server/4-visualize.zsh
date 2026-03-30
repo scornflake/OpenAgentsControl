@@ -4,8 +4,8 @@
 # Run after 3-grade-experiment-answers when you want report.html.
 #
 # Usage: ./4-visualize.zsh <dataset-dir> [optional args for visualize-experiment...]
-# Example: ./4-visualize.zsh data/processed/baseline-qwen35
-# Example: ./4-visualize.zsh data/processed/baseline-qwen35 --no-metadata
+# Example: ./4-visualize.zsh data/datasets/baseline-qwen35
+# Example: ./4-visualize.zsh data/datasets/baseline-qwen35 --no-metadata
 #
 # Calls: python -m training.data visualize-experiment --dataset-dir ...
 set -euo pipefail
@@ -16,7 +16,7 @@ PY="${HERE}/.venv/bin/python"
 
 if [[ -z "${1:-}" ]]; then
   echo "Usage: ${0:t} <dataset-dir> [optional args...]" >&2
-  echo "Example: ${0:t} data/processed/baseline-qwen35" >&2
+  echo "Example: ${0:t} data/datasets/baseline-qwen35" >&2
   exit 1
 fi
 

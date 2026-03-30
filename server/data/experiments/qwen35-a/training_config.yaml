@@ -43,7 +43,7 @@
 #   docs/training/qwen_models.md, terms.md.
 # =============================================================================
 
-dataset_dir: data/processed/openai-54mini
+dataset_dir: data/datasets/openai-54mini
 # base_model: Qwen/Qwen3.5-9B  # Doesn't fit on 3090
 # base_model: Qwen/Qwen3.5-4B  # Good, but slower to train
 base_model: Qwen/Qwen3.5-0.8B  # Lets see if it works, at all

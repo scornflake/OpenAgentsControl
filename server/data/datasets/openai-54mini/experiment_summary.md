@@ -1,9 +1,9 @@
-# Experiment: qwen3.5
+# Experiment: openai-54mini
 
-**Run date**: 2026-03-29 21:04:35 UTC
-**Model**: unsloth/qwen3.5-9b
-**Parallel requests**: 1
-**Input**: data/processed/tickets.ndjson
+**Run date**: 2026-03-29 19:44:13 UTC
+**Model**: gpt-5.4-mini
+**Parallel requests**: 20
+**Input**: data/datasets/tickets.ndjson
 
 - NDJSON rows: 7646
 - Date window: Created · Jan 1, 2020 onward (UTC)
@@ -12,28 +12,26 @@
 ## Stats
 
 - Total tickets: 3676
-- Mapped (this run): 3632
+- Mapped (this run): 3635
 - Mapped (previous runs): 0
-- LLM-selected (all tickets with agent comments): 3632
-- Not answered (no gold comment, LLM): 1550
+- LLM-selected (all tickets with agent comments): 3635
+- Not answered (no gold comment, LLM): 1247
 - Skipped (no agent comments): 41
 - Parse failures (this run): 0
 - API failures (this run): 0
 - Dropped (non-agent fallback rows): 0
-- Retry attempts (provider): 0
+- Retry attempts (provider): 2
 - Rate-limit events (provider): 0
-- Pacing wait seconds (provider): 0.00
-- Backoff sleep seconds (provider): 0.00
-
-- Excluded (already in parse_failures.jsonl): 3
+- Pacing wait seconds (provider): 10071.72
+- Backoff sleep seconds (provider): 2.14
 
 ## Confidence breakdown
 
 _(High / medium / low counts include only tickets in the configured date window.)_
 
-- High: 3629
-- Medium: 1
-- Low: 2 (review recommended)
+- High: 3572
+- Medium: 63
+- Low: 0 (review recommended)
 
 ## Prompt used
 

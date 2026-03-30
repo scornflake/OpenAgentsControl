@@ -50,7 +50,7 @@ You must supply a **problem summary** produced the same way you expect in produc
 
 ## Example experiment in this repo
 
-`server/data/experiments/qwen35-b/training_config.yaml` — `approach: B` with `dataset_dir: data/processed/openai-4o`. The dataset id does **not** define B; **`approach: B`** in `training_config.yaml` does.
+`server/data/experiments/qwen35-b/training_config.yaml` — `approach: B` with `dataset_dir: data/datasets/openai-4o`. The dataset id does **not** define B; **`approach: B`** in `training_config.yaml` does.
 
 ## When to prefer B vs A
 

@@ -3,20 +3,20 @@ description: After Stage 2 (to-ndjson) or editing processed tickets.ndjson, sync
 globs:
   - server/2-zendesk-to-ndjson.zsh
   - server/training/zendesk/to_ndjson.py
-  - server/data/processed/tickets.ndjson
+  - server/data/datasets/tickets.ndjson
 alwaysApply: false
 ---
 
 # `tickets.ndjson` → test asset
 
-[`server/data/processed/tickets.ndjson`](server/data/processed/tickets.ndjson) is Stage 2 output (`2-zendesk-to-ndjson.zsh` / `python -m training.zendesk to-ndjson`). [`server/training/tests/assets/tickets.ndjson`](server/training/tests/assets/tickets.ndjson) is a **manual copy** used by integration tests (see [`server/training/tests/assets/README.md`](server/training/tests/assets/README.md)).
+[`server/data/datasets/tickets.ndjson`](server/data/datasets/tickets.ndjson) is Stage 2 output (`2-zendesk-to-ndjson.zsh` / `python -m training.zendesk to-ndjson`). [`server/training/tests/assets/tickets.ndjson`](server/training/tests/assets/tickets.ndjson) is a **manual copy** used by integration tests (see [`server/training/tests/assets/README.md`](server/training/tests/assets/README.md)).
 
 When Stage 2 **regenerates** this file, or you edit processed NDJSON in a way that should be reflected in tests:
 
 1. **Copy** the fixture from the same source the README uses:
 
    ```bash
-   cp server/data/processed/tickets.ndjson server/training/tests/assets/tickets.ndjson
+   cp server/data/datasets/tickets.ndjson server/training/tests/assets/tickets.ndjson
    ```
 
 2. **Run** tests that depend on the asset, at minimum (from `server/`):

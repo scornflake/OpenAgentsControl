@@ -2,7 +2,7 @@
 
 Output root for **stage 6+ training runs** (LoRA SFT and exports).
 
-Stage 3 answer selection + stage 5 export operate on `server/data/processed/<dataset_id>/`.
+Stage 3 answer selection + stage 5 export operate on `server/data/datasets/<dataset_id>/`.
 Each training run is configured via `training_config.yaml` inside this experiment directory.
 
 ## Subfolders (experiments)

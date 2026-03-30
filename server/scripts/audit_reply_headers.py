@@ -356,7 +356,7 @@ def main() -> int:
     ap.add_argument(
         "--input",
         type=Path,
-        default=_SERVER_ROOT / "data/processed/tickets.ndjson",
+        default=_SERVER_ROOT / "data/datasets/tickets.ndjson",
         help="Path to tickets.ndjson",
     )
     ap.add_argument(
@@ -368,13 +368,13 @@ def main() -> int:
     ap.add_argument(
         "--output-html",
         type=Path,
-        default=_SERVER_ROOT / "data/processed/reply_header_audit.html",
+        default=_SERVER_ROOT / "data/datasets/reply_header_audit.html",
         help="Write HTML report",
     )
     ap.add_argument(
         "--output-text",
         type=Path,
-        default=_SERVER_ROOT / "data/processed/reply_header_matches.txt",
+        default=_SERVER_ROOT / "data/datasets/reply_header_matches.txt",
         help="Write plain-text tails only",
     )
     ap.add_argument(

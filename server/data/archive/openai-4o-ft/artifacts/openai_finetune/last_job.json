@@ -2,7 +2,7 @@
   "schema_version": 1,
   "created_at": "2026-03-26T23:07:12.065094+00:00",
   "experiment_dir": "/home/neil/Development/ai/support-trainer/server/data/experiments/openai-4o-ft",
-  "dataset_dir": "/home/neil/Development/ai/support-trainer/server/data/processed/openai-4o",
+  "dataset_dir": "/home/neil/Development/ai/support-trainer/server/data/datasets/openai-4o",
   "training_file_id": "file-KrghxkK9WLi8rwf9qFTrwW",
   "validation_file_id": "file-47QufhCeHtfXcqv4ex5WKx",
   "base_model": "gpt-4.1-mini-2025-04-14",

@@ -30,7 +30,7 @@ _BODY_STRIP_CONFIG = _HERE.parents[1] / "config" / "zendesk_body_strip.yaml"
 _MIN_NONEMPTY_LINES = 3000
 
 _FAIL_COPY_MSG = (
-    "Copy server/data/processed/tickets.ndjson to "
+    "Copy server/data/datasets/tickets.ndjson to "
     "server/training/tests/assets/tickets.ndjson "
     f"(must be at least {_MIN_NONEMPTY_LINES} non-empty lines)."
 )

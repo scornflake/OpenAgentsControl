@@ -59,7 +59,7 @@ if cfg.get('precision') is not None:
 " "$train_cfg"
 
 # training_config.yaml fields (minimal):
-# - dataset_dir: path to data/processed/<dataset_id> (relative to server/ is ok)
+# - dataset_dir: path to data/datasets/<dataset_id> (relative to server/ is ok)
 # - base_model: Hugging Face model id passed to `training.train sft --model`
 # - approach: prompt mode (A|B|C|D) used to materialize messages from generic SFT rows
 # - write_sharegpt: optional true|false — pass --write-sharegpt / --no-write-sharegpt (omit for approach defaults: C/D write audit JSONL)

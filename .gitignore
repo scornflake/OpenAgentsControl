@@ -9,10 +9,10 @@ server/data/raw_zendesk/
 
 # Processed pipeline outputs — track per-model dir (answers.jsonl, yaml, prompts, etc.)
 # but not sft/ (large train/val/test jsonl and export artifacts)
-server/data/processed/*
-!server/data/processed/*/
-!server/data/processed/*/**
-server/data/processed/*/sft/
+server/data/datasets/*
+!server/data/datasets/*/
+!server/data/datasets/*/**
+server/data/datasets/*/sft/
 
 # Python
 .venv

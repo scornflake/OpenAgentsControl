@@ -1,0 +1,50 @@
+[
+  {
+    "id": "basic_html",
+    "input": "<p>Hello,</p><p>I need help with my account.</p>",
+    "contains": ["Hello,", "I need help with my account."],
+    "not_contains": ["<p>", "</p>"]
+  },
+  {
+    "id": "html_entities",
+    "input": "Hello &amp; goodbye &nbsp; end",
+    "contains": ["Hello & goodbye", "end"],
+    "not_contains": ["&amp;", "&nbsp;"]
+  },
+  {
+    "id": "br_tags",
+    "input": "Line one<br>Line two<br/>Line three",
+    "contains": ["Line one", "Line two", "Line three"],
+    "not_contains": ["<br>", "<br/>"]
+  },
+  {
+    "id": "script_style_removed",
+    "input": "<p>Real content</p><script>alert('xss')</script><style>.x{color:red}</style>",
+    "contains": ["Real content"],
+    "not_contains": ["<script>", "alert", "<style>", "color:red"]
+  },
+  {
+    "id": "plain_text_unchanged",
+    "input": "Just plain text with no HTML at all.",
+    "contains": ["Just plain text with no HTML at all."],
+    "not_contains": []
+  },
+  {
+    "id": "empty",
+    "input": "",
+    "contains": [],
+    "not_contains": []
+  },
+  {
+    "id": "malformed_html",
+    "input": "<p>Unclosed paragraph <b>bold<em>nested</p>",
+    "contains": ["Unclosed paragraph", "bold", "nested"],
+    "not_contains": ["<p>", "<b>", "<em>"]
+  },
+  {
+    "id": "crlf_normalised",
+    "input": "Line one\r\nLine two\r\nLine three",
+    "contains": ["Line one", "Line two", "Line three"],
+    "not_contains": ["\r\n"]
+  }
+]

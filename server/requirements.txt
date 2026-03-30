@@ -1,5 +1,21 @@
 # Training / eval stack (Unsloth, Zendesk deps, etc.).
 # SFT expects Unsloth + NVIDIA CUDA (e.g. WSL2 on Windows). See README.
+#
+# Ingest normalizer deps (training.ingest):
+#   talon — quoted-reply / signature stripping; requires lxml, html5lib, scikit-learn, scipy.
+#           cchardet build fails on many Linux envs; _talon.py injects a charset_normalizer shim.
+#   presidio-analyzer / presidio-anonymizer — PII detection+redaction (Microsoft Presidio).
+#           On first use AnalyzerEngine downloads en_core_web_lg (~400 MB) if absent.
+#   spacy — NER backend for Presidio.
+talon>=1.4.4
+lxml>=5.0.0
+html5lib>=1.1
+scikit-learn>=1.0.0
+scipy>=1.10.0
+cssselect>=1.2.0
+presidio-analyzer>=2.2.0
+presidio-anonymizer>=2.2.0
+spacy>=3.7.0
 unsloth>=2025.12.0
 trl>=0.9.0
 fastapi

@@ -88,6 +88,16 @@ pipeline:
     - "**Follow Us for Updates**"
     - "Best Regards,"
     - "Virus-free.www.avg.com" # AVG antivirus footer appended by email scanner
+    # ingest_refactor_substring_markers_followup (2026-03): marketing / client footers & quoted tails
+    - "Unsubscribe from this list"
+    - "________________________________" # long underscore divider (footer window only)
+    - "-----Original Message-----"
+    - "Get Outlook for iOS"
+    - "Get Outlook for Android"
+    - "Sent from Yahoo Mail for iPhone"
+    - "Sent with Proton"
+    - "Confidentiality Notice:"
+    - "Sent from the all new AOL app"
   # Must match violations.tail_lines_footer (footer substring + Follow Us footer scan share this window).
   footer_substring_last_lines: 8
 

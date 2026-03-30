@@ -44,7 +44,7 @@ class StripJsonlTests(unittest.TestCase):
             ],
             "ticket_id": 42,
             "ticket_prompt": "x",
-            "approach": "A",
+            "approach": "multi-turn",
         }
         out = strip_jsonl_line_to_openai(row, line_no=1)
         self.assertEqual(out, {"messages": row["messages"]})

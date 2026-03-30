@@ -2,7 +2,7 @@
 
 Definitive description of **Approach D** in this repo: **multi-turn** chat formatting with the same **facts** as Approach B (subject, tags, `ticket_summary`), split across two **user** turns before the gold assistant reply.
 
-See also: [Approach B.md](Approach%20B.md), [Approach C.md](Approach%20C.md), [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md), [DATA_FORMAT.md](DATA_FORMAT.md).
+See also: [historical-approach-b-summary.md](historical-approach-b-summary.md), [multi-turn-generic-row.md](multi-turn-generic-row.md), [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md), [DATA_FORMAT.md](DATA_FORMAT.md).
 
 ## What Approach D means
 
@@ -17,12 +17,12 @@ This preserves the same string content as Approach B’s single user blob, but a
 
 ## Training step (Stage 6)
 
-- `training_config.yaml` sets `approach: D`.
-- `./6-train-sft.zsh` passes `--approach D` to `python -m training.train sft`.
+- `training_config.yaml` sets **`approach: summarize`** (legacy alias **`D`** is still accepted).
+- `./6-train-sft.zsh` passes that value through as **`--approach`** to `python -m training.train sft`.
 
 ## Audit JSONL (post `max_seq` filter)
 
-Same as [Approach C.md](Approach%20C.md#audit-jsonl-post-max_seq-filter): for **D**, audit files are written **by default** under `--output` (`sharegpt-train.jsonl`, `sharegpt-eval.jsonl` when validation is used). Use `--no-write-sharegpt` or `write_sharegpt: false` to skip.
+Same as [multi-turn-generic-row.md § Audit JSONL](multi-turn-generic-row.md#audit-jsonl-post-max_seq-filter): for **D**, audit files are written **by default** under `--output` (`sharegpt-train.jsonl`, `sharegpt-eval.jsonl` when validation is used). Use `--no-write-sharegpt` or `write_sharegpt: false` to skip.
 
 ## Inference parity
 
@@ -30,4 +30,4 @@ Match training: two user turns (subject/tags, then problem summary), then genera
 
 ## Example experiment
 
-Use a dataset whose `answers.jsonl` has reliable `ticket_summary`; set `approach: D` in `training_config.yaml`.
+Use a dataset whose audit sidecar (**`stage_2_audit.jsonl`**, or on-disk legacy renamed from **`answers.jsonl`**) has reliable `ticket_summary`; set **`approach: summarize`** (or **`D`**) in `training_config.yaml`.

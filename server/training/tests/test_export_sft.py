@@ -26,6 +26,8 @@ def _sharegpt_line(
     system: str,
     human: str,
     gpt: str,
+    suppressed: bool = False,
+    gold_from_role: str = "agent",
 ) -> dict:
     return {
         "conversations": [
@@ -36,6 +38,8 @@ def _sharegpt_line(
         "ticket_id": ticket_id,
         "comment_idx": comment_idx,
         "answered": answered,
+        "suppressed": suppressed,
+        "gold_from_role": gold_from_role,
         "question_quality": question_quality,
         "question_quality_confidence": "high",
     }
@@ -80,7 +84,7 @@ class TestExportSft(unittest.TestCase):
             rc = run_export_sft(
                 dataset_dir=dataset_dir,
                 sft_config_path=sft_cfg,
-                answered_only=False,
+                trainable_only=False,
                 split_mode="hash",
                 seed="s",
                 train_ratio=1.0,
@@ -221,7 +225,7 @@ class TestExportSft(unittest.TestCase):
             rc = run_export_sft(
                 dataset_dir=dataset_dir,
                 sft_config_path=sft_cfg,
-                answered_only=False,
+                trainable_only=False,
                 split_mode="hash",
                 seed="s",
                 train_ratio=1.0,
@@ -256,7 +260,7 @@ class TestExportSft(unittest.TestCase):
             rc = run_export_sft(
                 dataset_dir=dataset_dir,
                 sft_config_path=sft_cfg,
-                answered_only=False,
+                trainable_only=False,
                 split_mode="hash",
                 seed="s",
                 train_ratio=1.0,
@@ -353,7 +357,7 @@ class TestExportSft(unittest.TestCase):
             rc = run_export_sft(
                 dataset_dir=dataset_dir,
                 sft_config_path=sft_cfg,
-                answered_only=False,
+                trainable_only=False,
                 split_mode="hash",
                 seed="s",
                 train_ratio=1.0,
@@ -395,7 +399,7 @@ class TestExportSft(unittest.TestCase):
             rc = run_export_sft(
                 dataset_dir=dataset_dir,
                 sft_config_path=sft_cfg,
-                answered_only=False,
+                trainable_only=False,
                 split_mode="hash",
                 seed="s",
                 train_ratio=1.0,
@@ -449,7 +453,7 @@ class TestExportSft(unittest.TestCase):
             rc = run_export_sft(
                 dataset_dir=dataset_dir,
                 sft_config_path=sft_cfg,
-                answered_only=False,
+                trainable_only=False,
                 split_mode="hash",
                 seed="s",
                 train_ratio=1.0,
@@ -495,7 +499,7 @@ class TestExportSft(unittest.TestCase):
             rc = run_export_sft(
                 dataset_dir=dataset_dir,
                 sft_config_path=sft_cfg,
-                answered_only=False,
+                trainable_only=False,
                 split_mode="hash",
                 seed="s",
                 train_ratio=1.0,

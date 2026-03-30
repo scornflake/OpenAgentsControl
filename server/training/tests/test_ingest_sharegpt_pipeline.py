@@ -4,7 +4,7 @@ Covers:
 - multi-turn approach: normalized ticket → ShareGPT row
 - summarize approach: ShareGPT from gold-selection ticket_summary / comments_summary (2 LLM calls)
 - Quality grading runs for BOTH approaches
-- Short gold filter (< 50 chars → answered=False)
+- Short gold filter (< 50 chars → suppressed=True, answered unchanged)
 - No stage_2_audit.jsonl / sharegpt.jsonl regression (flow does not require them as input)
 """
 
@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from training.data.dataset_config import APPROACH_MULTI_TURN, APPROACH_SUMMARIZE
+from training.data.providers import StructuredOutputKind
 
 
 def _make_provider(
@@ -89,7 +90,7 @@ class MultiTurnPipelineTests(unittest.TestCase):
             ticket_rec,
             approach=APPROACH_MULTI_TURN,
             agent_ids={4175},
-            system_template="Allowlist: {agent_comment_indices}",
+            system_template="Staff: {staff_comment_indices} last={last_comment_index}",
             user_template="Subject: {subject}\n{formatted_comments}",
             training_system_prompt="You are a support agent.",
             quality_system_template="Grade quality.",
@@ -113,6 +114,8 @@ class MultiTurnPipelineTests(unittest.TestCase):
         self.assertEqual(answers_rec["comment_idx"], 1)
         self.assertEqual(answers_rec["question_quality"], "high")
         self.assertEqual(answers_rec["question_quality_confidence"], "high")
+        self.assertFalse(answers_rec.get("suppressed", False))
+        self.assertEqual(answers_rec.get("gold_from_role"), "agent")
 
     def test_sharegpt_row_structure(self) -> None:
         _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
@@ -123,6 +126,8 @@ class MultiTurnPipelineTests(unittest.TestCase):
         self.assertEqual(sharegpt_row["question_quality_confidence"], "high")
         self.assertEqual(sharegpt_row["ticket_id"], 1001)
         self.assertEqual(sharegpt_row["comment_idx"], 1)
+        self.assertIn("suppressed", sharegpt_row)
+        self.assertEqual(sharegpt_row.get("gold_from_role"), "agent")
 
     def test_conversations_include_system_human_gpt(self) -> None:
         _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
@@ -139,8 +144,8 @@ class MultiTurnPipelineTests(unittest.TestCase):
         system_value = sharegpt_row["conversations"][0]["value"]
         self.assertEqual(system_value, "You are a support agent.")
         # Gold-selection prompt contains evaluation instructions — must not leak into training data
-        self.assertNotIn("agent_comment_indices", system_value)
-        self.assertNotIn("Allowlist", system_value)
+        self.assertNotIn("staff_comment_indices", system_value)
+        self.assertNotIn("Staff:", system_value)
 
     def test_quality_always_runs(self) -> None:
         """Quality grading must run for multi-turn approach."""
@@ -153,7 +158,7 @@ class MultiTurnPipelineTests(unittest.TestCase):
             _ticket_rec(),
             approach=APPROACH_MULTI_TURN,
             agent_ids={4175},
-            system_template="Allowlist: {agent_comment_indices}",
+            system_template="Staff: {staff_comment_indices} last={last_comment_index}",
             user_template="{subject}\n{formatted_comments}",
             training_system_prompt="You are a support agent.",
             quality_system_template="Grade.",
@@ -166,6 +171,9 @@ class MultiTurnPipelineTests(unittest.TestCase):
         )
         # provider.query called exactly twice: gold selection + quality grading
         self.assertEqual(provider.query.call_count, 2)
+        calls = provider.query.call_args_list
+        self.assertEqual(calls[0][0][3], StructuredOutputKind.SELECT_ANSWER)
+        self.assertEqual(calls[1][0][3], StructuredOutputKind.QUESTION_QUALITY)
 
     def test_only_two_llm_calls_for_multi_turn(self) -> None:
         """No extra summarization calls for multi-turn."""
@@ -178,7 +186,7 @@ class MultiTurnPipelineTests(unittest.TestCase):
             _ticket_rec(),
             approach=APPROACH_MULTI_TURN,
             agent_ids={4175},
-            system_template="Allowlist: {agent_comment_indices}",
+            system_template="Staff: {staff_comment_indices} last={last_comment_index}",
             user_template="{subject}\n{formatted_comments}",
             training_system_prompt="You are a support agent.",
             quality_system_template="Grade.",
@@ -190,6 +198,9 @@ class MultiTurnPipelineTests(unittest.TestCase):
             drop_short_gold_min_chars=0,
         )
         self.assertEqual(provider.query.call_count, 2)
+        calls = provider.query.call_args_list
+        self.assertEqual(calls[0][0][3], StructuredOutputKind.SELECT_ANSWER)
+        self.assertEqual(calls[1][0][3], StructuredOutputKind.QUESTION_QUALITY)
 
 
 class SummarizePipelineTests(unittest.TestCase):
@@ -207,7 +218,7 @@ class SummarizePipelineTests(unittest.TestCase):
             ticket_rec,
             approach=APPROACH_SUMMARIZE,
             agent_ids={4175},
-            system_template="Allowlist: {agent_comment_indices}",
+            system_template="Staff: {staff_comment_indices} last={last_comment_index}",
             user_template="{subject}\n{formatted_comments}",
             training_system_prompt="You are a support agent.",
             quality_system_template="Grade.",
@@ -240,7 +251,7 @@ class SummarizePipelineTests(unittest.TestCase):
         assert sharegpt_row is not None
         system_value = sharegpt_row["conversations"][0]["value"]
         self.assertEqual(system_value, "You are a support agent.")
-        self.assertNotIn("Allowlist", system_value)
+        self.assertNotIn("Staff:", system_value)
 
     def test_selection_summaries_in_conversation_turns(self) -> None:
         """Human/gpt use ticket_summary and comments_summary from gold-selection JSON."""
@@ -267,7 +278,7 @@ class SummarizePipelineTests(unittest.TestCase):
             _ticket_rec(),
             approach=APPROACH_SUMMARIZE,
             agent_ids={4175},
-            system_template="Allowlist: {agent_comment_indices}",
+            system_template="Staff: {staff_comment_indices} last={last_comment_index}",
             user_template="{subject}\n{formatted_comments}",
             training_system_prompt="You are a support agent.",
             quality_system_template="Grade.",
@@ -279,6 +290,9 @@ class SummarizePipelineTests(unittest.TestCase):
             drop_short_gold_min_chars=0,
         )
         self.assertEqual(provider.query.call_count, 2)
+        calls = provider.query.call_args_list
+        self.assertEqual(calls[0][0][3], StructuredOutputKind.SELECT_ANSWER)
+        self.assertEqual(calls[1][0][3], StructuredOutputKind.QUESTION_QUALITY)
 
     def test_answered_true_sharegpt_matches_audit(self) -> None:
         """Long gold body, answered=True: sharegpt row emitted with matching flags."""
@@ -308,7 +322,7 @@ class ShortGoldFilterTests(unittest.TestCase):
             rec,
             approach=APPROACH_MULTI_TURN,
             agent_ids={4175},
-            system_template="Allowlist: {agent_comment_indices}",
+            system_template="Staff: {staff_comment_indices} last={last_comment_index}",
             user_template="{subject}\n{formatted_comments}",
             training_system_prompt="You are a support agent.",
             quality_system_template="G.",
@@ -320,11 +334,12 @@ class ShortGoldFilterTests(unittest.TestCase):
             drop_short_gold_min_chars=min_chars,
         )
 
-    def test_gold_under_threshold_marks_not_answered(self) -> None:
+    def test_gold_under_threshold_sets_suppressed(self) -> None:
         short_gold = "Ok."  # 3 chars < 50
         answers_rec, _, _, _, _ = self._run_with_short_gold(short_gold, min_chars=50)
         assert answers_rec is not None
-        self.assertFalse(answers_rec["answered"])
+        self.assertTrue(answers_rec["answered"])
+        self.assertTrue(answers_rec["suppressed"])
 
     def test_gold_at_threshold_is_kept(self) -> None:
         # Exactly 50 chars
@@ -332,18 +347,21 @@ class ShortGoldFilterTests(unittest.TestCase):
         answers_rec, _, _, _, _ = self._run_with_short_gold(gold, min_chars=50)
         assert answers_rec is not None
         self.assertTrue(answers_rec["answered"])
+        self.assertFalse(answers_rec.get("suppressed", False))
 
     def test_gold_under_threshold_but_filter_off(self) -> None:
         short_gold = "Ok."  # 3 chars
         answers_rec, _, _, _, _ = self._run_with_short_gold(short_gold, min_chars=0)
         assert answers_rec is not None
         self.assertTrue(answers_rec["answered"])
+        self.assertFalse(answers_rec.get("suppressed", False))
 
     def test_boundary_49_chars_filtered(self) -> None:
         gold = "A" * 49  # one below 50 threshold
         answers_rec, _, _, _, _ = self._run_with_short_gold(gold, min_chars=50)
         assert answers_rec is not None
-        self.assertFalse(answers_rec["answered"])
+        self.assertTrue(answers_rec["answered"])
+        self.assertTrue(answers_rec["suppressed"])
 
 
 class NoDescriptionFallbackRegressionTest(unittest.TestCase):

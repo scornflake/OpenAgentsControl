@@ -62,6 +62,12 @@ class FilterOversizedTests(unittest.TestCase):
                 + json.dumps({"ticket_id": 2, "comment_idx": 0, "answered": True}) + "\n",
                 encoding="utf-8",
             )
+            sg = ds / "sharegpt.jsonl"
+            sg.write_text(
+                json.dumps({"ticket_id": 1, "conversations": []}, ensure_ascii=False) + "\n"
+                + json.dumps({"ticket_id": 2, "conversations": []}, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
 
             rc = run_filter_oversized_processed(
                 dataset_dir=ds,
@@ -83,6 +89,9 @@ class FilterOversizedTests(unittest.TestCase):
                 if l.strip()
             ]
             self.assertEqual([r["ticket_id"] for r in rows], [1])
+
+            sg_lines = [json.loads(l) for l in sg.read_text(encoding="utf-8").splitlines() if l.strip()]
+            self.assertEqual([r["ticket_id"] for r in sg_lines], [1])
 
 
 if __name__ == "__main__":

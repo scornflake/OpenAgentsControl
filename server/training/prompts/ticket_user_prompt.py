@@ -1,10 +1,10 @@
-"""User-turn strings for Approach A / B / C / D.
+"""Assemble chat ``messages`` from generic SFT rows (no prebuilt ``messages`` field).
 
-Generic SFT JSONL does not embed ``messages``; training/eval/chat assemble turns
-via ``build_messages_from_generic_row`` and these formatters so one change applies everywhere.
+**multi-turn** (alias **C**) — full thread via ``prior_comments`` (user/assistant turns).
+**summarize** (alias **D**) — summary-conditioned (two user turns + assistant).
 
-**C** — multi-turn full thread (ordered ``prior_comments`` → user/assistant turns).
-**D** — multi-turn summary-conditioned (split user turns; same facts as B).
+Training JSONL from Phase 2 normally includes HF ``messages`` from ``export-sft``; these
+helpers apply when rows are still in the older generic shape.
 """
 
 from __future__ import annotations
@@ -12,88 +12,13 @@ from __future__ import annotations
 from typing import Any
 
 
-def format_approach_a(
-    ticket: dict[str, Any],
-    comments: list[dict[str, Any]],
-    roles: list[str],
-    *,
-    up_to: int,
-) -> str:
-    """Serialize comments[0:up_to] with [Customer]/[Agent] labels (Approach A)."""
-    lines: list[str] = []
-    for i in range(up_to):
-        if i >= len(comments):
-            break
-        c = comments[i]
-        role = roles[i] if i < len(roles) else "Unknown"
-        label = "Customer" if role == "Customer" else ("Agent" if role == "Agent" else role)
-        body = (c.get("body") or "").strip()
-        body = body.replace("\r\n", "\n").replace("\r", "\n")
-        pub = "public" if c.get("public", True) else "private"
-        lines.append(f"[{label}, {pub}] {body}")
-    thread = "\n\n".join(lines) if lines else "(no prior comments)"
-    subject = (ticket.get("subject") or "").strip()
-    desc = (ticket.get("description") or "").strip()
-    desc = desc.replace("\r\n", "\n").replace("\r", "\n")
-    parts = [
-        f"Subject: {subject}",
-        "Tags: (none)",
-    ]
-    if desc:
-        parts.append(f"Initial message:\n{desc}")
-    parts.append("Thread so far:\n" + thread)
-    return "\n\n".join(parts)
-
-
-def format_approach_b(ticket: dict[str, Any], ticket_summary: str) -> str:
-    """Subject, tags, problem summary (Approach B)."""
-    subject = (ticket.get("subject") or "").strip()
-    ts = (ticket_summary or "").strip()
-    return (
-        f"Subject: {subject}\n\n"
-        "Tags: (none)\n\n"
-        f"Problem summary:\n{ts}"
-    )
-
-
-def format_approach_a_web(*, subject: str, request: str) -> str:
-    """Build an Approach A-compatible user message from web-form fields."""
-    req = (request or "").strip()
-    subj = (subject or "").strip()
-    return (
-        f"Subject: {subj}\n\n"
-        "Tags: (none)\n\n"
-        f"Initial message:\n{req}\n\n"
-        f"Thread so far:\n(no prior comments)"
-    )
-
-
 def ticket_stub(*, subject: str = "") -> dict[str, Any]:
-    """Minimal ticket dict for ``format_approach_b`` in CLI (stage 9)."""
+    """Minimal ticket dict for summarize-style prompts (e.g. stage 9 terminal chat)."""
     return {"subject": subject or "", "tags": []}
 
 
-def format_approach_a_from_prior_comments(ticket: dict[str, Any], prior_comments: list[dict[str, Any]]) -> str:
-    """Build Approach A prompt from generic SFT row fields."""
-    comments: list[dict[str, Any]] = []
-    roles: list[str] = []
-    for item in prior_comments:
-        if not isinstance(item, dict):
-            continue
-        comments.append(
-            {
-                "body": str(item.get("body") or ""),
-                "public": bool(item.get("public", True)),
-            }
-        )
-        role_raw = item.get("role")
-        role = str(role_raw).strip() if isinstance(role_raw, str) else "Unknown"
-        roles.append(role or "Unknown")
-    return format_approach_a(ticket, comments, roles, up_to=len(comments))
-
-
 def _ticket_header_user_content(ticket: dict[str, Any]) -> str:
-    """Subject, tags line, optional opening message from ``ticket.description`` (no thread). Used by Approach C."""
+    """Subject, tags line, optional opening message from ``ticket.description`` (no thread)."""
     subject = (ticket.get("subject") or "").strip()
     desc = (ticket.get("description") or "").strip()
     desc = desc.replace("\r\n", "\n").replace("\r", "\n")
@@ -208,33 +133,10 @@ def ticket_prompt_text_from_messages(msgs: list[dict[str, str]]) -> str:
 
 def build_messages_from_generic_row(row: dict[str, Any], *, approach: str) -> list[dict[str, str]]:
     """Convert generic Stage-5 row to chat ``messages`` for training/eval."""
-    if approach == "C":
+    if approach in ("multi-turn", "C"):
         return build_messages_approach_c(row)
-    if approach == "D":
+    if approach in ("summarize", "D"):
         return build_messages_approach_d(row)
-    if approach not in ("A", "B"):
-        raise ValueError(f"invalid approach: {approach!r}")
-    system_prompt = row.get("system_prompt")
-    if not isinstance(system_prompt, str) or not system_prompt.strip():
-        raise ValueError("missing system_prompt")
-    ticket = row.get("ticket")
-    if not isinstance(ticket, dict):
-        raise ValueError("missing ticket")
-    if approach == "A":
-        prior = row.get("prior_comments")
-        if not isinstance(prior, list):
-            raise ValueError("missing prior_comments for approach A")
-        user_text = format_approach_a_from_prior_comments(ticket, prior)
-    else:
-        ts = row.get("ticket_summary")
-        if not isinstance(ts, str):
-            raise ValueError("missing ticket_summary for approach B")
-        user_text = format_approach_b(ticket, ts)
-    assistant_target = row.get("assistant_target")
-    if not isinstance(assistant_target, str) or not assistant_target.strip():
-        raise ValueError("missing assistant_target")
-    return [
-        {"role": "system", "content": system_prompt.strip()},
-        {"role": "user", "content": user_text},
-        {"role": "assistant", "content": assistant_target.strip()},
-    ]
+    raise ValueError(
+        f"invalid approach: {approach!r} (expected multi-turn, summarize, or legacy C/D aliases)"
+    )

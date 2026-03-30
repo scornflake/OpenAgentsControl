@@ -1,5 +1,5 @@
-"""Drop rows from a dataset's audit JSONL (``stage_2_audit.jsonl`` or legacy ``answers.jsonl``)
-whose ``ticket_id`` is absent from tickets NDJSON.
+"""Drop rows from **``stage_2_audit.jsonl``** and **``sharegpt.jsonl``** when present — any row whose
+``ticket_id`` is absent from tickets NDJSON.
 
 Use after regenerating or shrinking ``tickets.ndjson`` so you can re-export SFT / Unsloth data
 without re-running stage-3 LLM selection.
@@ -17,7 +17,7 @@ from training.data.data_preparation_layout import load_answer_selection_config, 
 
 
 def _index_ticket_ids(ndjson_path: Path) -> set[int]:
-    """Ticket ids present in NDJSON (same resolution rules as export-unsloth-data)."""
+    """Ticket ids present in NDJSON (same resolution as export-sft / data_preparation_layout)."""
     ids: set[int] = set()
     with ndjson_path.open("r", encoding="utf-8") as fh:
         for line_no, raw in enumerate(fh, 1):
@@ -33,6 +33,42 @@ def _index_ticket_ids(ndjson_path: Path) -> set[int]:
             if isinstance(tid, int):
                 ids.add(tid)
     return ids
+
+
+def _filter_sharegpt_jsonl_by_valid_ids(
+    sharegpt_path: Path, *, valid_ids: set[int]
+) -> tuple[list[str], int, int, int]:
+    """Return kept lines and counts: nonempty_in, dropped_not_in_ndjson, dropped_bad_ticket_id."""
+    kept: list[str] = []
+    nonempty_in = 0
+    dropped_not_in_ndjson = 0
+    dropped_bad_ticket_id = 0
+    if not sharegpt_path.is_file():
+        return kept, 0, 0, 0
+    with sharegpt_path.open("r", encoding="utf-8") as fh:
+        for line_no, raw in enumerate(fh, 1):
+            line = raw.rstrip("\n")
+            if not line.strip():
+                continue
+            nonempty_in += 1
+            try:
+                obj: dict[str, Any] = json.loads(line)
+            except json.JSONDecodeError as e:
+                print(f"strip-dropped-answers: abort {sharegpt_path} line {line_no}: {e}", file=sys.stderr)
+                raise SystemExit(1) from e
+            tid = obj.get("ticket_id")
+            if not isinstance(tid, int):
+                dropped_bad_ticket_id += 1
+                print(
+                    f"strip-dropped-answers: drop sharegpt line {line_no} (ticket_id not int: {tid!r})",
+                    file=sys.stderr,
+                )
+                continue
+            if tid not in valid_ids:
+                dropped_not_in_ndjson += 1
+                continue
+            kept.append(line)
+    return kept, nonempty_in, dropped_not_in_ndjson, dropped_bad_ticket_id
 
 
 def _resolve_tickets_path(input_value: str, *, dataset_dir: Path, base_dir: Path) -> Path:
@@ -107,12 +143,23 @@ def run_strip_dropped_answers(
                 continue
             kept_lines.append(line)
 
+    sg_path = ds / "sharegpt.jsonl"
+    sg_kept, sg_in, sg_drop_nd, sg_drop_bad = _filter_sharegpt_jsonl_by_valid_ids(
+        sg_path, valid_ids=valid_ids
+    )
+
     print(
         f"strip-dropped-answers: tickets_ndjson={nd_path} ticket_ids={len(valid_ids)} "
         f"answers_nonempty_lines={nonempty_in} kept={len(kept_lines)} "
         f"dropped_not_in_ndjson={dropped_not_in_ndjson} dropped_bad_ticket_id={dropped_bad_ticket_id}",
         file=sys.stderr,
     )
+    if sg_in:
+        print(
+            f"strip-dropped-answers: sharegpt.jsonl lines in={sg_in} kept={len(sg_kept)} "
+            f"dropped_not_in_ndjson={sg_drop_nd} dropped_bad_ticket_id={sg_drop_bad}",
+            file=sys.stderr,
+        )
 
     if dry_run:
         print("strip-dropped-answers: dry-run — no files written", file=sys.stderr)
@@ -122,10 +169,20 @@ def run_strip_dropped_answers(
         bak = answers_path.with_suffix(answers_path.suffix + ".bak")
         shutil.copy2(answers_path, bak)
         print(f"strip-dropped-answers: backup {bak}", file=sys.stderr)
+        if sg_in:
+            bak_sg = sg_path.with_suffix(sg_path.suffix + ".bak")
+            shutil.copy2(sg_path, bak_sg)
+            print(f"strip-dropped-answers: backup {bak_sg}", file=sys.stderr)
 
     with answers_path.open("w", encoding="utf-8", newline="\n") as fh:
         for ln in kept_lines:
             fh.write(ln + "\n")
 
-    print(f"strip-dropped-answers: wrote {answers_path}", file=sys.stderr)
+    if sg_in:
+        sg_path.write_text("\n".join(sg_kept) + ("\n" if sg_kept else ""), encoding="utf-8")
+
+    print(
+        f"strip-dropped-answers: wrote {answers_path}" + (f" and {sg_path}" if sg_in else ""),
+        file=sys.stderr,
+    )
     return 0

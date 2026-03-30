@@ -13,10 +13,10 @@
 | Tool | Code | Action |
 |------|------|--------|
 | Visualize | [`server/training/data/visualize_experiment.py`](../../server/training/data/visualize_experiment.py) | Read **`stage_2_audit.jsonl`** and/or **`sharegpt.jsonl`**; map rows to the same HTML report fields as today. |
-| Filter oversized | [`server/training/data/filter_oversized_processed.py`](../../server/training/data/filter_oversized_processed.py) | Apply token limits to **`sharegpt.jsonl`** (and tickets NDJSON) in line with ingest. |
+| Filter oversized | [`server/training/data/filter_oversized_processed.py`](../../server/training/data/filter_oversized_processed.py) | Token limits on tickets NDJSON (as stage 2); drop matching rows in audit JSONL and **`sharegpt.jsonl`** by **`ticket_id`**. |
 | Compare processed | [`server/training/data/compare_processed.py`](../../server/training/data/compare_processed.py) | Load metrics from **`stage_2_audit.jsonl`** (or equivalent) instead of **`answers.jsonl`** for left/right diff. Token breakdown already uses ShareGPT — keep consistent. |
 | CLI | [`server/training/data/cli.py`](../../server/training/data/cli.py) | Update **`visualize-experiment`**, **`filter-oversized-processed`**, **`compare-processed`** help strings. |
-| Strip dropped rows | [`server/training/data/strip_dropped_answers.py`](../../server/training/data/strip_dropped_answers.py) | **Decide:** delete module + CLI subcommand if redundant with **`select-answers --clean`** + ticket regeneration, **or** repoint to stripping **`sharegpt.jsonl`** / **`stage_2_audit.jsonl`** by `ticket_id`. The shell wrapper **`3-strip-dropped-answers.zsh`** is already removed in Phase A. |
+| Strip dropped rows | [`server/training/data/strip_dropped_answers.py`](../../server/training/data/strip_dropped_answers.py) | **Repointed:** strips audit JSONL and **`sharegpt.jsonl`** by `ticket_id` to match tickets NDJSON (complements **`select-answers --clean`**). The shell wrapper **`3-strip-dropped-answers.zsh`** was removed earlier. |
 
 | Docs | Path | Action |
 |------|------|--------|
@@ -31,8 +31,7 @@
 
 Aligned with [`ingest_refactor_legacy_cleanup.md`](ingest_refactor_legacy_cleanup.md) §1:
 
-- Delete frozen **`answer_selection.yaml`** copies under **`data/datasets/*`** once every dataset uses **`configuration.yaml`**.
-- Remove **[`server/config/answer_selection.yaml`](../../server/config/answer_selection.yaml)** if superseded by **[`server/config/configuration.yaml`](../../server/config/configuration.yaml)**.
+- **Done (master plan step 3):** deleted frozen **`answer_selection.yaml`** copies under **`data/datasets/*`** (datasets use **`configuration.yaml`**), and removed **`server/config/answer_selection.yaml`** in favor of **`server/config/configuration.yaml`**.
 
 ---
 

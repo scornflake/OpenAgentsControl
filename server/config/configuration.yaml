@@ -16,7 +16,6 @@
 #   enable_pii_redaction: (bool, default false) — run Presidio PII scrub on comments
 #   enable_talon: (bool, default true) — run Talon quoted-reply stripping
 #   quality_system_prompt_file / quality_user_prompt_file: override quality grading prompts
-#   drop_non_agent_fallback_rows: (bool, default false)
 #   date_window: { field, from, to }
 
 schema_version: 2

@@ -21,7 +21,6 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from training.platinum_store import (
-    default_platinum_path,
     load_platinum,
     platinum_path_for_approach,
     remove_platinum,
@@ -84,35 +83,25 @@ def api_datasets() -> dict[str, Any]:
 
 
 def _platinum_path_for_ui(approach: str) -> Path:
-    """Return the correct platinum store path for the given approach string.
-
-    Phase 2 approaches (``multi-turn``, ``summarize``) use per-approach stores.
-    Legacy approaches (``A``, ``B``, ``C``, ``D``) fall back to the single shared store.
-    """
+    """Return the per-approach platinum store path (``multi-turn`` or ``summarize``)."""
     here = _here()
-    if approach in ("multi-turn", "summarize"):
-        return platinum_path_for_approach(here, approach)
-    return default_platinum_path(here)
+    return platinum_path_for_approach(here, approach)
 
 
 @app.get("/api/rows")
 def api_rows(dataset: str, split: str, approach: str = "multi-turn") -> dict[str, Any]:
     """Return SFT rows with platinum data for the given dataset/split/approach.
 
-    ``approach`` is one of ``multi-turn``, ``summarize`` (Phase 2) or the legacy
-    values ``A``, ``B``, ``C``, ``D``.  Phase 2 approaches load from the
-    approach-specific platinum store; legacy values use the shared store.
+    ``approach`` is ``multi-turn`` or ``summarize`` (dataset configuration / Phase 2).
     """
-    valid_approaches = {"multi-turn", "summarize", "A", "B", "C", "D"}
+    valid_approaches = {"multi-turn", "summarize"}
     if approach not in valid_approaches:
         raise HTTPException(status_code=400, detail=f"approach must be one of {sorted(valid_approaches)}")
     raw = _load_split_rows(dataset, split)
     platinum_store_path = _platinum_path_for_ui(approach)
     platinum = load_platinum(platinum_store_path)
 
-    # Map Phase 2 approaches to legacy C/D for build_messages_from_generic_row
-    _approach_alias = {"multi-turn": "C", "summarize": "D"}
-    msg_approach = _approach_alias.get(approach, approach)
+    msg_approach = approach
 
     items: list[dict[str, Any]] = []
     for i, row in enumerate(raw):
@@ -139,6 +128,9 @@ def api_rows(dataset: str, split: str, approach: str = "multi-turn") -> dict[str
                 "ticket_id": tid,
                 "ticket_prompt": tp,
                 "training_gold": tg,
+                "answered": row.get("answered"),
+                "suppressed": row.get("suppressed"),
+                "gold_from_role": row.get("gold_from_role"),
                 "platinum_ideal": pideal,
                 "platinum_excluded": platinum_excluded,
                 "platinum_stored_ideal": pstored,
@@ -210,10 +202,8 @@ PAGE_HTML = """<!DOCTYPE html>
       </label>
       <label class="flex flex-col text-sm">Approach
         <select id="approach" class="border rounded px-2 py-1">
-          <option value="A">A (full thread)</option>
-          <option value="B">B (summary)</option>
-          <option value="C">C (multi-turn thread)</option>
-          <option value="D">D (multi-turn summary)</option>
+          <option value="multi-turn">multi-turn</option>
+          <option value="summarize">summarize</option>
         </select>
       </label>
       <button type="button" id="load" class="bg-slate-800 text-white px-3 py-1 rounded text-sm">Load</button>
@@ -674,7 +664,7 @@ document.getElementById('filterBar').addEventListener('click', (ev) => {
   if (saved && saved.dataset && j.datasets.some(x => x.id === saved.dataset)) {
     dsSel.value = saved.dataset;
   }
-  if (saved && saved.approach && ['A','B','C','D'].includes(saved.approach)) {
+  if (saved && saved.approach && ['multi-turn','summarize'].includes(saved.approach)) {
     document.getElementById('approach').value = saved.approach;
   }
   if (saved && saved.filterMode && ['all','missing','platinum','excluded','short'].includes(saved.filterMode)) {

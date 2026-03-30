@@ -8,6 +8,10 @@ from __future__ import annotations
 
 from typing import Any, Protocol, runtime_checkable
 
+from training.data.providers.structured_output import StructuredOutputKind
+
+__all__ = ["LlmProvider", "StructuredOutputKind", "get_provider"]
+
 
 @runtime_checkable
 class LlmProvider(Protocol):
@@ -30,8 +34,14 @@ class LlmProvider(Protocol):
         """
         ...
 
-    def query(self, system: str, user: str, gen_cfg: dict[str, Any]) -> str:
-        """Run a completion and return the response text (JSON for select-answers)."""
+    def query(
+        self,
+        system: str,
+        user: str,
+        gen_cfg: dict[str, Any],
+        output_kind: StructuredOutputKind,
+    ) -> str:
+        """Run a completion and return model text (JSON when using structured output)."""
         ...
 
 

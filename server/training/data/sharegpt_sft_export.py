@@ -56,6 +56,23 @@ def last_assistant_content(messages: list[dict[str, str]]) -> str:
     return ""
 
 
+def last_user_content(messages: list[dict[str, str]]) -> str:
+    """Content of the last user message, or empty string."""
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            c = m.get("content")
+            return str(c).strip() if isinstance(c, str) else ""
+    return ""
+
+
+def sft_supervision_content(messages: list[dict[str, str]], row: dict[str, Any]) -> str:
+    """Text used as the SFT training target: assistant turn for agent gold, user turn for customer gold."""
+    gfr = row.get("gold_from_role")
+    if gfr == "customer":
+        return last_user_content(messages)
+    return last_assistant_content(messages)
+
+
 def apply_platinum_to_conversations(conversations: list[dict[str, Any]], ideal: str) -> bool:
     """Set the last ``gpt`` turn ``value`` to *ideal* (stripped). Returns True if a turn was updated."""
     ideal_stripped = ideal.strip()

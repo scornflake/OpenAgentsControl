@@ -62,7 +62,7 @@ class TestExportSftIntegration(unittest.TestCase):
             rc = run_export_sft(
                 dataset_dir=ds,
                 sft_config_path=sft,
-                answered_only=False,
+                trainable_only=False,
                 split_mode="hash",
                 seed="s",
                 train_ratio=0.85,
@@ -113,6 +113,8 @@ class TestExportSftIntegration(unittest.TestCase):
                     "ticket_id": tid,
                     "comment_idx": 0,
                     "answered": True,
+                    "suppressed": False,
+                    "gold_from_role": "agent",
                     "question_quality": "high",
                     "question_quality_confidence": "high",
                 }
@@ -125,7 +127,7 @@ class TestExportSftIntegration(unittest.TestCase):
             rc = run_export_sft(
                 dataset_dir=ds,
                 sft_config_path=sft,
-                answered_only=False,
+                trainable_only=False,
                 split_mode="temporal",
                 seed="support-trainer",
                 train_ratio=0.85,

@@ -13,9 +13,7 @@
 #   (base load vs training AMP).
 #
 # approach
-#   Which prompt style was used when building SFT rows (`export-sft`): "A" (full
-#   thread in the user message) or "B" (summary-driven). This value is NOT read by
-#   `6-train-sft.zsh`; it documents alignment with the JSONL so runs stay traceable.
+#   multi-turn | summarize (legacy C/D aliases ok).
 #
 # max_seq
 #   `--max-seq`: maximum token length after chat templating. Examples longer than
@@ -46,7 +44,7 @@
 
 dataset_dir: data/datasets/openai-54mini
 # base_model: Qwen/Qwen3.5-9B  # Doesn't fit on 3090
-approach: D
+approach: summarize
 enable_thinking: false
 
 # --- Qwen3.5-4B on 24GB: uncomment base_model and from max_seq ---

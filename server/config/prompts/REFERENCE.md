@@ -29,21 +29,20 @@ Index 3 is likewise not gold (closure / wait — no technical resolution).
 
 ### Expected outcome with current instructions
 
-`"answered": false` with **high** confidence is appropriate: **no agent comment in the allowlist provides a resolution** suitable for training a model to answer the customer’s problem. The pipeline still expects a numeric `comment_idx` (e.g. the most on-topic allowlisted reply, often index **1** here — the screenshot request) and stores `answered: false` together with that `comment_id` / `comment_idx` as a **best-effort** pointer, not gold.
+`"answered": false` with **high** confidence is appropriate: **no staff or customer comment provides a resolution** suitable for gold (screenshot requests, waiting, brief “Good.” only). The pipeline still expects a numeric `comment_idx` (e.g. the most on-topic staff reply, often index **1** here — the screenshot request) and stores `answered: false` together with that `comment_id` / `comment_idx` as a **best-effort** pointer, not gold.
 
 ### Example model output (no gold reply)
 
-Literal JSON shape the selector should emit for this ticket (for regression and prompt review). **`answered` is authoritative for gold** — it must not contradict the prose in `reasoning`. **`comment_idx`** is still a single allowlisted integer.
+Literal JSON shape the selector should emit for this ticket (for regression and prompt review). **`answered` is authoritative for gold** — it must not contradict the prose in `reasoning`. **`comment_idx`** is any valid thread index (0..last); prefer staff indices when choosing a best-effort pointer among non-gold replies.
 
 ```json
 {
   "answered": false,
   "comment_idx": 1,
   "confidence": "high",
-  "reasoning": "Allowlisted agent comments only request screenshots and prefs or acknowledge waiting; none explain audio routing, iShowU settings, or a fix the customer can apply without supplying more data; comment 1 is the most useful staff message but is not gold.",
+  "reasoning": "Staff comments only request screenshots and prefs or acknowledge waiting; none explain audio routing, iShowU settings, or a fix the customer can apply without supplying more data; comment 1 is the most useful staff message but is not gold.",
   "ticket_summary": "I can't get audio capture working with my Digi002 interface and aggregate/SoundFlower routing. What should I do?",
-  "comments_summary": "I asked the customer to send screenshots of their Sound and capture preferences. The customer said they'd be away until end of August; I confirmed I'd wait.",
-  "product": "iShowU"
+  "comments_summary": "I asked the customer to send screenshots of their Sound and capture preferences. The customer said they'd be away until end of August; I confirmed I'd wait."
 }
 ```
 
@@ -56,6 +55,6 @@ Add a new `## Ticket <id>` section with:
 1. **Subject** and one-line problem summary.  
 2. **Comment index table** (index, comment id, Agent/Customer, short summary).  
 3. **Failure mode** — what the model or pipeline did wrong (e.g. picked a question, picked thanks-only).  
-4. **Expected prompt outcome** — `answered: true` vs `answered: false` (both always with a numeric `comment_idx` from the allowlist), and suggested confidence.  
-5. **Example JSON** — one object matching the schema (including `ticket_summary` in the customer's voice, `comments_summary` in the agent's voice, and `product`).  
+4. **Expected prompt outcome** — `answered: true` vs `answered: false` (both always with a numeric `comment_idx` in range for the thread; gold may be staff or customer), and suggested confidence.  
+5. **Example JSON** — one object matching the schema (including `ticket_summary` in the customer's voice; `comments_summary` in agent voice for staff turns, or customer voice if gold is a customer self-resolution).  
 6. **Date added** (optional) for changelog-style tracking.

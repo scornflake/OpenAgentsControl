@@ -192,12 +192,13 @@ class ResolveAuditJsonlPathTests(unittest.TestCase):
             (d / "answers.jsonl").write_text("{}\n", encoding="utf-8")
             self.assertEqual(resolve_audit_jsonl_path(d, tool_name="test"), primary.resolve())
 
-    def test_legacy_answers_when_primary_missing(self) -> None:
+    def test_legacy_answers_only_exits(self) -> None:
+        """Legacy filename alone is not read; user must rename to stage_2_audit.jsonl."""
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
-            leg = d / "answers.jsonl"
-            leg.write_text("{}\n", encoding="utf-8")
-            self.assertEqual(resolve_audit_jsonl_path(d, tool_name="test"), leg.resolve())
+            (d / "answers.jsonl").write_text("{}\n", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                resolve_audit_jsonl_path(d, tool_name="test")
 
     def test_neither_exits(self) -> None:
         with tempfile.TemporaryDirectory() as td:

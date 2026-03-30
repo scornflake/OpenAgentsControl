@@ -27,9 +27,9 @@ from training.data.sharegpt_sft_export import (
     MinQuality,
     apply_platinum_to_conversations,
     dedupe_sharegpt_by_ticket_id,
-    last_assistant_content,
     load_sharegpt_rows,
     quality_meets_floor,
+    sft_supervision_content,
     sharegpt_conversations_to_hf_messages,
     validate_export_sharegpt_row,
 )
@@ -58,10 +58,11 @@ def _pct(numerator: int, denominator: int) -> float:
 
 
 def _try_load_exp_cfg(dataset_dir: Path) -> dict[str, Any] | None:
-    candidates = sorted(dataset_dir.glob("*.yaml"))
-    preferred = dataset_dir / "answer_selection.yaml"
-    if preferred in candidates:
-        candidates = [preferred] + [c for c in candidates if c != preferred]
+    preferred = dataset_dir / "configuration.yaml"
+    if preferred.is_file():
+        candidates = [preferred]
+    else:
+        candidates = sorted(dataset_dir.glob("*.yaml"))
     for path in candidates:
         try:
             doc = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -133,16 +134,16 @@ def _collect_candidate_generic_rows_for_tokens(
     *,
     ticket_index_cache: dict[Path, dict[int, dict[str, Any]]],
     manifest: dict[str, Any] | None,
-    answered_only_no_manifest: bool,
+    trainable_only_no_manifest: bool,
 ) -> tuple[list[dict[str, Any]], str, str | None]:
     """Same row inclusion as export-sft up to train/val/test split. Returns (rows with ``messages``, source, error)."""
     exp_cfg = _try_load_exp_cfg(dataset_dir)
     if exp_cfg is None:
-        return [], "", "no valid answer-selection YAML in dataset directory"
+        return [], "", "no valid experiment YAML (configuration.yaml) in dataset directory"
 
     base = base_dir.resolve()
     as_of: datetime | None = None
-    answered_only: bool
+    trainable_only: bool
     split_mode: str
     ndjson_path: Path
     sft_path: Path
@@ -156,7 +157,9 @@ def _collect_candidate_generic_rows_for_tokens(
             return [], "", "export manifest missing sft_config"
         ndjson_path = Path(tr).resolve()
         sft_path = Path(sc).resolve()
-        answered_only = bool(manifest.get("answered_only", False))
+        trainable_only = bool(
+            manifest.get("trainable_only", manifest.get("answered_only", False))
+        )
         split_mode = str(manifest.get("split_mode") or "temporal")
         as_of = _parse_manifest_as_of(manifest)
     else:
@@ -165,7 +168,7 @@ def _collect_candidate_generic_rows_for_tokens(
             return [], "", "experiment config missing input (tickets NDJSON path)"
         ndjson_path = (base / ndjson_rel).resolve() if not Path(ndjson_rel).is_absolute() else Path(ndjson_rel).resolve()
         sft_path = (base / "config" / "sft_export.yaml").resolve()
-        answered_only = answered_only_no_manifest
+        trainable_only = trainable_only_no_manifest
         split_mode = "temporal"
 
     if split_mode not in ("hash", "temporal"):
@@ -234,6 +237,9 @@ def _collect_candidate_generic_rows_for_tokens(
         if isinstance(qq, str) and not quality_meets_floor(qq, min_quality):
             continue
 
+        if bool(row.get("suppressed", False)):
+            continue
+
         t = rec.get("ticket")
         if isinstance(t, dict) and as_of is not None:
             dt_cut = ticket_datetime_utc(t, "created_at")
@@ -251,10 +257,10 @@ def _collect_candidate_generic_rows_for_tokens(
         if (
             skip_empty_answered_target
             and bool(row.get("answered"))
-            and not last_assistant_content(msgs).strip()
+            and not sft_supervision_content(msgs, row).strip()
         ):
             continue
-        if answered_only and not row.get("answered"):
+        if trainable_only and not row.get("answered"):
             continue
 
         built.append({"messages": msgs, "ticket_id": tid})
@@ -285,14 +291,14 @@ def _compute_token_breakdown_for_dataset(
     *,
     ticket_index_cache: dict[Path, dict[int, dict[str, Any]]],
     manifest: dict[str, Any] | None,
-    answered_only_no_manifest: bool,
+    trainable_only_no_manifest: bool,
 ) -> tuple[dict[str, Any] | None, str | None]:
     rows, source, err = _collect_candidate_generic_rows_for_tokens(
         dataset_dir,
         base_dir,
         ticket_index_cache=ticket_index_cache,
         manifest=manifest,
-        answered_only_no_manifest=answered_only_no_manifest,
+        trainable_only_no_manifest=trainable_only_no_manifest,
     )
     if err is not None:
         return None, err
@@ -754,7 +760,7 @@ def run_compare_processed(
     out_path: Path | None,
     base_dir: Path | None = None,
     no_token_breakdown: bool = False,
-    answered_only_no_manifest: bool = False,
+    trainable_only_no_manifest: bool = False,
 ) -> int:
     left_dir = left_dir.resolve()
     right_dir = right_dir.resolve()
@@ -779,14 +785,14 @@ def run_compare_processed(
             base,
             ticket_index_cache=ticket_index_cache,
             manifest=left_manifest,
-            answered_only_no_manifest=answered_only_no_manifest,
+            trainable_only_no_manifest=trainable_only_no_manifest,
         )
         right_bd, right_err = _compute_token_breakdown_for_dataset(
             right_dir,
             base,
             ticket_index_cache=ticket_index_cache,
             manifest=right_manifest,
-            answered_only_no_manifest=answered_only_no_manifest,
+            trainable_only_no_manifest=trainable_only_no_manifest,
         )
         if left_err:
             print(f"compare-processed: token breakdown (left): {left_err}", file=sys.stderr)

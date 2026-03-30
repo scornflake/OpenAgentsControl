@@ -2,7 +2,7 @@
 # max_seq, eval_batch, rank, base_load (base load 4bit|non_quantized — see docs/training/terms.md).
 dataset_dir: data/datasets/openai-54mini
 base_model: Qwen/Qwen3.5-0.8B  
-approach: C
+approach: multi-turn
 enable_thinking: false
 # Optional: appended to stage 9 HF chat system message only (not SFT / manifest).
 chat_system_message_extra: |

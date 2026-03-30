@@ -1,6 +1,6 @@
 """Interactive chat with a model under ``data/experiments/<exp>/artifacts/``.
 
-Uses experiment ``training_config.yaml`` approach (A/B/C/D) and ``sft/export_manifest.json``
+Uses experiment ``training_config.yaml`` approach (``multi-turn`` / ``summarize``) and ``sft/export_manifest.json``
 for system prompt provenance.
 
 CLI: ``python -m training.train chat --experiment <name>``
@@ -233,7 +233,6 @@ def _run_hf_chat(
     from transformers import AutoModelForCausalLM
 
     from training.prompts.ticket_user_prompt import (
-        format_approach_b,
         messages_for_inference,
         ticket_stub,
     )
@@ -265,62 +264,22 @@ def _run_hf_chat(
 
     one_shot = (user_file is not None) or stdin_user or (summary_one_shot is not None)
 
-    if approach == "A" and not one_shot:
+    if approach == "multi-turn" and not one_shot:
         print(
-            "chat: Approach A — paste the full training-style user message (as in train.jsonl "
-            f"`messages[1].content`). {_END_MARKER} on its own line to finish.",
-            file=sys.stderr,
-        )
-    elif approach == "B" and not one_shot:
-        print(
-            "chat: Approach B — enter Problem summary text; "
-            f"{_END_MARKER} on its own line. Subject from --subject for this session.",
-            file=sys.stderr,
-        )
-    elif approach == "C" and not one_shot:
-        print(
-            "chat: Approach C — paste JSON with keys ticket and prior_comments "
+            "chat: multi-turn — paste JSON with keys ticket and prior_comments "
             f"(generic SFT shape). For plain-text input use the web UI (--web). "
             f"{_END_MARKER} on its own line to finish.",
             file=sys.stderr,
         )
-    elif approach == "D" and not one_shot:
+    elif approach == "summarize" and not one_shot:
         print(
-            "chat: Approach D — enter Problem summary text; "
+            "chat: summarize — enter Problem summary text; "
             f"{_END_MARKER} on its own line. Subject from --subject for this session.",
             file=sys.stderr,
         )
 
     while True:
-        if approach == "A":
-            if user_file is not None:
-                user_text = user_file.read_text(encoding="utf-8").strip()
-            elif stdin_user:
-                user_text = sys.stdin.read().strip()
-                if not user_text:
-                    print("chat: empty stdin", file=sys.stderr)
-                    break
-            else:
-                try:
-                    user_text = _read_multiline_input()
-                except (EOFError, KeyboardInterrupt):
-                    print(file=sys.stderr)
-                    break
-                if not user_text:
-                    continue
-        elif approach == "B":
-            if summary_one_shot is not None:
-                user_text = format_approach_b(ticket_stub(subject=subject), summary_one_shot)
-            else:
-                try:
-                    summary = _read_multiline_input()
-                except (EOFError, KeyboardInterrupt):
-                    print(file=sys.stderr)
-                    break
-                if not summary:
-                    continue
-                user_text = format_approach_b(ticket_stub(subject=subject), summary)
-        elif approach == "C":
+        if approach == "multi-turn":
             if user_file is not None:
                 raw_json = user_file.read_text(encoding="utf-8").strip()
             elif stdin_user:
@@ -350,7 +309,7 @@ def _run_hf_chat(
                 print("chat: need ticket (object) and prior_comments (array)", file=sys.stderr)
                 continue
             messages = messages_for_inference(
-                approach="C",
+                approach="multi-turn",
                 system_text=system_text,
                 ticket=ticket_o,
                 prior_comments=prior_o,
@@ -386,7 +345,7 @@ def _run_hf_chat(
             if one_shot:
                 break
             continue
-        elif approach == "D":
+        elif approach == "summarize":
             if summary_one_shot is not None:
                 summary = summary_one_shot
             else:
@@ -398,7 +357,7 @@ def _run_hf_chat(
                 if not summary:
                     continue
             messages = messages_for_inference(
-                approach="D",
+                approach="summarize",
                 system_text=system_text,
                 ticket=ticket_stub(subject=subject),
                 ticket_summary=summary,
@@ -435,42 +394,7 @@ def _run_hf_chat(
                 break
             continue
 
-        messages = [
-            {"role": "system", "content": system_text},
-            {"role": "user", "content": user_text},
-        ]
-        prompt = apply_chat_template_with_thinking(
-            tok,
-            messages,
-            tokenize=False,
-            add_generation_prompt=True,
-            enable_thinking=enable_thinking,
-        )
-        if debug_prompt:
-            print("chat: --- prompt (debug) ---\n", prompt, "\nchat: --- end prompt ---", file=sys.stderr, sep="")
-
-        inputs = tok(prompt, return_tensors="pt")
-        dev = next(model.parameters()).device
-        inputs = {k: v.to(dev) for k, v in inputs.items()}
-        prompt_len = inputs["input_ids"].shape[1]
-        out_ids = _hf_generate(
-            model,
-            tok,
-            inputs,
-            max_new_tokens=max_new_tokens,
-            temperature=temperature,
-            repetition_penalty=1.0,
-            top_p=None,
-        )
-        new_tokens = out_ids[0, prompt_len:]
-        reply = _maybe_strip_thinking_for_display(
-            tok.decode(new_tokens, skip_special_tokens=True).strip(),
-            enable_thinking=enable_thinking,
-        )
-        print(f"Assistant: {reply}\n")
-
-        if one_shot:
-            break
+        raise SystemExit(f"chat: unsupported approach {approach!r} (expected multi-turn or summarize)")
 
 
 def _load_hf_model_and_tokenizer(model_dir: Path) -> tuple[Any, Any]:
@@ -652,8 +576,6 @@ def _run_hf_web(
     from fastapi.responses import HTMLResponse
     from pydantic import BaseModel
     from training.prompts.ticket_user_prompt import (
-        format_approach_a_web,
-        format_approach_b,
         messages_for_inference,
         ticket_stub,
     )
@@ -670,13 +592,9 @@ def _run_hf_web(
 
     @app.get("/api/meta")
     def meta() -> dict[str, Any]:
-        if approach == "A":
-            fields = ["subject", "request", "user_text_override"]
-        elif approach == "B":
-            fields = ["subject", "summary"]
-        elif approach == "C":
+        if approach == "multi-turn":
             fields = ["subject", "customer_message", "user_text_override"]
-        elif approach == "D":
+        elif approach == "summarize":
             fields = ["subject", "summary"]
         else:
             raise HTTPException(status_code=500, detail=f"Unsupported approach {approach!r}")
@@ -769,36 +687,7 @@ def _run_hf_web(
         if not (0 < gen_top_p <= 1.0):
             raise HTTPException(status_code=400, detail="top_p must be in (0, 1].")
 
-        if approach == "A":
-            if user_text_override.strip():
-                user_text = user_text_override.strip()
-            else:
-                if not request_text.strip():
-                    raise HTTPException(status_code=400, detail="Approach A requires Request.")
-                user_text = format_approach_a_web(
-                    subject=subject,
-                    request=request_text,
-                )
-        elif approach == "B":
-            if not summary.strip():
-                raise HTTPException(status_code=400, detail="Approach B requires Problem summary.")
-            user_text = format_approach_b(
-                ticket_stub(subject=subject),
-                summary,
-            )
-            reply = _generate_reply(
-                model=model,
-                tok=tok,
-                system_text=system_text,
-                user_text=user_text,
-                max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
-                temperature=req_temperature if req_temperature is not None else temperature,
-                enable_thinking=enable_thinking,
-                repetition_penalty=gen_repetition_penalty,
-                top_p=gen_top_p,
-            )
-            return {"reply": reply, "user_text": user_text}
-        elif approach == "C":
+        if approach == "multi-turn":
             if user_text_override.strip():
                 try:
                     parsed = json.loads(user_text_override)
@@ -809,7 +698,10 @@ def _run_hf_web(
                 elif isinstance(parsed, dict) and isinstance(parsed.get("messages"), list):
                     chat_msgs = parsed["messages"]
                 else:
-                    raise HTTPException(status_code=400, detail="Override C: JSON array of messages or {messages: [...]}.")
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Override multi-turn: JSON array of messages or {messages: [...]}.",
+                    )
                 reply = _generate_reply_messages(
                     model=model,
                     tok=tok,
@@ -830,7 +722,7 @@ def _run_hf_web(
                 }
                 prior_o: list[dict[str, Any]] = []
                 chat_msgs = messages_for_inference(
-                    approach="C",
+                    approach="multi-turn",
                     system_text=system_text,
                     ticket=ticket_o,
                     prior_comments=prior_o,
@@ -850,7 +742,7 @@ def _run_hf_web(
                 raise HTTPException(
                     status_code=400,
                     detail=(
-                        "Approach C requires a customer message (plain text), or user_text_override (JSON messages). "
+                        "multi-turn requires a customer message (plain text), or user_text_override (JSON messages). "
                         "API clients may also POST ticket_json and prior_comments_json (generic row shapes)."
                     ),
                 )
@@ -862,7 +754,7 @@ def _run_hf_web(
             if not isinstance(ticket_o, dict) or not isinstance(prior_o, list):
                 raise HTTPException(status_code=400, detail="ticket_json must be an object; prior_comments_json an array.")
             chat_msgs = messages_for_inference(
-                approach="C",
+                approach="multi-turn",
                 system_text=system_text,
                 ticket=ticket_o,
                 prior_comments=prior_o,
@@ -878,11 +770,11 @@ def _run_hf_web(
                 top_p=gen_top_p,
             )
             return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
-        elif approach == "D":
+        elif approach == "summarize":
             if not summary.strip():
-                raise HTTPException(status_code=400, detail="Approach D requires Problem summary.")
+                raise HTTPException(status_code=400, detail="summarize requires Problem summary.")
             chat_msgs = messages_for_inference(
-                approach="D",
+                approach="summarize",
                 system_text=system_text,
                 ticket=ticket_stub(subject=subject),
                 ticket_summary=summary,
@@ -898,21 +790,7 @@ def _run_hf_web(
                 top_p=gen_top_p,
             )
             return {"reply": reply, "user_text": _messages_to_display_text(chat_msgs)}
-        else:
-            raise HTTPException(status_code=500, detail=f"Unsupported approach {approach!r}")
-
-        reply = _generate_reply(
-            model=model,
-            tok=tok,
-            system_text=system_text,
-            user_text=user_text,
-            max_new_tokens=req_max_new_tokens if req_max_new_tokens is not None else max_new_tokens,
-            temperature=req_temperature if req_temperature is not None else temperature,
-            enable_thinking=enable_thinking,
-            repetition_penalty=gen_repetition_penalty,
-            top_p=gen_top_p,
-        )
-        return {"reply": reply, "user_text": user_text}
+        raise HTTPException(status_code=500, detail=f"Unsupported approach {approach!r}")
 
     print(f"chat: web UI on http://{host}:{port} (approach {approach})", file=sys.stderr)
     uvicorn.run(app, host=host, port=port, log_level="warning")
@@ -945,24 +823,24 @@ def main() -> None:
     p.add_argument(
         "--subject",
         default="",
-        help="Approach B: ticket subject (optional)",
+        help="summarize: ticket subject (optional; terminal chat)",
     )
     p.add_argument(
         "--summary",
         default=None,
         metavar="TEXT",
-        help="Approach B: problem summary for a single generation then exit (non-interactive)",
+        help="summarize: problem summary for one generation then exit (non-interactive)",
     )
     p.add_argument(
         "--user-file",
         type=Path,
         default=None,
-        help="Approach A: read user prompt from this file (one shot), then exit",
+        help="multi-turn: read ticket/prior_comments JSON from this file (one shot), then exit",
     )
     p.add_argument(
         "--stdin-user",
         action="store_true",
-        help="Approach A: read full user prompt from stdin (one shot), then exit",
+        help="multi-turn: read ticket JSON from stdin (one shot), then exit",
     )
     args, unknown = p.parse_known_args()
 

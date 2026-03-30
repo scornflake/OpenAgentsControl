@@ -29,34 +29,31 @@ import yaml
 
 from training.data.dataset_config import DatasetConfigError, validate_dataset_config
 
-# Gold-selection audit log: Phase 2 name vs legacy on-disk name.
-AUDIT_JSONL_PRIMARY_NAME = "stage_2_audit.jsonl"
-AUDIT_JSONL_LEGACY_NAME = "answers.jsonl"
+AUDIT_JSONL_NAME = "stage_2_audit.jsonl"
 
 
 def resolve_audit_jsonl_path(exp_dir: Path, *, tool_name: str) -> Path:
-    """Return the path to the dataset audit JSONL, preferring Phase 2 naming.
+    """Return ``<exp_dir>/stage_2_audit.jsonl`` if it exists.
 
-    Uses ``stage_2_audit.jsonl`` when present; otherwise ``answers.jsonl`` with a
-    deprecation warning to stderr. Exits the process if neither file exists.
+    Legacy on-disk name ``answers.jsonl`` is not read; rename files to
+    ``stage_2_audit.jsonl`` (see ingest refactor master plan step 6).
     """
     exp_dir = exp_dir.resolve()
-    primary = exp_dir / AUDIT_JSONL_PRIMARY_NAME
+    primary = exp_dir / AUDIT_JSONL_NAME
     if primary.is_file():
         return primary
-    legacy = exp_dir / AUDIT_JSONL_LEGACY_NAME
+    legacy = exp_dir / "answers.jsonl"
     if legacy.is_file():
         print(
-            f"{tool_name}: using legacy {AUDIT_JSONL_LEGACY_NAME}; "
-            f"rename to {AUDIT_JSONL_PRIMARY_NAME} when convenient.",
+            f"{tool_name}: found legacy {legacy.name} but not {AUDIT_JSONL_NAME}. "
+            f"Rename {legacy.name} to {AUDIT_JSONL_NAME} (or merge) and retry.",
             file=sys.stderr,
         )
-        return legacy
-    print(
-        f"{tool_name}: neither {AUDIT_JSONL_PRIMARY_NAME} nor {AUDIT_JSONL_LEGACY_NAME} "
-        f"found under {exp_dir}",
-        file=sys.stderr,
-    )
+    else:
+        print(
+            f"{tool_name}: missing {AUDIT_JSONL_NAME} under {exp_dir}",
+            file=sys.stderr,
+        )
     raise SystemExit(1)
 
 

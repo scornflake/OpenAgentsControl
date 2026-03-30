@@ -2,7 +2,7 @@
 
 Definitive description of **Approach C** in this repo: ShareGPT-style **multi-turn** training using the same generic row as Approach A (**`ticket.description`** = opening, **`prior_comments`** = follow-on comments only), with one chat turn per `prior_comments` entry.
 
-See also: [Approach A.md](Approach%20A.md), [Approach D.md](Approach%20D.md), [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md), [DATA_FORMAT.md](DATA_FORMAT.md).
+See also: [historical-approach-a-full-thread.md](historical-approach-a-full-thread.md), [summarize-generic-row.md](summarize-generic-row.md), [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md), [DATA_FORMAT.md](DATA_FORMAT.md).
 
 ## What Approach C means
 

@@ -7,7 +7,6 @@ from pathlib import Path
 from training.data import __version__
 from training.data.compare_processed import run_compare_processed
 from training.data.export_sft import parse_as_of_cli, run_export_sft
-from training.data.export_unsloth_data import DEFAULT_CONVERSATION_SYSTEM_PROMPT, run_export_unsloth_data
 from training.data.filter_oversized_processed import run_filter_oversized_processed
 from training.data.strip_dropped_answers import run_strip_dropped_answers
 from training.data.select_answers import run_select_answers
@@ -42,7 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Delete derived outputs under data/datasets/<experiment>/: sharegpt.jsonl, "
             "stage_2_audit.jsonl, parse_failures.jsonl, experiment_summary.md, legacy "
-            "answers.jsonl if present, and sft/. Does not remove configuration.yaml or prompts."
+            "stale ``answers.jsonl`` if present, and sft/. Does not remove configuration.yaml or prompts."
         ),
     )
     sa.add_argument(
@@ -76,7 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ve = sub.add_parser(
         "visualize-experiment",
-        help="Render audit JSONL (stage_2_audit.jsonl or legacy answers.jsonl) + tickets NDJSON as HTML",
+        help="Render stage_2_audit.jsonl + tickets NDJSON as HTML",
     )
     ve.add_argument(
         "--dataset-dir",
@@ -149,9 +148,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="SFT export YAML (default: config/sft_export.yaml)",
     )
     ex.add_argument(
-        "--answered-only",
+        "--trainable-only",
         action="store_true",
-        help="Include only answered==true rows (Approach B D+ style)",
+        dest="trainable_only",
+        help="Include only rows with answered==true and suppressed==false (semantic gold, not mechanically excluded)",
     )
     ex.add_argument(
         "--split",
@@ -219,57 +219,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ex.set_defaults(_run=_run_export_sft)
 
-    eu = sub.add_parser(
-        "export-unsloth-data",
-        help="Stage 3: join audit JSONL + tickets NDJSON into unsloth-data.jsonl",
-    )
-    eu.add_argument(
-        "--dataset-dir",
-        type=Path,
-        required=True,
-        help="Processed dataset folder with configuration.yaml and audit JSONL (e.g. data/datasets/<dataset-id>)",
-    )
-    eu.add_argument(
-        "--out",
-        type=Path,
-        default=None,
-        help="Output JSONL path (default: <dataset-dir>/unsloth-data.jsonl)",
-    )
-    eu.add_argument(
-        "--conversations",
-        action="store_true",
-        help="Export ShareGPT-style conversations (system + human/gpt turns through selected comment_idx)",
-    )
-    eu.add_argument(
-        "--conversation-system-prompt",
-        default=DEFAULT_CONVERSATION_SYSTEM_PROMPT,
-        help=(
-            "System prompt used in --conversations mode "
-            f"(default: {DEFAULT_CONVERSATION_SYSTEM_PROMPT})"
-        ),
-    )
-    eu_grp = eu.add_mutually_exclusive_group(required=True)
-    eu_grp.add_argument(
-        "--answered",
-        dest="answered_only",
-        action="store_const",
-        const=True,
-        help="Export only rows with answered=true (truthy)",
-    )
-    eu_grp.add_argument(
-        "--unanswered",
-        dest="answered_only",
-        action="store_const",
-        const=False,
-        help="Export only rows with answered=false (falsy)",
-    )
-    eu.set_defaults(_run=_run_export_unsloth_data)
-
     fo = sub.add_parser(
         "filter-oversized-processed",
         help=(
             "Drop tickets over --max-field-tokens from tickets.ndjson and matching rows from "
-            "dataset audit JSONL (no LLM; rerun export-sft / openai-finetune after)"
+            "dataset audit JSONL and sharegpt.jsonl when present (no LLM; rerun export-sft / openai-finetune after)"
         ),
     )
     fo.add_argument(
@@ -300,27 +254,27 @@ def build_parser() -> argparse.ArgumentParser:
     fo.add_argument(
         "--dry-run",
         action="store_true",
-        help="Print drops only; do not write files",
+        help="Print drops and counts only; do not write files",
     )
     fo.add_argument(
         "--no-backup",
         action="store_true",
-        help="Do not write .bak before overwriting",
+        help="Do not write .bak before overwriting (tickets, audit, sharegpt when present)",
     )
     fo.set_defaults(_run=_run_filter_oversized_processed_cli)
 
     sd = sub.add_parser(
         "strip-dropped-answers",
         help=(
-            "Drop audit JSONL rows whose ticket_id is not in the tickets NDJSON "
-            "(after regenerating tickets; re-run export-sft / export-unsloth-data without stage 3)"
+            "Drop audit JSONL and sharegpt.jsonl rows whose ticket_id is not in the tickets NDJSON "
+            "(after regenerating tickets; re-run export-sft without stage 3)"
         ),
     )
     sd.add_argument(
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder with stage_2_audit.jsonl or legacy answers.jsonl",
+        help="Processed dataset folder with stage_2_audit.jsonl",
     )
     sd.add_argument(
         "--base-dir",
@@ -337,12 +291,12 @@ def build_parser() -> argparse.ArgumentParser:
     sd.add_argument(
         "--dry-run",
         action="store_true",
-        help="Print counts only; do not write audit JSONL",
+        help="Print counts only; do not write files",
     )
     sd.add_argument(
         "--no-backup",
         action="store_true",
-        help="Do not write audit JSONL .bak before overwriting",
+        help="Do not write .bak before overwriting audit JSONL (and sharegpt.jsonl when present)",
     )
     sd.set_defaults(_run=_run_strip_dropped_answers_cli)
 
@@ -387,12 +341,13 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument(
         "--no-token-breakdown",
         action="store_true",
-        help="Skip proposed SFT token estimates (Approach A/B vs export-sft row filters)",
+        help="Skip proposed SFT token estimates (legacy generic-row filters vs export-sft)",
     )
     cp.add_argument(
-        "--answered-only",
+        "--trainable-only",
         action="store_true",
-        help="When no sft/export_manifest.json: include only answered==true rows (matches export-sft --answered-only)",
+        dest="trainable_only",
+        help="When no sft/export_manifest.json: same filter as export-sft --trainable-only (answered and not suppressed)",
     )
     cp.set_defaults(_run=_run_compare_processed_cli)
 
@@ -450,7 +405,7 @@ def _run_export_sft(args: argparse.Namespace) -> int:
     return run_export_sft(
         dataset_dir=args.dataset_dir,
         sft_config_path=args.config,
-        answered_only=args.answered_only,
+        trainable_only=args.trainable_only,
         split_mode=args.split_mode,
         seed=args.seed,
         train_ratio=args.train_ratio,
@@ -464,16 +419,6 @@ def _run_export_sft(args: argparse.Namespace) -> int:
     )
 
 
-def _run_export_unsloth_data(args: argparse.Namespace) -> int:
-    return run_export_unsloth_data(
-        dataset_dir=args.dataset_dir,
-        answered_only=args.answered_only,
-        out_path=args.out,
-        conversations=args.conversations,
-        conversation_system_prompt=args.conversation_system_prompt,
-    )
-
-
 def _run_compare_processed_cli(args: argparse.Namespace) -> int:
     return run_compare_processed(
         left_dir=args.left_dir,
@@ -483,7 +428,7 @@ def _run_compare_processed_cli(args: argparse.Namespace) -> int:
         out_path=args.out,
         base_dir=args.base_dir,
         no_token_breakdown=args.no_token_breakdown,
-        answered_only_no_manifest=args.answered_only,
+        trainable_only_no_manifest=args.trainable_only,
     )
 
 

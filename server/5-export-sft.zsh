@@ -23,17 +23,17 @@ fi
 ds_dir="$1"
 shift
 
-has_answered_only=0
+has_trainable_only=0
 for arg in "$@"; do
-  if [[ "$arg" == "--answered-only" ]]; then
-    has_answered_only=1
+  if [[ "$arg" == "--trainable-only" ]]; then
+    has_trainable_only=1
     break
   fi
 done
 
-if (( has_answered_only == 0 )); then
-  echo "${0:t}: defaulting to --answered-only." >&2
-  exec "$PY" -m training.data export-sft --dataset-dir "$ds_dir" --base-dir "$HERE" --answered-only "$@"
+if (( has_trainable_only == 0 )); then
+  echo "${0:t}: defaulting to --trainable-only." >&2
+  exec "$PY" -m training.data export-sft --dataset-dir "$ds_dir" --base-dir "$HERE" --trainable-only "$@"
 fi
 
 exec "$PY" -m training.data export-sft --dataset-dir "$ds_dir" --base-dir "$HERE" "$@"

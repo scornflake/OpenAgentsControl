@@ -145,7 +145,8 @@ class CompareProcessedTests(unittest.TestCase):
                 d.mkdir()
                 (d / "select_answer_system.txt").write_text("sys", encoding="utf-8")
                 (d / "select_answer_user.txt").write_text("user", encoding="utf-8")
-                cfg = f"""schema_version: 1
+                cfg = f"""schema_version: 2
+approach: multi-turn
 experiment: {name}
 provider: openai_compat
 generation:
@@ -153,10 +154,11 @@ generation:
   max_tokens: 100
 system_prompt_file: select_answer_system.txt
 user_prompt_file: select_answer_user.txt
+training_system_prompt_file: select_answer_system.txt
 input: {tickets_path}
 agent_ids_config: {authors_path}
 """
-                (d / "answer_selection.yaml").write_text(cfg, encoding="utf-8")
+                (d / "configuration.yaml").write_text(cfg, encoding="utf-8")
                 row = {
                     "ticket_id": 4242,
                     "answered": True,
@@ -174,6 +176,8 @@ agent_ids_config: {authors_path}
                     "ticket_id": 4242,
                     "comment_idx": 1,
                     "answered": True,
+                    "suppressed": False,
+                    "gold_from_role": "agent",
                     "question_quality": "high",
                     "question_quality_confidence": "high",
                 }

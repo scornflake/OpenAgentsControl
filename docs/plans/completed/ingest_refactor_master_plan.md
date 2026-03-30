@@ -28,26 +28,33 @@ Check items off as each slice merges. Details live in the linked plan per step.
 - [x] **2.1** Execute [`ingest_refactor_rename_answers_jsonl.md`](ingest_refactor_rename_answers_jsonl.md): readers, tests, on-disk policy, `export_sft` behavior per that plan.
 - [x] **2.2** Reconcile any overlap with step 3 before merging risky refactors (rename plan + legacy cleanup header still applies).
 
-**Done:** [`resolve_audit_jsonl_path`](../../server/training/data/data_preparation_layout.py) prefers `stage_2_audit.jsonl`, falls back to legacy `answers.jsonl` with stderr warning. Wired into visualize, compare-processed, filter-oversized, strip-dropped, export-unsloth; CLI/help + tests updated. `export_sft` already read `sharegpt.jsonl` only — no change.
+**Done (initial):** [`resolve_audit_jsonl_path`](../../server/training/data/data_preparation_layout.py) preferred `stage_2_audit.jsonl` with a temporary `answers.jsonl` fallback. **Step 6** removes that fallback; audit readers require `stage_2_audit.jsonl` only. Wired into visualize, compare-processed, filter-oversized, strip-dropped; CLI/help + tests updated. `export_sft` already read `sharegpt.jsonl` only — no change.
 
 ### Step 3 — Post–Phase 2 tools + repo cleanup
 
-- [ ] **3.1** [`ingest_refactor_post_phase2_tools_and_cleanup.md`](ingest_refactor_post_phase2_tools_and_cleanup.md) §1: visualize → filter → compare (or dependency order), CLI help.
-- [ ] **3.2** Same plan: strip-dropped **delete vs repoint** decision + CLI registration.
-- [ ] **3.3** Same plan §2: frozen `answer_selection.yaml` under `data/datasets/`, `server/config/` copy, coordinated with step 4 if needed.
-- [ ] **3.4** [`docs/training/INGEST_REFACTOR_LEGACY_PATHS.md`](../training/INGEST_REFACTOR_LEGACY_PATHS.md): second pass — table near-empty or file retired when acceptance criteria met.
-- [ ] **3.5** Same plan §4–§5: tests green, README / zendesk index rows match surviving commands.
+- [x] **3.1** [`ingest_refactor_post_phase2_tools_and_cleanup.md`](ingest_refactor_post_phase2_tools_and_cleanup.md) §1: visualize → filter → compare (or dependency order), CLI help.
+- [x] **3.2** Same plan: strip-dropped **delete vs repoint** decision + CLI registration.
+- [x] **3.3** Same plan §2: frozen `answer_selection.yaml` under `data/datasets/`, `server/config/` copy, coordinated with step 4 if needed.
+- [x] **3.4** [`docs/training/INGEST_REFACTOR_LEGACY_PATHS.md`](../training/INGEST_REFACTOR_LEGACY_PATHS.md): second pass — table near-empty or file retired when acceptance criteria met.
+- [x] **3.5** Same plan §4–§5: tests green, README / zendesk index rows match surviving commands.
 
 ### Step 4 — Legacy code cleanup (training + enums)
 
-- [ ] **4.1** Re-read [`ingest_refactor_rename_answers_jsonl.md`](ingest_refactor_rename_answers_jsonl.md) + [`ingest_refactor_legacy_cleanup.md`](ingest_refactor_legacy_cleanup.md) together (tightly coupled).
-- [ ] **4.2** [`ingest_refactor_legacy_cleanup.md`](ingest_refactor_legacy_cleanup.md) §1: delete frozen legacy YAMLs + remove any remaining discovery shims (if not done in 3.3).
-- [ ] **4.3** Same plan §2: `experiment_config.py`, prompts, platinum UI, shell comments — **A/B/C/D** → **multi-turn/summarize** where applicable.
-- [ ] **4.4** Same plan §3–§5: remaining tools/tests per that file.
+- [x] **4.1** Re-read [`ingest_refactor_rename_answers_jsonl.md`](ingest_refactor_rename_answers_jsonl.md) + [`ingest_refactor_legacy_cleanup.md`](ingest_refactor_legacy_cleanup.md) together (tightly coupled).
+- [x] **4.2** [`ingest_refactor_legacy_cleanup.md`](ingest_refactor_legacy_cleanup.md) §1: delete frozen legacy YAMLs + remove any remaining discovery shims (if not done in 3.3).
+- [x] **4.3** Same plan §2: `experiment_config.py`, prompts, platinum UI, shell comments — **A/B/C/D** → **multi-turn/summarize** where applicable.
+- [x] **4.4** Same plan §3–§5: remaining tools/tests per that file.
 
 ### Step 5 — Optional
 
-- [ ] **5.1** [`ingest_refactor_retire_export_unsloth_data.md`](ingest_refactor_retire_export_unsloth_data.md): execute or explicitly cancel if obsolete.
+- [x] **5.1** [`ingest_refactor_retire_export_unsloth_data.md`](ingest_refactor_retire_export_unsloth_data.md): retired `export-unsloth-data` (see plan — **complete**).
+
+### Step 6 — Remove legacy audit filename read path + generic A/B materialization
+
+- [x] **6.1** [`resolve_audit_jsonl_path`](../../server/training/data/data_preparation_layout.py): require **`stage_2_audit.jsonl`** only; if only **`answers.jsonl`** exists, print rename hint and exit (no read). Update tests.
+- [x] **6.2** [`training.train sft`](../../server/training/train/sft.py) **`--approach`**: remove **`A`** / **`B`**; keep **`multi-turn`** / **`summarize`** and legacy **`C`** / **`D`** aliases for the two generic row shapes.
+- [x] **6.3** [`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py): delete text-blob **`format_approach_*`** helpers and **A/B** branches in **`build_messages_from_generic_row`**; update [`prompts/__init__.py`](../../server/training/prompts/__init__.py) exports.
+- [x] **6.4** Docs still describing Approach A/B blobs or **`answers.jsonl`** as a reader ([`DATA_FORMAT.md`](../training/DATA_FORMAT.md), [`sft_data_flow_and_prompt_contracts.md`](../training/sft_data_flow_and_prompt_contracts.md), [`historical-approach-a-full-thread.md`](../training/historical-approach-a-full-thread.md) / [`historical-approach-b-summary.md`](../training/historical-approach-b-summary.md), archive plans): align or mark historical; optional one-time on-disk rename note for old dataset folders.
 
 ---
 
@@ -59,7 +66,8 @@ Check items off as each slice merges. Details live in the linked plan per step.
 | **2** | **[`ingest_refactor_rename_answers_jsonl.md`](ingest_refactor_rename_answers_jsonl.md)** | Code + fixtures: retire **`answers.jsonl`** as a reader name where still referenced; on-disk rename policy; reconcile with `export_sft` / tools. |
 | **3** | **[`ingest_refactor_post_phase2_tools_and_cleanup.md`](ingest_refactor_post_phase2_tools_and_cleanup.md)** | visualize, filter, compare, strip-dropped decision, CLI help, `server/data/datasets/README.md` tool-oriented updates, frozen YAML deletion coordination — **update `INGEST_REFACTOR_LEGACY_PATHS.md` again** when acceptance criteria here are met (see that plan §5). |
 | **4** | **[`ingest_refactor_legacy_cleanup.md`](ingest_refactor_legacy_cleanup.md)** | Approach **A/B/C/D** → **multi-turn/summarize** in training (`experiment_config.py`, prompts, chat, platinum UI), delete frozen **`answer_selection.yaml`** copies, remaining tool decisions overlapping §3 of this file. **Reconcile** with rename plan before starting.** |
-| **5** (optional / parallel) | **[`ingest_refactor_retire_export_unsloth_data.md`](ingest_refactor_retire_export_unsloth_data.md)** | If still relevant: retire or replace Unsloth export after §2–3 clarify `sharegpt.jsonl` story. |
+| **5** (optional / parallel) | **[`ingest_refactor_retire_export_unsloth_data.md`](ingest_refactor_retire_export_unsloth_data.md)** | Redundant `export-unsloth-data` removed; use `sharegpt.jsonl` + `export-sft` (**done**). |
+| **6** | *(this file §Step 6)* | No **`answers.jsonl`** read path in tooling; no generic-row **A/B** materialization; docs aligned (**6.4**). |
 
 Smaller follow-ups (substring markers, etc.) stay in their own plan files; slot them **after** step 1 if they touch user-visible behavior, or as agreed.
 

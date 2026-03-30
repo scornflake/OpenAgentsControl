@@ -12,15 +12,17 @@ SELECT_ANSWER_JSON_SCHEMA: dict[str, Any] = {
         "answered": {
             "type": "boolean",
             "description": (
-                "True if an allowlisted agent comment qualifies as gold training text; "
-                "false if none qualify."
+                "True if some comment in the thread is definitive gold training text "
+                "(prefer a qualifying agent reply when one exists; otherwise a customer "
+                "self-resolution may qualify). False if none qualify."
             ),
         },
         "comment_idx": {
             "type": "integer",
             "description": (
-                "Global comment index (0-based) from the ticket thread; must be one of "
-                "the allowlisted agent indices."
+                "Global comment index (0-based) pointing at the chosen gold comment; "
+                "must be in range for the thread (0 through last index). May refer to "
+                "an agent or a customer comment."
             ),
         },
         "confidence": {
@@ -42,8 +44,9 @@ SELECT_ANSWER_JSON_SCHEMA: dict[str, Any] = {
         "comments_summary": {
             "type": "string",
             "description": (
-                "Summary of the comment thread written in the agent's voice (first-person): "
-                "what was asked, suggested, or resolved. Distinct from the ticket description."
+                "Summary of the comment thread: use the agent's voice for agent turns; "
+                "if gold is a customer comment, use that customer's voice for the resolution. "
+                "First-person; distinct from the ticket description."
             ),
         },
     },

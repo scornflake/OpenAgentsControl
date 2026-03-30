@@ -8,8 +8,9 @@ Two LLM-backed steps, called per ticket:
 2. **Question quality grading** (all approaches) — grades the normalized
    ``comment[0]`` for training quality.  Uses ``quality_schema.py``.
 
-Each step accepts a ``provider`` (any object with a ``query(system, user, gen_cfg)``
-method) and template strings loaded from the configured prompt files.
+Each step accepts a ``provider`` (any object with a
+``query(system, user, gen_cfg, output_kind)`` method) and template strings
+loaded from the configured prompt files.
 
 Design notes
 ------------
@@ -22,6 +23,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from training.data.providers import StructuredOutputKind
 from training.data.quality_schema import parse_quality_json
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,7 @@ def run_quality_grading(
     quality_user_template: str,
     gen_cfg: dict[str, Any],
     provider: Any,
+    ticket_id: int | None = None,
 ) -> dict[str, Any] | None:
     """Call the LLM to grade the quality of *question_text*.
 
@@ -57,14 +60,20 @@ def run_quality_grading(
     if not question_text.strip():
         return None
 
+    tid_msg = f"ticket_id={ticket_id} " if ticket_id is not None else ""
     user_prompt = build_quality_user_prompt(quality_user_template, question_text)
     try:
-        raw = provider.query(quality_system_template, user_prompt, gen_cfg)
+        raw = provider.query(
+            quality_system_template,
+            user_prompt,
+            gen_cfg,
+            StructuredOutputKind.QUESTION_QUALITY,
+        )
     except Exception as e:
-        logger.warning("quality grading LLM call failed: %s", e)
+        logger.warning("quality grading %sLLM call failed: %s", tid_msg, e)
         return None
 
     parsed = parse_quality_json(raw)
     if parsed is None:
-        logger.warning("quality grading: could not parse LLM output: %r", raw[:200])
+        logger.warning("quality grading %scould not parse LLM output: %r", tid_msg, raw)
     return parsed

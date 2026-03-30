@@ -10,7 +10,7 @@ Decide whether **LLM-assisted answer selection** (`select-answers`) remains the 
 
 > **Stage numbering note:** `answer_selection.yaml` and `DATA_FORMAT.md` call this "stage 4"; the root `README.md` calls it stage 3. Prefer the command name `select-answers` over a stage number.
 
-[Approach B](../training/Approach%20B.md) (summary-conditioned SFT) depends on `ticket_summary` from `answers.jsonl`; [Approach A](../training/Approach%20A.md) (full thread) still relies on LLM-chosen `comment_idx` for the gold target.
+[summarize / historical Approach B](../training/historical-approach-b-summary.md) (summary-conditioned SFT) depends on `ticket_summary` from `answers.jsonl`; [multi-turn / historical Approach A](../training/historical-approach-a-full-thread.md) (full thread) still relies on LLM-chosen `comment_idx` for the gold target.
 
 ## Questions to answer empirically
 

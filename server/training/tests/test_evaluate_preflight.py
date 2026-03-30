@@ -49,7 +49,7 @@ class TestPreflightConfirm(unittest.TestCase):
                 log=log,
                 platinum_path=Path("/tmp/platinum.jsonl"),
                 platinum={1: object()},
-                ds_def=[
+                splits=[
                     ("ds_a", [{"ticket_id": 1}, {"ticket_id": 2}]),
                 ],
                 dataset_dir=Path("/data/ds"),
@@ -66,7 +66,7 @@ class TestPreflightConfirm(unittest.TestCase):
                     log=log,
                     platinum_path=Path("/p.jsonl"),
                     platinum={},
-                    ds_def=[("x", [])],
+                    splits=[("x", [])],
                     dataset_dir=Path("/d"),
                     exp_name="e",
                     auto_yes=False,
@@ -80,7 +80,7 @@ class TestPreflightConfirm(unittest.TestCase):
                 log=log,
                 platinum_path=Path("/p.jsonl"),
                 platinum={},
-                ds_def=[("x", [])],
+                splits=[("x", [])],
                 dataset_dir=Path("/d"),
                 exp_name="e",
                 auto_yes=False,

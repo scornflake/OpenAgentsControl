@@ -2,7 +2,7 @@
 # OpenAI API SFT: ./6-openai-finetune.zsh data/experiments/qwen35-openai-ft  (needs OPENAI_API_KEY)
 dataset_dir: data/datasets/openai-4o
 base_model: unsloth/Qwen3.5-9B-GGUF 
-approach: A
+approach: multi-turn
 max_seq: 4096
 batch: 2
 grad_accum: 4

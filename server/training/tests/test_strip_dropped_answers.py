@@ -54,12 +54,21 @@ class StripDroppedAnswersTests(unittest.TestCase):
             with answers.open("w", encoding="utf-8") as fh:
                 for r in rows:
                     fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+            sg = ds / "sharegpt.jsonl"
+            sg.write_text(
+                json.dumps({"ticket_id": 10, "conversations": []}, ensure_ascii=False) + "\n"
+                + json.dumps({"ticket_id": 99, "conversations": []}, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
 
             rc = run_strip_dropped_answers(dataset_dir=ds, base_dir=root, dry_run=False, no_backup=True)
             self.assertEqual(rc, 0)
             lines = [ln for ln in answers.read_text(encoding="utf-8").splitlines() if ln.strip()]
             self.assertEqual(len(lines), 1)
             self.assertEqual(json.loads(lines[0])["ticket_id"], 10)
+            sg_lines = [json.loads(l) for l in sg.read_text(encoding="utf-8").splitlines() if l.strip()]
+            self.assertEqual(len(sg_lines), 1)
+            self.assertEqual(sg_lines[0]["ticket_id"], 10)
 
     def test_dry_run_no_write(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -75,10 +84,17 @@ class StripDroppedAnswersTests(unittest.TestCase):
                 json.dumps({"ticket_id": 2, "comment_idx": 0}, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
+            sg = ds / "sharegpt.jsonl"
+            sg.write_text(
+                json.dumps({"ticket_id": 2, "conversations": []}, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
             before = answers.read_text()
+            before_sg = sg.read_text()
             rc = run_strip_dropped_answers(dataset_dir=ds, base_dir=root, dry_run=True, no_backup=True)
             self.assertEqual(rc, 0)
             self.assertEqual(answers.read_text(), before)
+            self.assertEqual(sg.read_text(), before_sg)
 
 
 if __name__ == "__main__":

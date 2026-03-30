@@ -17,9 +17,8 @@ Shell wrappers live in `server/`; they prefer `server/.venv/bin/python` when pre
 | **1** | Incremental ticket export + comments | [`1-extract.zsh`](../../server/1-extract.zsh) | `python -m training.zendesk pull` — first arg a positive integer → `--limit N`; otherwise → `--next-one` (extra args forwarded) |
 | **2** | Raw JSON → one NDJSON line per ticket | [`2-zendesk-to-ndjson.zsh`](../../server/2-zendesk-to-ndjson.zsh) | `python -m training.zendesk to-ndjson` |
 | **3** | LLM picks best agent comment per ticket (ingest **`approach: multi-turn`** \| **`summarize`**) | [`3-grade-experiment-answers.zsh`](../../server/3-grade-experiment-answers.zsh) | `python -m training.data select-answers --config <configuration.yaml>` — first arg is the dataset config; `few` mode adds `--limit` (default 5, override with `FEW_LIMIT`); `--clean` resets stage-3 outputs via Python |
-| **3 (helpers)** | Optional Unsloth JSONL export | [`3-export-unsloth-data.zsh`](../../server/3-export-unsloth-data.zsh) | `export-unsloth-data` |
 | **4** (optional) | HTML report or two-dataset HTML diff | [`4-visualize.zsh`](../../server/4-visualize.zsh), [`4-compare-processed.zsh`](../../server/4-compare-processed.zsh) | `visualize-experiment`, `compare-processed` |
-| **5** | `sharegpt.jsonl` → train/val/test JSONL under `sft/` | [`5-export-sft.zsh`](../../server/5-export-sft.zsh) | `python -m training.data export-sft` — if you omit `--answered-only`, the script passes it by default |
+| **5** | `sharegpt.jsonl` → train/val/test JSONL under `sft/` | [`5-export-sft.zsh`](../../server/5-export-sft.zsh) | `python -m training.data export-sft` — if you omit `--trainable-only`, the script passes it by default |
 | **6** | LoRA SFT (local GPU) | [`6-train-sft.zsh`](../../server/6-train-sft.zsh) | `python -m training.train sft` — reads `<experiment-dir>/training_config.yaml`, uses `<dataset_dir>/sft/{train,val}.jsonl` |
 
 Stage **3** writes under `data/datasets/<experiment>/`: frozen `configuration.yaml`, prompt copies, `sharegpt.jsonl`, `stage_2_audit.jsonl`, and related artifacts (see `select_answers.py`). Use `select-answers --clean` to remove derived outputs before re-running.

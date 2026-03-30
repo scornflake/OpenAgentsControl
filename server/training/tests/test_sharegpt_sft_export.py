@@ -6,6 +6,7 @@ import unittest
 
 from training.data.sharegpt_sft_export import (
     quality_meets_floor,
+    sft_supervision_content,
     sharegpt_conversations_to_hf_messages,
     validate_export_sharegpt_row,
 )
@@ -37,6 +38,8 @@ class TestValidateExportSharegptRow(unittest.TestCase):
             "ticket_id": 1,
             "comment_idx": 0,
             "answered": True,
+            "suppressed": False,
+            "gold_from_role": "agent",
             "question_quality": "high",
             "question_quality_confidence": "high",
         }
@@ -51,6 +54,27 @@ class TestValidateExportSharegptRow(unittest.TestCase):
         }
         errs = validate_export_sharegpt_row(row)
         self.assertTrue(any("ticket_id" in e for e in errs))
+
+
+class TestSftSupervisionContent(unittest.TestCase):
+    def test_agent_gold_uses_last_assistant(self) -> None:
+        msgs = [
+            {"role": "system", "content": "s"},
+            {"role": "user", "content": "u"},
+            {"role": "assistant", "content": "target"},
+        ]
+        row = {"gold_from_role": "agent"}
+        self.assertEqual(sft_supervision_content(msgs, row), "target")
+
+    def test_customer_gold_uses_last_user(self) -> None:
+        msgs = [
+            {"role": "system", "content": "s"},
+            {"role": "user", "content": "first"},
+            {"role": "assistant", "content": "mid"},
+            {"role": "user", "content": "resolution"},
+        ]
+        row = {"gold_from_role": "customer"}
+        self.assertEqual(sft_supervision_content(msgs, row), "resolution")
 
 
 class TestConversationsToMessages(unittest.TestCase):

@@ -14,11 +14,9 @@ from training.data.select_answers import (
     answer_row_is_valid_mapping,
     build_system_prompt,
     build_user_prompt,
-    is_non_agent_fallback_row,
     load_config,
     parse_llm_response,
     run_clean_dataset_outputs,
-    should_drop_non_agent_fallback_row,
     ticket_ids_with_valid_mapping,
 )
 
@@ -205,49 +203,11 @@ class AnswerRowValidMappingTests(unittest.TestCase):
         self.assertEqual(ticket_ids_with_valid_mapping(by_t), {10})
 
 
-class NonAgentFallbackRowTests(unittest.TestCase):
-    def test_matches_variable_indices(self) -> None:
-        rec = {
-            "source": "llm",
-            "reasoning": "LLM chose non-agent comment 9; fell back to first agent comment 1",
-        }
-        self.assertTrue(is_non_agent_fallback_row(rec))
-
-    def test_matches_different_indices_and_case(self) -> None:
-        rec = {
-            "source": "llm",
-            "reasoning": "llm chose non-agent comment 42; fell back to first agent comment 7",
-        }
-        self.assertTrue(is_non_agent_fallback_row(rec))
-
-    def test_non_matching_reasoning(self) -> None:
-        rec = {
-            "source": "llm",
-            "reasoning": "Model selected strongest agent clarification directly.",
-        }
-        self.assertFalse(is_non_agent_fallback_row(rec))
-
-    def test_non_llm_source_not_matched(self) -> None:
-        rec = {
-            "source": "manual",
-            "reasoning": "LLM chose non-agent comment 9; fell back to first agent comment 1",
-        }
-        self.assertFalse(is_non_agent_fallback_row(rec))
-
-    def test_should_drop_respects_toggle(self) -> None:
-        rec = {
-            "source": "llm",
-            "reasoning": "LLM chose non-agent comment 9; fell back to first agent comment 1",
-        }
-        self.assertTrue(should_drop_non_agent_fallback_row(rec, enabled=True))
-        self.assertFalse(should_drop_non_agent_fallback_row(rec, enabled=False))
-
-
 class BuildPromptTests(unittest.TestCase):
-    def test_system_agent_comment_indices_and_json_braces(self) -> None:
-        template = 'Allowlist: {agent_comment_indices}\nExample: {{"answered":true}}'
-        out = build_system_prompt(template, "1, 3, 5")
-        self.assertIn("Allowlist: 1, 3, 5", out)
+    def test_system_staff_indices_and_json_braces(self) -> None:
+        template = 'Staff: {staff_comment_indices} last={last_comment_index}\nExample: {{"answered":true}}'
+        out = build_system_prompt(template, "1, 3, 5", 7)
+        self.assertIn("Staff: 1, 3, 5 last=7", out)
         self.assertIn('Example: {"answered":true}', out)
 
     def test_user_placeholders_substituted(self) -> None:

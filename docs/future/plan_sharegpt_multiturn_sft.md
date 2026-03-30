@@ -34,7 +34,7 @@ This does not magically fix mis-labeled authors; role assignment still comes fro
 | **Training** (`sft.py` + dataset mapping) | **Would change**: today assumes generic rows and `build_messages_from_generic_row`; a multi-turn path would map JSONL rows to chat `messages` (or use TRL/Unsloth helpers that accept ShareGPT) and keep **loss masking** consistent with the format. |
 | **Manifest / provenance** | If `train.jsonl` schema changes, bump or extend export manifest versioning as needed. |
 
-**Related code in-repo:** [`export-unsloth-data --conversations`](../../server/training/data/export_unsloth_data.py) builds ShareGPT-shaped `conversations` (system + human/gpt through `comment_idx`) from the same inputs. **Flat** mode sets **`ticket_desc`** with the same opening-text rule as generic `ticket.description` (`flat_export_ticket_desc`). It is **not** wired into `sft.py` today (default `3-export-unsloth-data.zsh` uses flat rows without `--conversations`).
+**Historical:** Ingest now writes ShareGPT-shaped rows in **`sharegpt.jsonl`**; the old **`export-unsloth-data`** helper (flat vs `--conversations`) was [retired](../plans/completed/ingest_refactor_retire_export_unsloth_data.md).
 
 ## Open questions / risks
 

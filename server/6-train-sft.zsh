@@ -61,7 +61,7 @@ if cfg.get('precision') is not None:
 # training_config.yaml fields (minimal):
 # - dataset_dir: path to data/datasets/<dataset_id> (relative to server/ is ok)
 # - base_model: Hugging Face model id passed to `training.train sft --model`
-# - approach: prompt mode (A|B|C|D) used to materialize messages from generic SFT rows
+# - approach: multi-turn | summarize (legacy C/D accepted as aliases) — materializes messages from generic SFT rows when needed
 # - write_sharegpt: optional true|false — pass --write-sharegpt / --no-write-sharegpt (omit for approach defaults: C/D write audit JSONL)
 # Optional knobs (passed through when present):
 # - epochs, batch, grad_accum, base_load (base load: 4bit|non_quantized — see docs/training/terms.md), rank, max_seq, eval_batch, eval_steps
@@ -72,8 +72,8 @@ approach="$("$PY" -c "import yaml,sys; from pathlib import Path; p=Path(sys.argv
 
 [[ -n "$dataset_dir" ]] || { echo "${0:t}: training_config.yaml missing dataset_dir" >&2; exit 1; }
 [[ -n "$base_model" ]] || { echo "${0:t}: training_config.yaml missing base_model" >&2; exit 1; }
-if [[ "$approach" != "A" && "$approach" != "B" && "$approach" != "C" && "$approach" != "D" ]]; then
-  echo "${0:t}: training_config.yaml must set approach: A|B|C|D (got: ${approach:-<missing>})" >&2
+if [[ "$approach" != "multi-turn" && "$approach" != "summarize" && "$approach" != "C" && "$approach" != "D" ]]; then
+  echo "${0:t}: training_config.yaml must set approach: multi-turn | summarize (legacy C/D accepted as aliases — got: ${approach:-<missing>})" >&2
   exit 1
 fi
 

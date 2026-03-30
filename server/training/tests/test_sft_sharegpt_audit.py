@@ -21,24 +21,19 @@ class TestResolveWriteSharegpt(unittest.TestCase):
             _resolve_write_sharegpt(approach="C", write_sharegpt=False, no_write_sharegpt=False)
         )
 
+    def test_default_multi_turn_on(self) -> None:
+        self.assertTrue(
+            _resolve_write_sharegpt(approach="multi-turn", write_sharegpt=False, no_write_sharegpt=False)
+        )
+
     def test_default_d_on(self) -> None:
         self.assertTrue(
             _resolve_write_sharegpt(approach="D", write_sharegpt=False, no_write_sharegpt=False)
         )
 
-    def test_default_a_off(self) -> None:
-        self.assertFalse(
-            _resolve_write_sharegpt(approach="A", write_sharegpt=False, no_write_sharegpt=False)
-        )
-
-    def test_default_b_off(self) -> None:
-        self.assertFalse(
-            _resolve_write_sharegpt(approach="B", write_sharegpt=False, no_write_sharegpt=False)
-        )
-
-    def test_explicit_write_for_a(self) -> None:
+    def test_default_summarize_on(self) -> None:
         self.assertTrue(
-            _resolve_write_sharegpt(approach="A", write_sharegpt=True, no_write_sharegpt=False)
+            _resolve_write_sharegpt(approach="summarize", write_sharegpt=False, no_write_sharegpt=False)
         )
 
     def test_no_write_overrides_c(self) -> None:
@@ -66,10 +61,10 @@ class TestWriteSharegptAuditJsonl(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "sharegpt-train.jsonl"
-            _write_sharegpt_audit_jsonl(ds, p, approach="C")
+            _write_sharegpt_audit_jsonl(ds, p, approach="multi-turn")
             line = p.read_text(encoding="utf-8").strip()
             obj = json.loads(line)
-            self.assertEqual(obj["approach"], "C")
+            self.assertEqual(obj["approach"], "multi-turn")
             self.assertEqual(obj["ticket_id"], 42)
             self.assertEqual(obj["comment_idx"], 1)
             self.assertTrue(obj["answered"])

@@ -14,14 +14,14 @@ class ExperimentConfigTests(unittest.TestCase):
             root = Path(tmp)
             exp_dir = root / "data" / "experiments" / "demo"
             exp_dir.mkdir(parents=True)
-            dataset_dir = root / "data" / "processed" / "demo"
+            dataset_dir = root / "data" / "datasets" / "demo"
             dataset_dir.mkdir(parents=True)
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
                     dataset_dir: data/datasets/demo
                     base_model: Qwen/Qwen3.5-0.8B
-                    approach: C
+                    approach: multi-turn
                     enable_thinking: false
                     """
                 ).strip()
@@ -34,21 +34,37 @@ class ExperimentConfigTests(unittest.TestCase):
             self.assertEqual(cfg.dataset_dir, dataset_dir.resolve())
             self.assertEqual(cfg.dataset_dir_rel, "data/datasets/demo")
             self.assertEqual(cfg.base_model, "Qwen/Qwen3.5-0.8B")
-            self.assertEqual(cfg.approach, "C")
+            self.assertEqual(cfg.approach, "multi-turn")
             self.assertFalse(cfg.enable_thinking)
             self.assertEqual(cfg.chat_system_message_extra, "")
+
+    def test_legacy_c_normalizes_to_multi_turn(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exp_dir = root / "data" / "experiments" / "demo"
+            exp_dir.mkdir(parents=True)
+            (root / "data" / "datasets" / "demo").mkdir(parents=True)
+            (exp_dir / "training_config.yaml").write_text(
+                "dataset_dir: data/datasets/demo\n"
+                "base_model: Qwen/Qwen3.5-0.8B\n"
+                "approach: C\n",
+                encoding="utf-8",
+            )
+            cfg = load_experiment_prompt_config(exp_dir, here=root, label="t")
+            self.assertEqual(cfg.approach, "multi-turn")
 
     def test_missing_enable_thinking_defaults_false(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             exp_dir = root / "data" / "experiments" / "demo"
             exp_dir.mkdir(parents=True)
+            (root / "data" / "datasets" / "demo").mkdir(parents=True)
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
                     dataset_dir: data/datasets/demo
                     base_model: Qwen/Qwen3.5-0.8B
-                    approach: C
+                    approach: multi-turn
                     """
                 ).strip()
                 + "\n",
@@ -68,7 +84,7 @@ class ExperimentConfigTests(unittest.TestCase):
                 textwrap.dedent(
                     """
                     dataset_dir: data/datasets/demo
-                    approach: C
+                    approach: multi-turn
                     enable_thinking: false
                     """
                 ).strip()
@@ -84,12 +100,13 @@ class ExperimentConfigTests(unittest.TestCase):
             root = Path(tmp)
             exp_dir = root / "data" / "experiments" / "demo"
             exp_dir.mkdir(parents=True)
+            (root / "data" / "datasets" / "demo").mkdir(parents=True)
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
                     dataset_dir: data/datasets/demo
                     base_model: Qwen/Qwen3.5-0.8B
-                    approach: C
+                    approach: multi-turn
                     enable_thinking: magic
                     """
                 ).strip()
@@ -105,12 +122,13 @@ class ExperimentConfigTests(unittest.TestCase):
             root = Path(tmp)
             exp_dir = root / "data" / "experiments" / "demo"
             exp_dir.mkdir(parents=True)
+            (root / "data" / "datasets" / "demo").mkdir(parents=True)
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
                     dataset_dir: data/datasets/demo
                     base_model: Qwen/Qwen3.5-0.8B
-                    approach: C
+                    approach: multi-turn
                     enable_thinking: false
                     chat_system_message_extra: "  padded extra  "
                     """
@@ -127,12 +145,13 @@ class ExperimentConfigTests(unittest.TestCase):
             root = Path(tmp)
             exp_dir = root / "data" / "experiments" / "demo"
             exp_dir.mkdir(parents=True)
+            (root / "data" / "datasets" / "demo").mkdir(parents=True)
             (exp_dir / "training_config.yaml").write_text(
                 textwrap.dedent(
                     """
                     dataset_dir: data/datasets/demo
                     base_model: Qwen/Qwen3.5-0.8B
-                    approach: C
+                    approach: multi-turn
                     enable_thinking: false
                     chat_system_message_extra: [1, 2]
                     """
@@ -142,6 +161,21 @@ class ExperimentConfigTests(unittest.TestCase):
             )
 
             with self.assertRaisesRegex(SystemExit, "chat_system_message_extra"):
+                load_experiment_prompt_config(exp_dir, here=root, label="chat")
+
+    def test_approach_a_b_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exp_dir = root / "data" / "experiments" / "demo"
+            exp_dir.mkdir(parents=True)
+            (root / "data" / "datasets" / "demo").mkdir(parents=True)
+            (exp_dir / "training_config.yaml").write_text(
+                "dataset_dir: data/datasets/demo\n"
+                "base_model: Qwen/Qwen3.5-0.8B\n"
+                "approach: A\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(SystemExit, "approach A/B"):
                 load_experiment_prompt_config(exp_dir, here=root, label="chat")
 
 

@@ -1,10 +1,9 @@
 """Drop tickets whose description or any comment body exceeds a token limit (matches stage 2).
 
-Rewrites ``data/datasets/tickets.ndjson`` and the dataset audit JSONL (``stage_2_audit.jsonl``,
-or legacy ``answers.jsonl``).
-``tickets.ndjson`` is shared across experiments; other datasets' audit rows that reference
-removed tickets are unaffected until you export from those folders (those tickets will
-``skipped_no_ticket``).
+Rewrites ``data/datasets/tickets.ndjson``, **``stage_2_audit.jsonl``**, and **``sharegpt.jsonl``**
+when present (drops rows by ``ticket_id``).
+``tickets.ndjson`` is shared across experiments; other datasets' rows that reference removed
+tickets are unaffected until you filter or re-export those folders.
 """
 
 from __future__ import annotations
@@ -21,6 +20,37 @@ import tiktoken
 from training.data.data_preparation_layout import load_answer_selection_config, resolve_audit_jsonl_path
 from training.data.select_answers import load_existing_answers
 from training.zendesk.ticket_field_tokens import DEFAULT_TIKTOKEN_ENCODING, skip_reason_oversized_fields
+
+
+def _filter_sharegpt_jsonl_lines(
+    sharegpt_path: Path, *, dropped_ids: set[int]
+) -> tuple[list[str], int, int]:
+    """Return kept lines, input line count, dropped count (lines whose ticket_id is in *dropped_ids*)."""
+    kept: list[str] = []
+    n_in = 0
+    n_drop = 0
+    if not sharegpt_path.is_file():
+        return kept, 0, 0
+    with sharegpt_path.open("r", encoding="utf-8") as fh:
+        for line_no, raw in enumerate(fh, 1):
+            raw = raw.rstrip("\n")
+            if not raw.strip():
+                continue
+            n_in += 1
+            try:
+                obj = json.loads(raw)
+            except json.JSONDecodeError as e:
+                print(
+                    f"filter-oversized-processed: abort {sharegpt_path} line {line_no}: {e}",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1) from e
+            tid = obj.get("ticket_id") if isinstance(obj, dict) else None
+            if isinstance(tid, int) and tid in dropped_ids:
+                n_drop += 1
+                continue
+            kept.append(raw)
+    return kept, n_in, n_drop
 
 
 def _ticket_id_from_ndjson_obj(obj: dict[str, Any]) -> int | None:
@@ -98,11 +128,22 @@ def run_filter_oversized_processed(
     removed_answers = {tid for tid in dropped_ids if tid in answers_before}
     kept_answers = {tid: row for tid, row in answers_before.items() if tid not in dropped_ids}
 
+    sg_path = ds / "sharegpt.jsonl"
+    sg_kept_lines: list[str]
+    sg_in: int
+    sg_drop: int
+    sg_kept_lines, sg_in, sg_drop = _filter_sharegpt_jsonl_lines(sg_path, dropped_ids=dropped_ids)
+
     print(
         f"filter-oversized-processed: tickets.ndjson lines kept={len(kept_lines)} "
-        f"dropped={len(dropped_ids)} answers_removed={len(removed_answers)}",
+        f"dropped={len(dropped_ids)} audit_rows_removed={len(removed_answers)}",
         file=sys.stderr,
     )
+    if sg_in:
+        print(
+            f"filter-oversized-processed: sharegpt.jsonl lines in={sg_in} dropped={sg_drop} kept={len(sg_kept_lines)}",
+            file=sys.stderr,
+        )
 
     if dry_run:
         print("filter-oversized-processed: dry-run — no files written", file=sys.stderr)
@@ -120,6 +161,10 @@ def run_filter_oversized_processed(
         shutil.copy2(nd_path, bak_nd)
         shutil.copy2(answers_path, bak_ans)
         print(f"filter-oversized-processed: backups {bak_nd} {bak_ans}", file=sys.stderr)
+        if sg_in and sg_path.is_file():
+            bak_sg = sg_path.with_suffix(sg_path.suffix + ".bak")
+            shutil.copy2(sg_path, bak_sg)
+            print(f"filter-oversized-processed: backup {bak_sg}", file=sys.stderr)
 
     nd_path.write_text("\n".join(kept_lines) + ("\n" if kept_lines else ""), encoding="utf-8")
 
@@ -127,7 +172,14 @@ def run_filter_oversized_processed(
         for tid in sorted(kept_answers.keys()):
             fh.write(json.dumps(kept_answers[tid], ensure_ascii=False) + "\n")
 
-    print(f"filter-oversized-processed: wrote {nd_path} and {answers_path}", file=sys.stderr)
+    if sg_in:
+        sg_path.write_text("\n".join(sg_kept_lines) + ("\n" if sg_kept_lines else ""), encoding="utf-8")
+
+    print(
+        f"filter-oversized-processed: wrote {nd_path} and {answers_path}"
+        + (f" and {sg_path}" if sg_in else ""),
+        file=sys.stderr,
+    )
     return 0
 
 
@@ -135,15 +187,15 @@ def main() -> None:
     p = argparse.ArgumentParser(
         description=(
             "Remove oversized tickets from tickets.ndjson and drop matching rows from "
-            "dataset stage_2_audit.jsonl (or legacy answers.jsonl; same per-field token limit "
-            "as stage 2 to-ndjson)."
+            "dataset stage_2_audit.jsonl and sharegpt.jsonl when present "
+            "(same per-field token limit as stage 2 to-ndjson for tickets)."
         )
     )
     p.add_argument(
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder with stage_2_audit.jsonl (or legacy answers.jsonl)",
+        help="Processed dataset folder with stage_2_audit.jsonl",
     )
     p.add_argument(
         "--base-dir",

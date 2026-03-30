@@ -36,6 +36,8 @@ class BuildMultiTurnTests(unittest.TestCase):
             gold_comment_index=gold_idx,
             agent_comment_indices=agent_indices,
             answered=answered,
+            suppressed=False,
+            gold_from_role="agent",
             question_quality=quality,
             question_quality_confidence=confidence,
         )
@@ -57,6 +59,8 @@ class BuildMultiTurnTests(unittest.TestCase):
         self.assertEqual(row["ticket_id"], 101)
         self.assertEqual(row["comment_idx"], 1)
         self.assertIs(row["answered"], True)
+        self.assertIs(row["suppressed"], False)
+        self.assertEqual(row["gold_from_role"], "agent")
         self.assertEqual(row["question_quality"], "high")
         self.assertEqual(row["question_quality_confidence"], "high")
 
@@ -64,6 +68,25 @@ class BuildMultiTurnTests(unittest.TestCase):
         row = self._build(["c0", "c1", "c2", "c3"], gold_idx=3, agent_indices={1, 3})
         assert row is not None
         self.assertEqual(row["comment_idx"], 3)
+
+    def test_customer_gold_final_turn_is_human(self) -> None:
+        comments = ["c0", "c1-agent", "c2-customer-gold"]
+        ticket = _make_ticket(comments)
+        row = build_multi_turn_row(
+            system_prompt="sys",
+            normalized_ticket=ticket,
+            gold_comment_index=2,
+            agent_comment_indices={1},
+            answered=True,
+            suppressed=False,
+            gold_from_role="customer",
+            question_quality="high",
+            question_quality_confidence="high",
+        )
+        assert row is not None
+        self.assertEqual(row["gold_from_role"], "customer")
+        self.assertEqual(row["conversations"][-1]["from"], "human")
+        self.assertEqual(row["conversations"][-1]["value"], "c2-customer-gold")
 
     def test_prior_comment_interleaved(self) -> None:
         # Comments: c0=customer, c1=agent, c2=customer, c3=agent (gold)
@@ -98,6 +121,8 @@ class BuildMultiTurnTests(unittest.TestCase):
             gold_comment_index=0,
             agent_comment_indices={0},
             answered=True,
+            suppressed=False,
+            gold_from_role="agent",
             question_quality="high",
             question_quality_confidence="high",
         )
@@ -127,6 +152,8 @@ class BuildSummarizeTests(unittest.TestCase):
             question_summary=q_summary,
             answer_summary=a_summary,
             answered=answered,
+            suppressed=False,
+            gold_from_role="agent",
             question_quality="high",
             question_quality_confidence="high",
         )
@@ -148,6 +175,8 @@ class BuildSummarizeTests(unittest.TestCase):
         self.assertEqual(row["ticket_id"], 42)
         self.assertEqual(row["comment_idx"], 1)
         self.assertTrue(row["answered"])
+        self.assertIs(row["suppressed"], False)
+        self.assertEqual(row["gold_from_role"], "agent")
         self.assertEqual(row["question_quality"], "high")
         self.assertEqual(row["question_quality_confidence"], "high")
 
@@ -177,6 +206,8 @@ class ValidateShareGPTRowTests(unittest.TestCase):
             "ticket_id": 1,
             "comment_idx": 0,
             "answered": True,
+            "suppressed": False,
+            "gold_from_role": "agent",
             "question_quality": "high",
             "question_quality_confidence": "high",
         }

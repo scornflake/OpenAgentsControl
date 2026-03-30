@@ -6,16 +6,18 @@
         },
         {
             "from": "human",
-            "value": "Subject: Re: Refund\n\nHello again,\n\nI have confirmed that I would like to close my account and still haven’t received my refund. Please let me know if someone could check in on this, thanks!\n\nDesdemona"
+            "value": "Subject: Cancel my subscription\n\nHi,\n\n\nCan you please cancel my subscription or send me a link to do so\n--\nJessa Rose\n\nCamera Assistant • Camera Operator\njessa-rose.com\n0435 150 054"
         },
         {
             "from": "gpt",
-            "value": "From what I can see the last charge attempt was May 22 2022\nAnd that failed. So I don't think any refund was made (because no charge actually took place)."
+            "value": "Hi.\n\nI can confirm the subscription is cancelled."
         }
     ],
-    "ticket_id": 100056,
+    "ticket_id": 100072,
     "comment_idx": 1,
-    "answered": false,
+    "answered": true,
+    "suppressed": true,
+    "gold_from_role": "agent",
     "question_quality": "med",
-    "question_quality_confidence": "low"
+    "question_quality_confidence": "high"
 }

@@ -1,6 +1,6 @@
 dataset_dir: data/datasets/openai-54mini-hashed
 base_model: meta-llama/Llama-3.1-8B-Instruct
-approach: D
+approach: summarize
 enable_thinking: false
 # ~24GB VRAM: 8B 4-bit base load + LoRA + eval; lower microbatch / context if OOM
 # (base load vs AMP: docs/training/terms.md)

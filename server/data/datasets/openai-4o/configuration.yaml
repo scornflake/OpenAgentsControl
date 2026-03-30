@@ -14,8 +14,7 @@ generation:
   temperature: 0.1
   max_tokens: 2048
 
-drop_non_agent_fallback_rows: false
-drop_short_gold_min_chars: 50
+drop_short_gold_min_chars: 75
 
 system_prompt_file: select_answer_system.txt
 user_prompt_file: select_answer_user.txt

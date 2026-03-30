@@ -9,6 +9,7 @@ import json
 import unittest
 from unittest.mock import MagicMock
 
+from training.data.providers import StructuredOutputKind
 from training.ingest.llm_steps import (
     build_quality_user_prompt,
     run_quality_grading,
@@ -55,6 +56,11 @@ class RunQualityGradingTests(unittest.TestCase):
         assert result is not None
         self.assertEqual(result["question_quality"], "high")
         self.assertEqual(result["question_quality_confidence"], "high")
+        provider.query.assert_called_once()
+        self.assertEqual(
+            provider.query.call_args[0][3],
+            StructuredOutputKind.QUESTION_QUALITY,
+        )
 
     def test_returns_none_on_invalid_json(self) -> None:
         provider = self._provider("not json at all")

@@ -18,7 +18,6 @@ Use ``select-answers --clean`` to reset derived outputs under the dataset folder
 from __future__ import annotations
 
 import json
-import re
 import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -44,16 +43,11 @@ from training.data.dataset_config import (
     rewrite_prompt_paths_for_freeze,
     validate_dataset_config,
 )
-from training.data.providers import get_provider
+from training.data.providers import StructuredOutputKind, get_provider
 from training.data.select_answer_schema import parse_select_answer_json
 from training.ingest.llm_steps import run_quality_grading
-from training.ingest.sharegpt import build_multi_turn_row, build_summarize_row
+from training.ingest.sharegpt import GoldFromRole, build_multi_turn_row, build_summarize_row
 from training.zendesk.authors_config import load_author_map
-
-_NON_AGENT_FALLBACK_REASON_RE = re.compile(
-    r"LLM chose non-agent comment\s+\d+\s*;\s*fell back to first agent comment\s+\d+",
-    re.IGNORECASE,
-)
 
 # ---------------------------------------------------------------------------
 # Config loading
@@ -299,12 +293,13 @@ def process_ticket_phase2(
 
     # Step 2: Gold selection LLM call (using normalized comment bodies)
     formatted = format_comments_for_prompt(norm_comments_for_prompt, roles)
-    allow = ", ".join(str(i) for i in agent_indices)
-    system = build_system_prompt(system_template, allow)
+    staff = ", ".join(str(i) for i in agent_indices)
+    last_comment_index = max(0, len(raw_comments) - 1)
+    system = build_system_prompt(system_template, staff, last_comment_index)
     user = build_user_prompt(user_template, ticket, formatted)
 
     try:
-        raw_response = provider.query(system, user, gen_cfg)
+        raw_response = provider.query(system, user, gen_cfg, StructuredOutputKind.SELECT_ANSWER)
     except Exception as e:
         error_type = getattr(e, "error_type", type(e).__name__)
         http_status = getattr(e, "http_status", None)
@@ -354,32 +349,37 @@ def process_ticket_phase2(
         return stub, None, "parse_fail", stderr_msgs, fail_record
 
     chosen_idx = idx_val
-    if roles[chosen_idx] != "Agent":
+    role_at_choice = roles[chosen_idx]
+    if role_at_choice == "Unknown":
         stderr_msgs.append(
-            f"  WARN ticket {tid}: LLM chose comment {chosen_idx} which is {roles[chosen_idx]}, "
-            f"not Agent. Falling back to first agent comment."
+            f"  WARN ticket {tid}: LLM chose comment {chosen_idx} with Unknown author; "
+            f"falling back to first agent comment {agent_indices[0]}."
         )
         chosen_idx = agent_indices[0]
         parsed["confidence"] = "low"
         parsed["reasoning"] = (
-            f"LLM chose non-agent comment {parsed['comment_idx']}; "
+            f"LLM chose comment {parsed['comment_idx']} (Unknown author); "
             f"fell back to first agent comment {chosen_idx}"
         )
+        role_at_choice = roles[chosen_idx]
 
     answered = bool(parsed["answered"])
+
+    gold_from_role: GoldFromRole = "agent" if role_at_choice == "Agent" else "customer"
 
     # Step 3: Gold text from normalized comment
     gold_nc = normalized_comments[chosen_idx] if chosen_idx < len(normalized_comments) else None
     gold_text_normalized = gold_nc.text.strip() if gold_nc else ""
 
-    # Short gold filter (config flag, default on)
+    # Short gold: mechanical suppression (does not change semantic `answered`)
+    suppressed = False
     if answered and drop_short_gold_min_chars > 0:
         if len(gold_text_normalized) < drop_short_gold_min_chars:
+            suppressed = True
             stderr_msgs.append(
-                f"  SKIP ticket {tid}: gold comment {chosen_idx} is {len(gold_text_normalized)} chars "
-                f"(< {drop_short_gold_min_chars}); marking answered=false"
+                f"  ticket {tid}: gold comment {chosen_idx} is {len(gold_text_normalized)} chars "
+                f"(< {drop_short_gold_min_chars}); marking suppressed=true"
             )
-            answered = False
 
     # Step 4: Quality grading on normalized comment[0]
     question_text = normalized_comments[0].text if normalized_comments else ""
@@ -389,6 +389,7 @@ def process_ticket_phase2(
         quality_user_template=quality_user_template,
         gen_cfg=gen_cfg,
         provider=provider,
+        ticket_id=tid,
     )
     if quality_result is None:
         stderr_msgs.append(f"  WARN ticket {tid}: quality grading failed; defaulting to med/low")
@@ -404,6 +405,8 @@ def process_ticket_phase2(
         "comment_id": raw_comments[chosen_idx].get("id") if chosen_idx < len(raw_comments) else None,
         "comment_idx": chosen_idx,
         "answered": answered,
+        "suppressed": suppressed,
+        "gold_from_role": gold_from_role,
         "llm_response": raw_response,
         "confidence": parsed["confidence"],
         "source": "llm",
@@ -427,6 +430,8 @@ def process_ticket_phase2(
             gold_comment_index=chosen_idx,
             agent_comment_indices=agent_idx_set,
             answered=answered,
+            suppressed=suppressed,
+            gold_from_role=gold_from_role,
             question_quality=question_quality,
             question_quality_confidence=question_quality_confidence,
         )
@@ -446,6 +451,8 @@ def process_ticket_phase2(
                 question_summary=q_summary,
                 answer_summary=a_summary,
                 answered=answered,
+                suppressed=suppressed,
+                gold_from_role=gold_from_role,
                 question_quality=question_quality,
                 question_quality_confidence=question_quality_confidence,
             )
@@ -497,9 +504,12 @@ def format_comments_for_prompt(
 # LLM prompt / response helpers
 # ---------------------------------------------------------------------------
 
-def build_system_prompt(template: str, agent_comment_indices: str) -> str:
-    """Fill system template. ``agent_comment_indices`` is e.g. ``"1, 3, 5"`` (global Comment N)."""
-    return template.format(agent_comment_indices=agent_comment_indices)
+def build_system_prompt(template: str, staff_comment_indices: str, last_comment_index: int) -> str:
+    """Fill system template. ``staff_comment_indices`` lists agent comment indices; ``last_comment_index`` is n-1."""
+    return template.format(
+        staff_comment_indices=staff_comment_indices,
+        last_comment_index=last_comment_index,
+    )
 
 
 def build_user_prompt(
@@ -557,21 +567,6 @@ def answer_row_is_valid_mapping(rec: dict[str, Any]) -> bool:
 
 def ticket_ids_with_valid_mapping(by_ticket: dict[int, dict[str, Any]]) -> set[int]:
     return {tid for tid, rec in by_ticket.items() if answer_row_is_valid_mapping(rec)}
-
-
-def is_non_agent_fallback_row(rec: dict[str, Any]) -> bool:
-    """True when an answer row came from non-agent fallback selection."""
-    if rec.get("source") != "llm":
-        return False
-    reason = rec.get("reasoning")
-    if not isinstance(reason, str):
-        return False
-    return bool(_NON_AGENT_FALLBACK_REASON_RE.search(reason))
-
-
-def should_drop_non_agent_fallback_row(rec: dict[str, Any], *, enabled: bool) -> bool:
-    """Config-gated predicate used before appending to ``stage_2_audit.jsonl`` / ``sharegpt.jsonl``."""
-    return enabled and is_non_agent_fallback_row(rec)
 
 
 # ---------------------------------------------------------------------------
@@ -723,7 +718,6 @@ def _run_select_answers_phase2(
     from training.ingest.normalize import NormalizerConfig
 
     approach: str = cfg["approach"]
-    drop_non_agent_fallback_rows = bool(cfg.get("drop_non_agent_fallback_rows", False))
     drop_short_gold_min_chars = get_drop_short_gold_min_chars(cfg)
 
     input_path = Path(cfg["input"])
@@ -901,7 +895,6 @@ def _run_select_answers_phase2(
     stats_skipped = 0
     stats_parse_fail = 0
     stats_api_fail = 0
-    stats_drop_non_agent_fallback = 0
     mapped_this_run = 0
 
     pbar = tqdm(
@@ -915,23 +908,13 @@ def _run_select_answers_phase2(
     def _handle_result_p2(
         result: tuple[dict[str, Any] | None, dict[str, Any] | None, str, list[str], dict[str, Any] | None],
     ) -> None:
-        nonlocal stats_skipped, stats_llm, mapped_this_run, stats_parse_fail, stats_api_fail, stats_drop_non_agent_fallback
+        nonlocal stats_skipped, stats_llm, mapped_this_run, stats_parse_fail, stats_api_fail
         answers_rec, sharegpt_row, outcome, msgs, fail_detail = result
         for m in msgs:
             tqdm.write(m, file=sys.stderr)
-        dropped = False
-        if answers_rec is not None and outcome == "llm" and should_drop_non_agent_fallback_row(
-            answers_rec, enabled=drop_non_agent_fallback_rows
-        ):
-            dropped = True
-            stats_drop_non_agent_fallback += 1
-            tqdm.write(
-                f"  DROP ticket {answers_rec.get('ticket_id')}: non-agent fallback row removed by config",
-                file=sys.stderr,
-            )
-        if answers_rec is not None and not dropped:
+        if answers_rec is not None:
             append_answer(audit_path, answers_rec)
-        if sharegpt_row is not None and not dropped:
+        if sharegpt_row is not None:
             append_answer(sharegpt_path, sharegpt_row)
         if outcome == "parse_fail" and fail_detail is not None:
             append_parse_failure(parse_failures_path, fail_detail)
@@ -939,8 +922,7 @@ def _run_select_answers_phase2(
             stats_skipped += 1
         elif outcome == "llm":
             stats_llm += 1
-            if not dropped:
-                mapped_this_run += 1
+            mapped_this_run += 1
         elif outcome == "parse_fail":
             stats_parse_fail += 1
         elif outcome == "api_fail":

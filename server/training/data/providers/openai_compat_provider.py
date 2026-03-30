@@ -8,6 +8,8 @@ import time
 from typing import Any
 
 from training.openai_endpoints import completion_token_limit_kwargs, resolve_named_openai_endpoint
+from training.data.quality_schema import QUALITY_JSON_SCHEMA
+from training.data.providers.structured_output import StructuredOutputKind
 from training.data.select_answer_schema import SELECT_ANSWER_JSON_SCHEMA
 
 
@@ -182,13 +184,21 @@ class OpenAICompatProvider:
         with self._lock:
             return self._total_pacing_wait_seconds
 
-    def _response_format(self) -> dict[str, Any]:
+    def _response_format(self, output_kind: StructuredOutputKind) -> dict[str, Any]:
+        if output_kind is StructuredOutputKind.SELECT_ANSWER:
+            schema = SELECT_ANSWER_JSON_SCHEMA
+            name = "select_answer"
+        elif output_kind is StructuredOutputKind.QUESTION_QUALITY:
+            schema = QUALITY_JSON_SCHEMA
+            name = "question_quality"
+        else:
+            raise ValueError(f"unknown StructuredOutputKind: {output_kind!r}")
         return {
             "type": "json_schema",
             "json_schema": {
-                "name": "select_answer",
+                "name": name,
                 "strict": True,
-                "schema": SELECT_ANSWER_JSON_SCHEMA,
+                "schema": schema,
             },
         }
 
@@ -196,7 +206,7 @@ class OpenAICompatProvider:
         system = "Connectivity probe for JSON-schema output."
         user = (
             "Respond with JSON only: answered=false, comment_idx=0, "
-            "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe, product=null."
+            "confidence=low, reasoning=probe, ticket_summary=probe, comments_summary=probe."
         )
         try:
             tok = completion_token_limit_kwargs(
@@ -210,7 +220,7 @@ class OpenAICompatProvider:
                     {"role": "user", "content": user},
                 ],
                 temperature=0.0,
-                response_format=self._response_format(),
+                response_format=self._response_format(StructuredOutputKind.SELECT_ANSWER),
                 **tok,
             )
         except Exception as e:
@@ -330,7 +340,13 @@ class OpenAICompatProvider:
         jitter = float(self._retry_jitter_seconds if self._retry_jitter_seconds is not None else 0.5)
         return max(0, attempts), max(0.0, base), max(0.0, cap), max(0.0, jitter)
 
-    def query(self, system: str, user: str, gen_cfg: dict[str, Any]) -> str:
+    def query(
+        self,
+        system: str,
+        user: str,
+        gen_cfg: dict[str, Any],
+        output_kind: StructuredOutputKind,
+    ) -> str:
         max_retries, base_backoff, max_backoff, jitter = self._retry_settings()
         attempts = 0
         while True:
@@ -348,7 +364,7 @@ class OpenAICompatProvider:
                         {"role": "user", "content": user},
                     ],
                     temperature=gen_cfg.get("temperature", 0.1),
-                    response_format=self._response_format(),
+                    response_format=self._response_format(output_kind),
                     **tok,
                 )
                 if not resp.choices:

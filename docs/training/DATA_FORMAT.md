@@ -9,9 +9,9 @@ This document is the **field-level** reference for on-disk artifacts used to bui
 3. [`sharegpt.jsonl`](#sharegptjsonl-primary-sft-input) — **primary** stage 3 output for SFT export: ShareGPT turns + quality fields.
 4. [`stage_2_audit.jsonl`](#2-stage_2_auditjsonl-per-experiment) — gold-selection / grading audit (append-only JSONL).
 5. [Join and label use](#3-join-and-how-labels-map-to-the-thread) — how `comment_idx` relates to `comments[]`.
-6. [Ingest `approach` vs legacy training A–D](#4-ingest-approach-multi-turn--summarize-vs-legacy-training-abcd) — **`multi-turn`** / **`summarize`** (Phase 2) vs historical **A**/**B**/**C**/**D** in older docs and `training_config.yaml`.
+6. [Ingest `approach` (`multi-turn` / `summarize`)](#4-ingest-approach-multi-turn--summarize) — Phase 2 config vs generic-row aliases in Stage 6.
 7. [SFT JSONL (`export-sft` → training)](#5-sft-jsonl-export-sft--training) — `train.jsonl` / `val.jsonl` / `test.jsonl` with HF **`messages`**, then Stage 6.
-8. [Legacy **`answers.jsonl`**](#legacy-answersjsonl) — old filename; see §2 (subsection under **`stage_2_audit.jsonl`**).
+8. **On-disk rename:** If you still have **`answers.jsonl`**, rename it to **`stage_2_audit.jsonl`** (same JSONL content). Tools **do not** read **`answers.jsonl`** ([master plan step 6 §6.1](../plans/ingest_refactor_master_plan.md)).
 
 Paths below are relative to the **`server/`** directory unless stated otherwise.
 
@@ -99,9 +99,9 @@ Schema for successful LLM output is defined in [`select_answer_schema.py`](../..
 
 When the model output cannot be validated, a stub row is still appended for debugging (and the same ticket is listed in `parse_failures.jsonl`). Stub rows include e.g. `parse_failed`, `parse_failure_reason`, `source: "llm_parse_fail"`, nullable `comment_idx` / `answered` / summaries, and raw `llm_response`. These rows **do not** count as mapped labels until a later successful row exists for the same `ticket_id` (see [`server/data/datasets/README.md`](../../server/data/datasets/README.md)).
 
-### Legacy: `answers.jsonl`
+### On-disk filename: `answers.jsonl` → `stage_2_audit.jsonl`
 
-Some trees still contain **`answers.jsonl`** from older stage 3 runs. **Current** stage 3 writes **`stage_2_audit.jsonl`** (and **`sharegpt.jsonl`**), not **`answers.jsonl`**. Utilities that have not been migrated may still reference the legacy name — see [INGEST_REFACTOR_LEGACY_PATHS.md](INGEST_REFACTOR_LEGACY_PATHS.md).
+Stage 3 writes **`stage_2_audit.jsonl`** (and **`sharegpt.jsonl`**). If an old tree only has **`answers.jsonl`**, **rename** it to **`stage_2_audit.jsonl`**; dataset utilities require the new name and will not read **`answers.jsonl`** ([`resolve_audit_jsonl_path`](../../server/training/data/data_preparation_layout.py)).
 
 ---
 
@@ -115,29 +115,24 @@ Not every ticket in `tickets.ndjson` has a completed row in **`stage_2_audit.jso
 
 ---
 
-## 4. Ingest `approach` (`multi-turn` / `summarize`) vs legacy training **A** / **B** / **C** / **D**
+## 4. Ingest `approach` (`multi-turn` / `summarize`)
 
 | Layer | Meaning |
 |-------|--------|
 | **Phase 2 `configuration.yaml`** | **`approach: multi-turn`** — thread-style ShareGPT rows; **`approach: summarize`** — summary-conditioned rows using LLM-written `ticket_summary` / `comments_summary` from gold selection. |
-| **Legacy `training_config.yaml`** | May still use **`approach: A`** \| **`B`** \| **`C`** \| **`D`** for chat / eval / older generic-row SFT. Rough mapping for ingest: **C** ↔ multi-turn-style, **D** ↔ summarize-style; **A**/**B** refer to older generic-row builds from **`answers.jsonl`** + tickets. Full retirement: [`ingest_refactor_legacy_cleanup.md`](../plans/ingest_refactor_legacy_cleanup.md) §2. |
+| **`training_config.yaml`** (Stage 6 / 9 / 10) | **`approach: multi-turn`** \| **`summarize`** (required). Legacy **`C`** / **`D`** are accepted as **aliases** for the same two shapes when **`training.train sft`** must materialize **generic** rows that lack prebuilt **`messages`**. **`A`** / **`B`** text-blob materialization was removed ([master plan step 6](../plans/ingest_refactor_master_plan.md)). |
 
-### Legacy: Approach A (full-thread) vs Approach B (summary-conditioned)
-
-When **generic-row** SFT (not ShareGPT-first) is used, both approaches use the same label join; they differ in **what goes into the user prompt** \(x\). See [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3-three-possible-training--testing-approaches), [Approach A.md](Approach%20A.md), [Approach B.md](Approach%20B.md).
-
-| | **Approach A** | **Approach B** |
-|---|----------------|----------------|
-| **Prompt** | Full-thread style from `comments[]` ([Approach A.md](Approach%20A.md)). | **`ticket_summary`** from labels plus subject ([Approach B.md](Approach%20B.md)). |
-| **Target** | Normalized gold body or abstention string when `answered == false`. | Same. |
+**Historical** (pre–Phase 2 generic export): single user-blob vs summary-blob prompting was documented as “Approach A” vs “Approach B” — see [historical-approach-a-full-thread.md](historical-approach-a-full-thread.md) and [historical-approach-b-summary.md](historical-approach-b-summary.md) (**archived**). Methodology discussion: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3-three-possible-training--testing-approaches).
 
 ---
 
 ## 5. SFT JSONL (`export-sft` → training)
 
-**`export-sft`** (`python -m training.data export-sft`, e.g. `./5-export-sft.zsh <dataset-dir>`) reads **`sharegpt.jsonl`** and the dataset’s **`configuration.yaml`** (for `input` → `tickets.ndjson`, date windows, etc.). It **does not** rebuild prompts from raw Zendesk or run body strip; it only **filters** (platinum exclusions, optional `--answered-only`, **`--min-quality`** defaulting to **`med`** on `question_quality`, optional date / `--as-of`) and **splits** (hash or temporal, default ratios 0.85 / 0.10 / 0.05). It maps ShareGPT turns to Hugging Face chat **`messages`** (`system` / `user` / `assistant`) and writes `server/data/datasets/{dataset_id}/sft/{train,val,test,excluded}.jsonl`. If [`platinum.jsonl`](#6-platinum-ground-truth-platinumjsonl) has a non-excluded row for a ticket, the **last `gpt`** turn is replaced with **`ideal_response`** before emitting `messages`. **`export_manifest.json`** (schema version ≥ 5) records `sharegpt_jsonl`, `min_quality`, splits, skip counts, and optional `platinum`.
+**`export-sft`** (`python -m training.data export-sft`, e.g. `./5-export-sft.zsh <dataset-dir>`) reads **`sharegpt.jsonl`** and the dataset’s **`configuration.yaml`** (for `input` → `tickets.ndjson`, date windows, etc.). It **does not** rebuild prompts from raw Zendesk or run body strip; it only **filters** (rows with **`suppressed: true`** are omitted from train/val/test; platinum exclusions; optional **`--trainable-only`** = `answered` true and not suppressed; **`--min-quality`** defaulting to **`med`** on `question_quality`; optional date / `--as-of`) and **splits** (hash or temporal, default ratios 0.85 / 0.10 / 0.05). It maps ShareGPT turns to Hugging Face chat **`messages`** (`system` / `user` / `assistant`) and writes `server/data/datasets/{dataset_id}/sft/{train,val,test,excluded}.jsonl`. If [`platinum.jsonl`](#6-platinum-ground-truth-platinumjsonl) has a non-excluded row for a ticket, the **last `gpt`** turn is replaced with **`ideal_response`** before emitting `messages`. **`export_manifest.json`** (schema version ≥ 6) records `sharegpt_jsonl`, `min_quality`, `trainable_only`, splits, skip counts, and optional `platinum`.
 
-**Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads `sft/train.jsonl` (and optional `val.jsonl`). Rows already contain **`messages`**; the trainer uses them **as-is** (the **`approach`** flag in `training_config.yaml` is for **generic** rows without `messages`, or for chat/eval code paths that still materialize from generic shapes).
+**Retired:** The legacy **`export-unsloth-data`** CLI (which wrote **`unsloth-data.jsonl`**) was removed; stage 3 already emits **`sharegpt.jsonl`**. For LoRA SFT, use **`export-sft`** then `./6-train-sft.zsh` (see [ingest_refactor_retire_export_unsloth_data.md](../plans/completed/ingest_refactor_retire_export_unsloth_data.md)).
+
+**Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads `sft/train.jsonl` (and optional `val.jsonl`). Rows from **`export-sft`** contain **`messages`**; the trainer uses them **as-is**. The **`approach`** field in `training_config.yaml` is used only when a JSONL row **omits** **`messages`** (rare); then **`build_messages_from_generic_row`** uses **`multi-turn`** / **`summarize`** or legacy **`C`** / **`D`** aliases — not **A** / **B** ([step 6](../plans/ingest_refactor_master_plan.md)).
 
 - **Loss masking:** Cross-entropy on the **assistant** span; see [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md).
 - **Inference / eval:** `evaluate.py` uses prebuilt **`messages`** when present on disk.
@@ -154,6 +149,8 @@ When **generic-row** SFT (not ShareGPT-first) is used, both approaches use the s
   "ticket_id": 1,
   "comment_idx": 2,
   "answered": true,
+  "suppressed": false,
+  "gold_from_role": "agent",
   "question_quality": "high",
   "question_quality_confidence": "high"
 }
@@ -166,7 +163,7 @@ Default output path: `server/data/datasets/{dataset_id}/sft/{train,val,test}.jso
 From `server/`:  
 `python -m unittest training.tests.test_export_sft training.tests.test_sharegpt_sft_export training.tests.test_export_sft_cli training.tests.test_export_sft_answered_only training.tests.test_export_sft_no_formatting training.tests.test_export_sft_integration training.tests.test_compare_processed -v`
 
-**Legacy:** Older **`export_manifest.json`** (schema version &lt; 5) described generic rows built from `answers.jsonl` + tickets; that path has been removed from `export-sft`. See [INGEST_REFACTOR_LEGACY_PATHS.md](INGEST_REFACTOR_LEGACY_PATHS.md) for tools that still mention `answers.jsonl` for maintenance or follow-up.
+**Legacy manifests:** Older **`export_manifest.json`** (schema version &lt; 5) referred to generic-row exports. Current **`export-sft`** is ShareGPT-first and does not join a separate audit file into SFT rows (audit remains in **`stage_2_audit.jsonl`** for tooling and provenance).
 
 ---
 
@@ -185,7 +182,7 @@ From `server/`:
 | `rubric_points` | array of strings | Reserved; use `[]` until wired (see [evaluation.md](evaluation.md)). |
 | `updated_at` | string | ISO 8601 timestamp. |
 | `source` | string (optional) | e.g. `manual`, `imported`. |
-| `excluded` | boolean (optional) | If **true**, no SFT rows for this `ticket_id` are emitted by **export-sft** (all splits); stage 10 **evaluate** drops matching rows from eval datasets when loading platinum, and **generate-batch** skips those examples. `ideal_response` may be `""`. Does not edit `answers.jsonl` or `sharegpt.jsonl`. |
+| `excluded` | boolean (optional) | If **true**, no SFT rows for this `ticket_id` are emitted by **export-sft** (all splits); stage 10 **evaluate** drops matching rows from eval datasets when loading platinum, and **generate-batch** skips those examples. `ideal_response` may be `""`. Does not edit **`stage_2_audit.jsonl`** or **`sharegpt.jsonl`**. |
 
 **Strategy and pipeline behavior:** [evaluation.md](evaluation.md).
 
@@ -193,4 +190,4 @@ From `server/`:
 
 ## Snapshot counts (optional)
 
-Labeled export size and class balance drift over time. For one snapshot, see [ticket_answering_methodology.md §6](ticket_answering_methodology.md#6-quick-empirical-notes-this-export-only). Re-count from **`sharegpt.jsonl`** / **`stage_2_audit.jsonl`** (or legacy **`answers.jsonl`** if present) when reporting results.
+Labeled export size and class balance drift over time. For one snapshot, see [ticket_answering_methodology.md §6](ticket_answering_methodology.md#6-quick-empirical-notes-this-export-only). Re-count from **`sharegpt.jsonl`** and **`stage_2_audit.jsonl`** when reporting results.

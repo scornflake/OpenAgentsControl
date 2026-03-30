@@ -1,7 +1,7 @@
 """Post–ingest export: read ``sharegpt.jsonl`` → filter/split → train/val/test JSONL for SFT.
 
 Rows are produced by ingest (Phases 1–2); this stage only selects tickets (platinum, quality,
-answered-only, date window), optionally overrides assistant text from platinum, assigns splits,
+trainable filter, date window), optionally overrides assistant text from platinum, assigns splits,
 and writes HF ``messages`` — no Zendesk body strip or HTML normalizer (see Phase 4 spec).
 """
 
@@ -29,9 +29,9 @@ from training.data.sharegpt_sft_export import (
     MinQuality,
     apply_platinum_to_conversations,
     dedupe_sharegpt_by_ticket_id,
-    last_assistant_content,
     load_sharegpt_rows,
     quality_meets_floor,
+    sft_supervision_content,
     sharegpt_conversations_to_hf_messages,
     validate_export_sharegpt_row,
 )
@@ -42,7 +42,7 @@ SplitMode = Literal["hash", "temporal"]
 BucketName = Literal["train", "val", "test"]
 
 # Bump when ``export_manifest.json`` fields change incompatibly.
-EXPORT_MANIFEST_SCHEMA_VERSION = 5
+EXPORT_MANIFEST_SCHEMA_VERSION = 6
 
 
 def _load_yaml_mapping(path: Path) -> dict[str, Any]:
@@ -173,6 +173,8 @@ def _build_training_record(
         "ticket_id": row["ticket_id"],
         "comment_idx": row.get("comment_idx"),
         "answered": bool(row.get("answered")),
+        "suppressed": bool(row.get("suppressed", False)),
+        "gold_from_role": row.get("gold_from_role"),
         "question_quality": row.get("question_quality"),
     }
     qconf = row.get("question_quality_confidence")
@@ -185,7 +187,7 @@ def run_export_sft(
     *,
     dataset_dir: Path,
     sft_config_path: Path | None,
-    answered_only: bool,
+    trainable_only: bool,
     split_mode: SplitMode,
     seed: str,
     train_ratio: float,
@@ -256,6 +258,7 @@ def run_export_sft(
     skipped_empty_answered_target = 0
     skipped_platinum_excluded = 0
     skipped_quality = 0
+    skipped_suppressed = 0
 
     for row in sharegpt_rows:
         errs = validate_export_sharegpt_row(row)
@@ -281,6 +284,10 @@ def run_export_sft(
             skipped_quality += 1
             continue
 
+        if bool(row.get("suppressed", False)):
+            skipped_suppressed += 1
+            continue
+
         t = rec.get("ticket")
         if isinstance(t, dict) and as_of is not None:
             dt = ticket_datetime_utc(t, "created_at")
@@ -304,14 +311,15 @@ def run_export_sft(
 
         _apply_platinum_assistant_target(ex, platinum, conversations=conversations_work)
 
+        msgs_list = ex.get("messages", [])
         if (
             skip_empty_answered_target
             and bool(ex.get("answered"))
-            and not last_assistant_content(ex.get("messages", [])).strip()
+            and not sft_supervision_content(msgs_list, row).strip()
         ):
             skipped_empty_answered_target += 1
             continue
-        if answered_only and not ex["answered"]:
+        if trainable_only and not ex["answered"]:
             continue
 
         t_inner = rec.get("ticket")
@@ -378,7 +386,7 @@ def run_export_sft(
         "sft_export_config_sha256": sft_export_config_sha256,
         "system_prompt_file": sys_rel,
         "system_prompt_sha256": system_prompt_sha256,
-        "answered_only": answered_only,
+        "trainable_only": trainable_only,
         "split_mode": split_mode,
         "seed": seed,
         "train_ratio": train_ratio,
@@ -401,6 +409,7 @@ def run_export_sft(
             "temporal_missing_created_at": skipped_no_ts,
             "platinum_excluded": skipped_platinum_excluded,
             "quality_below_floor": skipped_quality,
+            "suppressed": skipped_suppressed,
         },
     }
     if resolved_platinum.is_file():
@@ -429,7 +438,7 @@ def run_export_sft(
         f"excluded={len(excluded_rows)}\n"
         f"  Skipped: no_ticket={skipped_no_ticket} invalid={skipped_invalid} "
         f"quality_below_floor={skipped_quality} "
-        f"empty_answered_target={skipped_empty_answered_target} date_window={skipped_dw} "
+        f"empty_answered_target={skipped_empty_answered_target} suppressed={skipped_suppressed} date_window={skipped_dw} "
         f"as_of={skipped_as_of} temporal_no_ts={skipped_no_ts}"
         f"{plat_line}"
     )

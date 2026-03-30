@@ -53,7 +53,7 @@ Full **answer row** fields (`ticket_id`, `comment_idx`, `comment_id`, `answered`
 - **HTML report:** [`server/training/data/visualize_experiment.py`](../../server/training/data/visualize_experiment.py) — `visualize-experiment` joins `answers.jsonl` + `tickets.ndjson` today; a natural place for per-ticket “Attachments: …” lines.
 - **Dataset diff:** [`server/training/data/compare_processed.py`](../../server/training/data/compare_processed.py) — optional if you want attachment-aware comparisons between two `answers.jsonl` runs.
 
-**Training exports:** **`export-sft`** / **`unsloth-data.jsonl`** remain **text-only** unless you explicitly extend formats later; this plan does not require changing SFT JSONL for metadata-only analysis.
+**Training exports:** **`export-sft`** output remains **text-only** unless you explicitly extend formats later; this plan does not require changing SFT JSONL for metadata-only analysis. (Legacy **`unsloth-data.jsonl`** export was removed — use **`sharegpt.jsonl`** / **`export-sft`**.)
 
 If review is **batch-only** (no HTML change), emit the same fields as extra **columns** in a CSV/JSONL sidecar keyed by `ticket_id` for downstream notebooks.
 

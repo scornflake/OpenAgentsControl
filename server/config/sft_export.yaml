@@ -4,7 +4,7 @@
 schema_version: 1
 
 # Instruction prefix for both Approach A (full thread) and B (summary).
-system_prompt_file: config/prompts/sft_system.txt
+system_prompt_file: config/prompts/sharegpt_system_prompt.txt
 
 # When answers.jsonl has answered: false, use this assistant target (canonical abstention).
 y_none: |

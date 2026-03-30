@@ -13,6 +13,7 @@ from training.platinum_store import (
     is_platinum_excluded,
     load_platinum,
     platinum_ideal_for_ticket,
+    platinum_path_for_approach,
     remove_platinum,
     save_platinum,
     upsert_platinum,
@@ -123,6 +124,58 @@ class TestPlatinumStore(unittest.TestCase):
             upsert_platinum(p, ticket_id=7, ideal_response="", source="manual", excluded=True)
             loaded = load_platinum(p)
             self.assertTrue(loaded[7].excluded)
+
+
+class DualPlatinumStoreTests(unittest.TestCase):
+    """Two-store resolution: each approach uses its own JSONL file."""
+
+    def test_multi_turn_path_distinct_from_summarize(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            p_mt = platinum_path_for_approach(root, "multi-turn")
+            p_su = platinum_path_for_approach(root, "summarize")
+            self.assertNotEqual(p_mt, p_su)
+
+    def test_multi_turn_path_name(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = platinum_path_for_approach(Path(td), "multi-turn")
+            self.assertEqual(p.name, "platinum_multi_turn.jsonl")
+
+    def test_summarize_path_name(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = platinum_path_for_approach(Path(td), "summarize")
+            self.assertEqual(p.name, "platinum_summarize.jsonl")
+
+    def test_approach_does_not_read_other_store(self) -> None:
+        """Data written to the multi-turn store must not appear in summarize store."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            p_mt = platinum_path_for_approach(root, "multi-turn")
+            p_su = platinum_path_for_approach(root, "summarize")
+
+            upsert_platinum(p_mt, ticket_id=100, ideal_response="multi-turn ideal", source="test")
+            upsert_platinum(p_su, ticket_id=200, ideal_response="summarize ideal", source="test")
+
+            mt_rows = load_platinum(p_mt)
+            su_rows = load_platinum(p_su)
+
+            self.assertIn(100, mt_rows)
+            self.assertNotIn(200, mt_rows)
+
+            self.assertIn(200, su_rows)
+            self.assertNotIn(100, su_rows)
+
+    def test_platinum_path_for_approach_under_data_platinum(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            p = platinum_path_for_approach(root, "multi-turn")
+            self.assertEqual(p.parent.name, "platinum")
+            self.assertEqual(p.parent.parent.name, "data")
+
+    def test_unknown_approach_normalised(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = platinum_path_for_approach(Path(td), "my-custom-approach")
+            self.assertEqual(p.name, "platinum_my_custom_approach.jsonl")
 
 
 if __name__ == "__main__":

@@ -47,10 +47,12 @@ class TestExportSft(unittest.TestCase):
         dataset_dir = root / "dataset"
         dataset_dir.mkdir(parents=True, exist_ok=True)
 
-        # Minimal stage-3 frozen config required by load_answer_selection_config.
-        (dataset_dir / "answer_selection.yaml").write_text(
+        # Minimal Phase 2 frozen config (configuration.yaml) required by find_answer_selection_config.
+        (dataset_dir / "configuration.yaml").write_text(
             "\n".join(
                 [
+                    "schema_version: 2",
+                    "approach: multi-turn",
                     "experiment: test-exp",
                     "provider: openai_compat",
                     "generation: {}",
@@ -202,9 +204,11 @@ class TestExportSft(unittest.TestCase):
             root = Path(td)
             dataset_dir = root / "dataset"
             dataset_dir.mkdir(parents=True, exist_ok=True)
-            (dataset_dir / "answer_selection.yaml").write_text(
+            (dataset_dir / "configuration.yaml").write_text(
                 "\n".join(
                     [
+                        "schema_version: 2",
+                        "approach: multi-turn",
                         "experiment: test-exp",
                         "provider: openai_compat",
                         "generation: {}",

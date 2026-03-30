@@ -46,26 +46,6 @@ SELECT_ANSWER_JSON_SCHEMA: dict[str, Any] = {
                 "what was asked, suggested, or resolved. Distinct from the ticket description."
             ),
         },
-        "product": {
-            "description": (
-                "The product the ticket concerns. Must be one of the listed values, "
-                "or null if the product cannot be determined with confidence."
-            ),
-            "anyOf": [
-                {
-                    "type": "string",
-                    "enum": [
-                        "iShowU",
-                        "iShowU Instant",
-                        "iShowU v6",
-                        "iShowU Studio 1",
-                        "iShowU Studio 2",
-                        "SWB Audio App",
-                    ],
-                },
-                {"type": "null"},
-            ],
-        },
     },
     "required": [
         "answered",
@@ -74,7 +54,6 @@ SELECT_ANSWER_JSON_SCHEMA: dict[str, Any] = {
         "reasoning",
         "ticket_summary",
         "comments_summary",
-        "product",
     ],
     "additionalProperties": False,
 }

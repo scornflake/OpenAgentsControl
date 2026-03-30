@@ -17,6 +17,7 @@ from training.data.select_answers import (
 
 
 def _full_json(**kwargs: object) -> str:
+    """Build a valid select-answer JSON response (product field removed in Phase 2)."""
     base: dict[str, object] = {
         "answered": True,
         "comment_idx": 0,
@@ -90,6 +91,11 @@ class ParseLlmResponseTests(unittest.TestCase):
 
     def test_invalid_confidence_returns_none(self) -> None:
         text = _full_json(confidence="maybe", reasoning="x")
+        self.assertIsNone(parse_llm_response(text))
+
+    def test_product_field_rejected(self) -> None:
+        """product was removed from the schema in Phase 2; it must not be present."""
+        text = _full_json(product="iShowU")
         self.assertIsNone(parse_llm_response(text))
 
 

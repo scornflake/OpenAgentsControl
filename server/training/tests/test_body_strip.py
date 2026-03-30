@@ -31,6 +31,54 @@ class LoadConfigTests(unittest.TestCase):
         self.assertTrue(cfg.boilerplate.strip_followup_opener)
         self.assertTrue(cfg.diagnostics.strip_csat_subject)
         self.assertEqual(cfg.violations.footer_preserve_url_hosts, frozenset())
+        self.assertTrue(cfg.forwarded_strip.enabled)
+        self.assertEqual(cfg.forwarded_strip.max_rounds, 4)
+
+
+class ForwardedMessageStripTests(unittest.TestCase):
+    """Gmail ``Forwarded message`` routing strip + AVG footer (substring_markers)."""
+
+    def setUp(self) -> None:
+        self.cfg = load_body_strip_config(_DEFAULT_CONFIG)
+
+    def test_case_a_forward_only_avg_footer_stripped(self) -> None:
+        """Ticket 100039 pattern: entire comment is forward + AVG; routing gone; AVG removed by pipeline."""
+        text = (
+            "---------- Forwarded message ---------\n"
+            "From: Ivanna Zita <ivanna41@gmail.com>\n"
+            "Date: Thu, Aug 3, 2023 at 3:05 PM\n"
+            "Subject: .8.2023\n"
+            "To: <zitaied@telus.net>\n\n"
+            "Virus-free.www.avg.com (http://www.avg.com/email-signature?...)"
+        )
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("Subject: .8.2023", got)
+        self.assertNotIn("Virus-free", got)
+        self.assertNotIn("From:", got)
+        self.assertNotIn("Date:", got)
+        self.assertNotIn("To:", got)
+        self.assertNotIn("Forwarded message", got)
+
+    def test_case_b_customer_text_and_forwarded_body(self) -> None:
+        """Ticket 106638 pattern: customer prose, then forward block with body."""
+        text = (
+            "Stop charging this credit card. It is closed.\n"
+            "I do not remember purchasing from your company.\n\n"
+            "---------- Forwarded message ---------\n"
+            "From: shinywhitebox ltd <failed-payments@stripe.com>\n"
+            "Date: Fri, 1 Jan 2021 at 10:00 AM\n"
+            "Subject: Your payment of $XX was declined\n"
+            "To: <customer@example.com>\n\n"
+            "Your payment for subscription XYZ was declined."
+        )
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("Stop charging this credit card", got)
+        self.assertIn("Subject: Your payment of $XX was declined", got)
+        self.assertIn("Your payment for subscription XYZ was declined.", got)
+        self.assertNotIn("From:", got)
+        self.assertNotIn("Date:", got)
+        self.assertNotIn("To:", got)
+        self.assertNotIn("Forwarded message", got)
 
 
 class ZendeskBoilerplateStripTests(unittest.TestCase):

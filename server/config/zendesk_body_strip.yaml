@@ -87,8 +87,17 @@ pipeline:
     - "** A word from Neil **"
     - "**Follow Us for Updates**"
     - "Best Regards,"
+    - "Virus-free.www.avg.com" # AVG antivirus footer appended by email scanner
   # Must match violations.tail_lines_footer (footer substring + Follow Us footer scan share this window).
   footer_substring_last_lines: 8
+
+# -----------------------------------------------------------------------------
+# Forwarded message strip: after reply-header tails, before signature block.
+# Removes Gmail-style ``---------- Forwarded message ---------`` routing lines; keeps Subject + body.
+# -----------------------------------------------------------------------------
+forwarded_strip:
+  enabled: true
+  max_rounds: 4
 
 # -----------------------------------------------------------------------------
 # Reply-header strip (stage-2): after follow-up boilerplate, before signature block.

@@ -30,8 +30,12 @@ def build_parser() -> argparse.ArgumentParser:
     sa.add_argument(
         "--config",
         type=Path,
-        default=Path("config/answer_selection.yaml"),
-        help="Path to answer-selection config YAML (default: config/answer_selection.yaml)",
+        default=Path("config/configuration.yaml"),
+        help=(
+            "Path to dataset config YAML (default: config/configuration.yaml). "
+            "Phase 2 configs must have schema_version: 2 and an approach field. "
+            "Legacy answer_selection.yaml files are still accepted."
+        ),
     )
     sa.add_argument(
         "--dry-run",

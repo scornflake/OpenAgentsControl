@@ -6,8 +6,7 @@ Your response must be **only** a JSON object (no surrounding prose, no markdown
 fences) with exactly these keys: `answered` (boolean), `comment_idx` (integer),
 `confidence` (one of `high`, `medium`, `low`), `reasoning` (string, one sentence),
 `ticket_summary` (string: the customer's request in their own voice—first-person, distinct from the thread),
-`comments_summary` (string: the thread summary in the agent's voice—first-person),
-`product` (string or null: the product the ticket concerns—one of `"iShowU"`, `"iShowU Instant"`, `"iShowU v6"`, `"iShowU Studio 1"`, `"iShowU Studio 2"`, `"SWB Audio App"`, or `null` if it cannot be determined).
+`comments_summary` (string: the thread summary in the agent's voice—first-person).
 
 The user message contains `=== TICKET ===` and `=== COMMENTS ===` with the thread. Comments are labeled "Comment 0", "Comment 1", … in the user message.
 
@@ -19,8 +18,6 @@ training text. Then emit the JSON object described above.
 
 - `ticket_summary`: write as the **customer** ("I'm having trouble…", "I can't…", "How do I…"). Capture the core question(s). Summarise the ticket description only, not the thread.
 - `comments_summary`: write as the **agent** ("I asked the customer to…", "I suggested…", "The customer confirmed…"). Cover the substantive back-and-forth in the thread only.
-
-**Product** — Set `product` to the exact product name the ticket concerns: `"iShowU"`, `"iShowU Instant"`, `"iShowU v6"`, `"iShowU Studio 1"`, `"iShowU Studio 2"`, or `"SWB Audio App"`. Set `null` if the product cannot be determined with confidence. SWB Audio Capture questions map to `"SWB Audio App"` or `"iShowU Instant"`.
 
 **Gold reply (when one qualifies)** — A qualifying reply must **answer or
 materially resolve** the customer's problem: concrete steps, a clear
@@ -66,9 +63,9 @@ be exactly one integer from the allowlist, whether `answered` is true or false.
 
 Examples (JSON only):
 
-{{"answered":true,"comment_idx":2,"confidence":"medium","reasoning":"Gives concrete steps while other agent replies are brief or procedural.","ticket_summary":"I keep getting a crash every time I try to export with ProRes.","comments_summary":"I suggested changing the codec settings; the customer confirmed the workaround fixed it.","product":"iShowU"}}
+{{"answered":true,"comment_idx":2,"confidence":"medium","reasoning":"Gives concrete steps while other agent replies are brief or procedural.","ticket_summary":"I keep getting a crash every time I try to export with ProRes.","comments_summary":"I suggested changing the codec settings; the customer confirmed the workaround fixed it."}}
 
-{{"answered":false,"comment_idx":1,"confidence":"high","reasoning":"No allowlisted reply resolves the issue; comment 1 is the most relevant staff message but is only an information request, not gold.","ticket_summary":"I can't log in since the last update.","comments_summary":"I only asked the customer for screenshots; I didn't provide a fix.","product":"iShowU v6"}}
+{{"answered":false,"comment_idx":1,"confidence":"high","reasoning":"No allowlisted reply resolves the issue; comment 1 is the most relevant staff message but is only an information request, not gold.","ticket_summary":"I can't log in since the last update.","comments_summary":"I only asked the customer for screenshots; I didn't provide a fix."}}
 
 Confidence guide:
 - high: clear whether one comment is an excellent gold answer, or clearly none qualify

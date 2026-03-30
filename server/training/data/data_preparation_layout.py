@@ -1,22 +1,36 @@
-"""Layout helpers for answer-selection experiment folders.
+"""Layout helpers for answer-selection / dataset-config experiment folders.
 
-Single source of truth for finding and loading the frozen answer-selection
-config from an experiment directory. Both the writer (select-answers / stage 3)
-and all downstream readers (export-sft, visualize-experiment) import from here
-so prompt-path resolution logic is never duplicated.
+Single source of truth for finding and loading the frozen config from an
+experiment directory.  Both the writer (select-answers / stage 3) and all
+downstream readers (export-sft, visualize-experiment) import from here so
+prompt-path resolution logic is never duplicated.
 
-Frozen config contract
-----------------------
-When ``init_prepared_dataset`` seeds a new folder it rewrites ``system_prompt_file``
-and ``user_prompt_file`` to bare basenames before writing the YAML snapshot.
-The experiment folder is therefore self-contained:
+**Phase 2 note:** New experiments use ``configuration.yaml`` (schema v2) and
+are created by ``init_prepared_dataset_v2`` in ``select_answers.py``.  The
+helpers below support BOTH the legacy ``answer_selection.yaml`` (schema v1)
+**and** the new ``configuration.yaml`` (schema v2) so downstream tools
+(export-sft, visualize-experiment) work with either folder layout during the
+transition.
 
-    data/experiments/<name>/
+Frozen config contract (legacy)
+--------------------------------
+    data/datasets/<name>/
         answer_selection.yaml          ← frozen; prompt paths are basenames
         select_answer_system.txt       ← frozen copy
         select_answer_user.txt         ← frozen copy
         answers.jsonl
-        ...
+
+Frozen config contract (Phase 2)
+---------------------------------
+    data/datasets/<name>/
+        configuration.yaml             ← frozen; all prompt paths are basenames
+        select_answer_system.txt
+        select_answer_user.txt
+        question_quality_system.txt
+        question_quality_user.txt
+        (summarize prompts if approach == summarize)
+        sharegpt.jsonl                 ← primary output
+        stage_2_audit.jsonl            ← audit artifact
 """
 
 from __future__ import annotations
@@ -41,20 +55,33 @@ ANSWER_SELECTION_REQUIRED_KEYS: frozenset[str] = frozenset({
 
 
 def find_answer_selection_config(exp_dir: Path) -> Path:
-    """Return the path of the frozen answer-selection YAML inside *exp_dir*.
+    """Return the path of the frozen config YAML inside *exp_dir*.
 
-    Scans ``*.yaml`` files in the directory and returns the first one whose
-    top-level keys satisfy :data:`ANSWER_SELECTION_REQUIRED_KEYS`.
-    ``answer_selection.yaml`` is tried first as the preferred name.
+    Prefers ``configuration.yaml`` (Phase 2 / schema v2) over
+    ``answer_selection.yaml`` (legacy / schema v1).  Falls back to scanning
+    all ``*.yaml`` files for any that satisfy :data:`ANSWER_SELECTION_REQUIRED_KEYS`.
 
     Raises ``SystemExit`` with a descriptive message when no valid file is found.
     """
+    # Phase 2: try configuration.yaml first
+    phase2 = exp_dir / "configuration.yaml"
+    if phase2.is_file():
+        try:
+            doc = yaml.safe_load(phase2.read_text(encoding="utf-8"))
+            if isinstance(doc, dict) and ANSWER_SELECTION_REQUIRED_KEYS.issubset(doc.keys()):
+                return phase2
+        except Exception:
+            pass
+
+    # Legacy: prefer answer_selection.yaml, then scan
     candidates = sorted(exp_dir.glob("*.yaml"))
     preferred = exp_dir / "answer_selection.yaml"
     if preferred in candidates:
         candidates = [preferred] + [c for c in candidates if c != preferred]
 
     for path in candidates:
+        if path == phase2:
+            continue  # already tried above
         try:
             doc = yaml.safe_load(path.read_text(encoding="utf-8"))
         except Exception:
@@ -63,8 +90,9 @@ def find_answer_selection_config(exp_dir: Path) -> Path:
             return path
 
     print(
-        f"select-answers: no valid answer-selection config found in {exp_dir}\n"
-        f"  Expected a *.yaml with keys: {', '.join(sorted(ANSWER_SELECTION_REQUIRED_KEYS))}\n"
+        f"select-answers: no valid config found in {exp_dir}\n"
+        f"  Expected configuration.yaml or answer_selection.yaml with keys: "
+        f"{', '.join(sorted(ANSWER_SELECTION_REQUIRED_KEYS))}\n"
         "  Re-seed by deleting the experiment folder and running select-answers again.",
         file=sys.stderr,
     )

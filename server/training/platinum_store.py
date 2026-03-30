@@ -36,6 +36,25 @@ def default_platinum_path(server_root: Path) -> Path:
     return (server_root / "data" / "platinum" / "platinum.jsonl").resolve()
 
 
+def platinum_path_for_approach(server_root: Path, approach: str) -> Path:
+    """Return the per-approach platinum store path.
+
+    Approach values ``multi-turn`` and ``summarize`` map to separate files under
+    ``data/platinum/``::
+
+        data/platinum/platinum_multi_turn.jsonl
+        data/platinum/platinum_summarize.jsonl
+
+    Unknown approach strings are normalised (``-`` → ``_``) and placed in the
+    same directory so new approaches get a predictable path without code changes.
+
+    The returned path is **not** guaranteed to exist; callers should check
+    before loading.
+    """
+    safe_name = approach.replace("-", "_").replace(" ", "_")
+    return (server_root / "data" / "platinum" / f"platinum_{safe_name}.jsonl").resolve()
+
+
 def _parse_row(obj: dict[str, Any]) -> PlatinumRow | None:
     tid = obj.get("ticket_id")
     if not isinstance(tid, int):

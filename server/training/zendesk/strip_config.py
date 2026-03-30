@@ -80,6 +80,14 @@ class ReplyHeaderStripConfig:
 
 
 @dataclass(frozen=True)
+class ForwardedStripConfig:
+    """Strip Gmail-style ``---------- Forwarded message ---------`` routing headers (keep Subject + body)."""
+
+    enabled: bool
+    max_rounds: int
+
+
+@dataclass(frozen=True)
 class BodyStripConfig:
     schema_version: int
     enabled: bool
@@ -89,6 +97,7 @@ class BodyStripConfig:
     diagnostics: DiagnosticsStripConfig
     boilerplate: BoilerplateStripConfig
     reply_header: ReplyHeaderStripConfig
+    forwarded_strip: ForwardedStripConfig
 
 
 def load_body_strip_config(path: Path) -> BodyStripConfig:
@@ -111,6 +120,7 @@ def load_body_strip_config(path: Path) -> BodyStripConfig:
     diag = _parse_diagnostics(doc.get("diagnostics"), path)
     boil = _parse_boilerplate(doc.get("boilerplate"), path)
     rh = _parse_reply_header_strip(doc.get("reply_header_strip"), path)
+    fwd = _parse_forwarded_strip(doc.get("forwarded_strip"), path)
 
     return BodyStripConfig(
         schema_version=sv,
@@ -121,6 +131,7 @@ def load_body_strip_config(path: Path) -> BodyStripConfig:
         diagnostics=diag,
         boilerplate=boil,
         reply_header=rh,
+        forwarded_strip=fwd,
     )
 
 
@@ -387,4 +398,24 @@ def _parse_reply_header_strip(raw: object, path: Path) -> ReplyHeaderStripConfig
         out.append((pid.strip(), pat))
 
     return ReplyHeaderStripConfig(enabled=en, max_rounds=mr, patterns=tuple(out))
+
+
+def _parse_forwarded_strip(raw: object, path: Path) -> ForwardedStripConfig:
+    """Missing section → disabled (older YAML without forwarded_strip)."""
+    if raw is None:
+        return ForwardedStripConfig(enabled=False, max_rounds=4)
+    if not isinstance(raw, dict):
+        raise ProjectionError(f"body strip config {path}: forwarded_strip must be a mapping or omitted")
+
+    en = raw.get("enabled", True)
+    if not isinstance(en, bool):
+        raise ProjectionError(f"body strip config {path}: forwarded_strip.enabled must be a boolean")
+
+    mr = raw.get("max_rounds", 4)
+    if not isinstance(mr, int) or mr < 1:
+        raise ProjectionError(
+            f"body strip config {path}: forwarded_strip.max_rounds must be a positive integer"
+        )
+
+    return ForwardedStripConfig(enabled=en, max_rounds=mr)
 

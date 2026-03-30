@@ -14,7 +14,12 @@ from training.zendesk.strip_common import (
     normalize_text,
     strip_zendesk_followup_prefix,
 )
-from training.zendesk.strip_config import BodyStripConfig, ReplyHeaderStripConfig, SignatureStripConfig, ViolationsConfig
+from training.zendesk.strip_config import (
+    BodyStripConfig,
+    ReplyHeaderStripConfig,
+    SignatureStripConfig,
+    ViolationsConfig,
+)
 from training.zendesk.strip_url_allowlist import footer_line_http_preserved
 from training.zendesk.strip_diagnostics import strip_diagnostic_noise
 from training.zendesk.strip_violations import violations_post_strip
@@ -47,6 +52,74 @@ def _strip_reply_header_tails(
     return cur, events
 
 
+# Gmail-style forwarded block: delimiter line, then From/Date/Subject/To/Cc/Bcc, blank line, body.
+_FORWARDED_DELIM_RE = re.compile(r"^-{5,}\s*Forwarded message\s*-{5,}\s*$", re.IGNORECASE)
+_FORWARDED_HEADER_LINE_RE = re.compile(
+    r"^(From|Date|Subject|To|Cc|Bcc)\s*:\s*(.*)$",
+    re.IGNORECASE,
+)
+
+
+def _strip_forwarded_message_headers_once(text: str) -> tuple[str, bool]:
+    """Replace first ``Forwarded message`` delimiter + routing headers with ``Subject: …`` + body."""
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if not _FORWARDED_DELIM_RE.match(line):
+            continue
+        j = i + 1
+        subject_value: str | None = None
+        while j < len(lines):
+            ln = lines[j]
+            if not ln.strip():
+                j += 1
+                break
+            m = _FORWARDED_HEADER_LINE_RE.match(ln)
+            if m:
+                if m.group(1).lower() == "subject":
+                    subject_value = m.group(2).strip()
+                j += 1
+                continue
+            break
+        body = "\n".join(lines[j:])
+        prefix = "\n".join(lines[:i]).rstrip()
+        if subject_value is not None:
+            mid = f"Subject: {subject_value}\n\n"
+        else:
+            mid = ""
+        chunks: list[str] = []
+        if prefix:
+            chunks.append(prefix)
+        if mid:
+            chunks.append(mid.rstrip("\n"))
+        if body:
+            chunks.append(body)
+        new_text = "\n\n".join(chunks)
+        if mid and not body:
+            new_text += "\n\n"
+        changed = new_text != text
+        return new_text, changed
+    return text, False
+
+
+def _strip_forwarded_message_headers(
+    text: str,
+    cfg: BodyStripConfig,
+) -> tuple[str, list[tuple[str, str]]]:
+    """Strip forwarded-email routing metadata; keep Subject line and forwarded body."""
+    fs = cfg.forwarded_strip
+    if not fs.enabled:
+        return text, []
+    events: list[tuple[str, str]] = []
+    cur = text
+    for _ in range(fs.max_rounds):
+        nxt, changed = _strip_forwarded_message_headers_once(cur)
+        if not changed:
+            break
+        cur = nxt
+        events.append(("forwarded_strip", "headers"))
+    return cur, events
+
+
 def strip_pipeline_run(text: str, cfg: BodyStripConfig) -> str:
     if not cfg.enabled:
         return text
@@ -55,6 +128,7 @@ def strip_pipeline_run(text: str, cfg: BodyStripConfig) -> str:
     if cfg.boilerplate.strip_followup_opener:
         cur = strip_zendesk_followup_prefix(cur)
     cur, _ = _strip_reply_header_tails(cur, cfg.reply_header)
+    cur, _ = _strip_forwarded_message_headers(cur, cfg)
     cur = _strip_signature_block(cur, cfg.signature)
     for _ in range(cfg.pipeline.max_rounds):
         prev = cur
@@ -91,6 +165,8 @@ def strip_pipeline_run_with_events(
         cur = nfu
     cur, rh_ev = _strip_reply_header_tails(cur, cfg.reply_header)
     events.extend(rh_ev)
+    cur, fwd_ev = _strip_forwarded_message_headers(cur, cfg)
+    events.extend(fwd_ev)
     n0 = _strip_signature_block(cur, cfg.signature)
     if n0 != cur:
         events.append(("signature", "delimiter"))

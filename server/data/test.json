@@ -1,25 +1,21 @@
 {
-    "approach": "D",
-    "ticket_id": 60752,
-    "comment_idx": 10,
-    "answered": true,
-    "messages": [
+    "conversations": [
         {
-            "content": "You are a professional support agent for a software product. Follow company tone: clear, friendly, and accurate. Do not invent facts or steps that are not supported by the conversation. If the safe action is to escalate, say so briefly.",
-            "role": "system"
+            "from": "system",
+            "value": "You are a professional support agent for a software product. Follow company tone: clear, friendly, and accurate. Do not invent facts or steps that are not supported by the conversation. If the safe action is to escalate, say so briefly."
         },
         {
-            "content": "Subject: Re: shinywhitebox purchase history\n\nTags: (none)",
-            "role": "user"
+            "from": "human",
+            "value": "Subject: Re: Refund\n\nHello again,\n\nI have confirmed that I would like to close my account and still haven’t received my refund. Please let me know if someone could check in on this, thanks!\n\nDesdemona"
         },
         {
-            "content": "Problem summary:\nI'm trying to find my purchase history and keys for my Shiny White Box product, and I also want to share feedback about pricing and editing workflow.",
-            "role": "user"
-        },
-        {
-            "content": "Thanks Ade,\n\nGood comments.\nI think the best thing to do is for me to add a feature request to do this in the simplest way possible. That'd mean copying the media. While that sort-of-sucks; it'd be a start, to see if it adds to the experience / adds value.",
-            "role": "assistant"
+            "from": "gpt",
+            "value": "From what I can see the last charge attempt was May 22 2022\nAnd that failed. So I don't think any refund was made (because no charge actually took place)."
         }
     ],
-    "ticket_prompt": "Subject: Re: shinywhitebox purchase history\n\nTags: (none)\n\nProblem summary:\nI'm trying to find my purchase history and keys for my Shiny White Box product, and I also want to share feedback about pricing and editing workflow."
+    "ticket_id": 100056,
+    "comment_idx": 1,
+    "answered": false,
+    "question_quality": "med",
+    "question_quality_confidence": "low"
 }

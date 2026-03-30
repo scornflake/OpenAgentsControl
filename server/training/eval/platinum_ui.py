@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from training.platinum_store import (
     default_platinum_path,
     load_platinum,
+    platinum_path_for_approach,
     remove_platinum,
     upsert_platinum,
 )
@@ -82,16 +83,41 @@ def api_datasets() -> dict[str, Any]:
     return {"datasets": _list_datasets()}
 
 
+def _platinum_path_for_ui(approach: str) -> Path:
+    """Return the correct platinum store path for the given approach string.
+
+    Phase 2 approaches (``multi-turn``, ``summarize``) use per-approach stores.
+    Legacy approaches (``A``, ``B``, ``C``, ``D``) fall back to the single shared store.
+    """
+    here = _here()
+    if approach in ("multi-turn", "summarize"):
+        return platinum_path_for_approach(here, approach)
+    return default_platinum_path(here)
+
+
 @app.get("/api/rows")
-def api_rows(dataset: str, split: str, approach: str = "A") -> dict[str, Any]:
-    if approach not in ("A", "B", "C", "D"):
-        raise HTTPException(status_code=400, detail="approach must be A, B, C, or D")
+def api_rows(dataset: str, split: str, approach: str = "multi-turn") -> dict[str, Any]:
+    """Return SFT rows with platinum data for the given dataset/split/approach.
+
+    ``approach`` is one of ``multi-turn``, ``summarize`` (Phase 2) or the legacy
+    values ``A``, ``B``, ``C``, ``D``.  Phase 2 approaches load from the
+    approach-specific platinum store; legacy values use the shared store.
+    """
+    valid_approaches = {"multi-turn", "summarize", "A", "B", "C", "D"}
+    if approach not in valid_approaches:
+        raise HTTPException(status_code=400, detail=f"approach must be one of {sorted(valid_approaches)}")
     raw = _load_split_rows(dataset, split)
-    platinum = load_platinum(default_platinum_path(_here()))
+    platinum_store_path = _platinum_path_for_ui(approach)
+    platinum = load_platinum(platinum_store_path)
+
+    # Map Phase 2 approaches to legacy C/D for build_messages_from_generic_row
+    _approach_alias = {"multi-turn": "C", "summarize": "D"}
+    msg_approach = _approach_alias.get(approach, approach)
+
     items: list[dict[str, Any]] = []
     for i, row in enumerate(raw):
         try:
-            msgs = build_messages_from_generic_row(row, approach=approach)
+            msgs = build_messages_from_generic_row(row, approach=msg_approach)
         except ValueError:
             continue
         ex: dict[str, Any] = {"messages": msgs, "ticket_id": row.get("ticket_id")}
@@ -118,21 +144,32 @@ def api_rows(dataset: str, split: str, approach: str = "A") -> dict[str, Any]:
                 "platinum_stored_ideal": pstored,
             }
         )
-    return {"dataset": dataset, "split": split, "approach": approach, "items": items}
+    return {
+        "dataset": dataset,
+        "split": split,
+        "approach": approach,
+        "platinum_store": str(platinum_store_path),
+        "items": items,
+    }
 
 
 @app.get("/api/platinum")
-def api_platinum_get() -> dict[str, Any]:
-    rows = load_platinum(default_platinum_path(_here()))
+def api_platinum_get(approach: str = "multi-turn") -> dict[str, Any]:
+    """Return all platinum rows for the given approach store."""
+    path = _platinum_path_for_ui(approach)
+    rows = load_platinum(path)
     return {
+        "approach": approach,
+        "platinum_store": str(path),
         "rows": [r.to_json_obj() for r in sorted(rows.values(), key=lambda r: r.ticket_id)],
         "count": len(rows),
     }
 
 
 @app.put("/api/platinum/{ticket_id}")
-def api_platinum_put(ticket_id: int, body: PlatinumBody) -> dict[str, Any]:
-    path = default_platinum_path(_here())
+def api_platinum_put(ticket_id: int, body: PlatinumBody, approach: str = "multi-turn") -> dict[str, Any]:
+    """Upsert a platinum row in the given approach store."""
+    path = _platinum_path_for_ui(approach)
     row = upsert_platinum(
         path,
         ticket_id=ticket_id,
@@ -144,8 +181,9 @@ def api_platinum_put(ticket_id: int, body: PlatinumBody) -> dict[str, Any]:
 
 
 @app.delete("/api/platinum/{ticket_id}")
-def api_platinum_delete(ticket_id: int) -> dict[str, Any]:
-    path = default_platinum_path(_here())
+def api_platinum_delete(ticket_id: int, approach: str = "multi-turn") -> dict[str, Any]:
+    """Remove a platinum row from the given approach store."""
+    path = _platinum_path_for_ui(approach)
     ok = remove_platinum(path, ticket_id)
     return {"removed": ok}
 

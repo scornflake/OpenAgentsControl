@@ -3,7 +3,7 @@
 Covers:
 - multi-turn approach: normalized ticket → ShareGPT row
 - summarize approach: ShareGPT from gold-selection ticket_summary / comments_summary (2 LLM calls)
-- Quality grading runs for BOTH approaches
+- Quality grading runs for BOTH approaches (call order to provider.query is not fixed—gold and quality overlap)
 - Short gold filter (< 50 chars → suppressed=True, answered unchanged)
 - No stage_2_audit.jsonl / sharegpt.jsonl regression (flow does not require them as input)
 """
@@ -11,6 +11,7 @@ Covers:
 from __future__ import annotations
 
 import json
+import threading
 import unittest
 from unittest.mock import MagicMock
 
@@ -18,13 +19,38 @@ from training.data.dataset_config import APPROACH_MULTI_TURN, APPROACH_SUMMARIZE
 from training.data.providers import StructuredOutputKind
 
 
+def _kinds_from_provider(provider: MagicMock) -> set[StructuredOutputKind]:
+    return {call[0][3] for call in provider.query.call_args_list}
+
+
+def _assert_gold_and_quality_called_once(provider: MagicMock) -> None:
+    assert provider.query.call_count == 2
+    assert _kinds_from_provider(provider) == {
+        StructuredOutputKind.SELECT_ANSWER,
+        StructuredOutputKind.QUESTION_QUALITY,
+    }
+
+
 def _make_provider(
     gold_response: str,
     quality_response: str,
 ) -> MagicMock:
-    """Mock provider: query cycles gold selection, then quality grading."""
+    """Mock provider: returns gold vs quality JSON by output_kind (order-independent)."""
+
+    def _query_side_effect(
+        _system: str,
+        _user: str,
+        _gen_cfg: dict,
+        output_kind: StructuredOutputKind,
+    ) -> str:
+        if output_kind is StructuredOutputKind.SELECT_ANSWER:
+            return gold_response
+        if output_kind is StructuredOutputKind.QUESTION_QUALITY:
+            return quality_response
+        raise AssertionError(f"unexpected output_kind: {output_kind!r}")
+
     provider = MagicMock()
-    provider.query.side_effect = [gold_response, quality_response]
+    provider.query.side_effect = _query_side_effect
     provider.model_display_name = "test-model"
     return provider
 
@@ -169,11 +195,7 @@ class MultiTurnPipelineTests(unittest.TestCase):
             normalizer_cfg=normalizer_cfg,
             drop_short_gold_min_chars=0,
         )
-        # provider.query called exactly twice: gold selection + quality grading
-        self.assertEqual(provider.query.call_count, 2)
-        calls = provider.query.call_args_list
-        self.assertEqual(calls[0][0][3], StructuredOutputKind.SELECT_ANSWER)
-        self.assertEqual(calls[1][0][3], StructuredOutputKind.QUESTION_QUALITY)
+        _assert_gold_and_quality_called_once(provider)
 
     def test_only_two_llm_calls_for_multi_turn(self) -> None:
         """No extra summarization calls for multi-turn."""
@@ -197,10 +219,192 @@ class MultiTurnPipelineTests(unittest.TestCase):
             normalizer_cfg=normalizer_cfg,
             drop_short_gold_min_chars=0,
         )
+        _assert_gold_and_quality_called_once(provider)
+
+
+class OverlapSelectQualityTests(unittest.TestCase):
+    """Regression: gold selection and quality run concurrently (not strictly ordered)."""
+
+    def test_select_and_quality_overlap_in_time(self) -> None:
+        """Both provider.query legs must be able to run at once (barrier would deadlock if sequential)."""
+        from training.data.select_answers import process_ticket_phase2
+        from training.ingest.normalize import NormalizerConfig
+
+        barrier = threading.Barrier(2)
+
+        def _query(
+            _system: str,
+            _user: str,
+            _gen_cfg: dict,
+            output_kind: StructuredOutputKind,
+        ) -> str:
+            barrier.wait()
+            if output_kind is StructuredOutputKind.SELECT_ANSWER:
+                return _gold_json()
+            if output_kind is StructuredOutputKind.QUESTION_QUALITY:
+                return _quality_json()
+            raise AssertionError(output_kind)
+
+        provider = MagicMock()
+        provider.query.side_effect = _query
+        provider.model_display_name = "test"
+        normalizer_cfg = NormalizerConfig(enable_pii_redaction=False, enable_talon=False)
+
+        errors: list[Exception] = []
+
+        def run() -> None:
+            try:
+                process_ticket_phase2(
+                    _ticket_rec(),
+                    approach=APPROACH_MULTI_TURN,
+                    agent_ids={4175},
+                    system_template="Staff: {staff_comment_indices} last={last_comment_index}",
+                    user_template="{subject}\n{formatted_comments}",
+                    training_system_prompt="You are a support agent.",
+                    quality_system_template="Grade.",
+                    quality_user_template="{question_text}",
+                    gen_cfg={},
+                    provider=provider,
+                    model_name="test",
+                    normalizer_cfg=normalizer_cfg,
+                    drop_short_gold_min_chars=0,
+                )
+            except Exception as e:
+                errors.append(e)
+
+        worker = threading.Thread(target=run)
+        worker.start()
+        worker.join(timeout=5.0)
+        self.assertFalse(worker.is_alive(), "deadlock: expected overlapping gold + quality calls")
+        worker.join()
+        self.assertEqual(errors, [])
+        _assert_gold_and_quality_called_once(provider)
+
+    def test_api_fail_still_invokes_quality_then_discards(self) -> None:
+        """On gold API failure, quality may still run; audit stub stays api_fail-shaped."""
+        from training.data.select_answers import process_ticket_phase2
+        from training.ingest.normalize import NormalizerConfig
+
+        def _query(
+            _system: str,
+            _user: str,
+            _gen_cfg: dict,
+            output_kind: StructuredOutputKind,
+        ) -> str:
+            if output_kind is StructuredOutputKind.SELECT_ANSWER:
+                raise RuntimeError("upstream failure")
+            return _quality_json()
+
+        provider = MagicMock()
+        provider.query.side_effect = _query
+        provider.model_display_name = "test"
+        normalizer_cfg = NormalizerConfig(enable_pii_redaction=False, enable_talon=False)
+
+        answers_rec, _sharegpt, outcome, _, _ = process_ticket_phase2(
+            _ticket_rec(),
+            approach=APPROACH_MULTI_TURN,
+            agent_ids={4175},
+            system_template="Staff: {staff_comment_indices} last={last_comment_index}",
+            user_template="{subject}\n{formatted_comments}",
+            training_system_prompt="You are a support agent.",
+            quality_system_template="Grade.",
+            quality_user_template="{question_text}",
+            gen_cfg={},
+            provider=provider,
+            model_name="test",
+            normalizer_cfg=normalizer_cfg,
+            drop_short_gold_min_chars=0,
+        )
+        self.assertEqual(outcome, "api_fail")
+        assert answers_rec is not None
+        self.assertTrue(answers_rec.get("api_failed"))
         self.assertEqual(provider.query.call_count, 2)
-        calls = provider.query.call_args_list
-        self.assertEqual(calls[0][0][3], StructuredOutputKind.SELECT_ANSWER)
-        self.assertEqual(calls[1][0][3], StructuredOutputKind.QUESTION_QUALITY)
+        _assert_gold_and_quality_called_once(provider)
+
+    def test_parse_fail_still_invokes_quality_then_discards(self) -> None:
+        """Invalid gold JSON: parse_fail outcome; quality call may still complete."""
+        from training.data.select_answers import process_ticket_phase2
+        from training.ingest.normalize import NormalizerConfig
+
+        def _query(
+            _system: str,
+            _user: str,
+            _gen_cfg: dict,
+            output_kind: StructuredOutputKind,
+        ) -> str:
+            if output_kind is StructuredOutputKind.SELECT_ANSWER:
+                return "not valid json for select answer"
+            return _quality_json()
+
+        provider = MagicMock()
+        provider.query.side_effect = _query
+        provider.model_display_name = "test"
+        normalizer_cfg = NormalizerConfig(enable_pii_redaction=False, enable_talon=False)
+
+        answers_rec, _sharegpt, outcome, _, _ = process_ticket_phase2(
+            _ticket_rec(),
+            approach=APPROACH_MULTI_TURN,
+            agent_ids={4175},
+            system_template="Staff: {staff_comment_indices} last={last_comment_index}",
+            user_template="{subject}\n{formatted_comments}",
+            training_system_prompt="You are a support agent.",
+            quality_system_template="Grade.",
+            quality_user_template="{question_text}",
+            gen_cfg={},
+            provider=provider,
+            model_name="test",
+            normalizer_cfg=normalizer_cfg,
+            drop_short_gold_min_chars=0,
+        )
+        self.assertEqual(outcome, "parse_fail")
+        assert answers_rec is not None
+        self.assertTrue(answers_rec.get("parse_failed"))
+        self.assertEqual(provider.query.call_count, 2)
+        _assert_gold_and_quality_called_once(provider)
+
+    def test_empty_first_comment_skips_quality_llm(self) -> None:
+        """No question text → no quality LLM call; only SELECT_ANSWER."""
+        from training.data.select_answers import process_ticket_phase2
+        from training.ingest.normalize import NormalizerConfig
+
+        ticket_rec = {
+            "ticket": {
+                "id": 2002,
+                "subject": "",
+                "requester_id": 999,
+                "created_at": "2024-01-01T00:00:00Z",
+            },
+            "comments": [
+                {"id": 1, "author_id": 999, "body": "", "public": True},
+                {
+                    "id": 2,
+                    "author_id": 4175,
+                    "body": "Thanks for contacting us. Here is the full resolution text.",
+                    "public": True,
+                },
+            ],
+        }
+
+        provider = _make_provider(_gold_json(1, True), _quality_json())
+        normalizer_cfg = NormalizerConfig(enable_pii_redaction=False, enable_talon=False)
+
+        process_ticket_phase2(
+            ticket_rec,
+            approach=APPROACH_MULTI_TURN,
+            agent_ids={4175},
+            system_template="Staff: {staff_comment_indices} last={last_comment_index}",
+            user_template="{subject}\n{formatted_comments}",
+            training_system_prompt="You are a support agent.",
+            quality_system_template="Grade.",
+            quality_user_template="{question_text}",
+            gen_cfg={},
+            provider=provider,
+            model_name="test",
+            normalizer_cfg=normalizer_cfg,
+            drop_short_gold_min_chars=0,
+        )
+        self.assertEqual(provider.query.call_count, 1)
+        self.assertEqual(_kinds_from_provider(provider), {StructuredOutputKind.SELECT_ANSWER})
 
 
 class SummarizePipelineTests(unittest.TestCase):
@@ -289,10 +493,7 @@ class SummarizePipelineTests(unittest.TestCase):
             normalizer_cfg=normalizer_cfg,
             drop_short_gold_min_chars=0,
         )
-        self.assertEqual(provider.query.call_count, 2)
-        calls = provider.query.call_args_list
-        self.assertEqual(calls[0][0][3], StructuredOutputKind.SELECT_ANSWER)
-        self.assertEqual(calls[1][0][3], StructuredOutputKind.QUESTION_QUALITY)
+        _assert_gold_and_quality_called_once(provider)
 
     def test_answered_true_sharegpt_matches_audit(self) -> None:
         """Long gold body, answered=True: sharegpt row emitted with matching flags."""

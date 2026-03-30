@@ -7,6 +7,12 @@ an ``approach`` field (``multi-turn`` | ``summarize``). The pipeline:
    (HTML strip → Talon → body strip → PII → subject merge).
 2. Sends normalized comments to the LLM to select the gold reply.
 3. Grades the quality of the normalized ``comment[0]`` via a second LLM call.
+   Gold selection and quality grading run concurrently when ``comment[0]`` has text
+   (overlapping wall time). If gold selection fails (API or parse), the quality
+   call may still complete and is discarded—same token cost as sequential in those
+   cases. With ``max_parallel_requests`` > 1 across tickets, effective concurrency
+   is roughly ``2 × max_parallel_requests``; tune ``parallel`` in endpoint config if
+   the backend returns 429s.
 4. Builds and writes a ShareGPT row to ``sharegpt.jsonl`` (primary artifact).
    For ``approach=summarize``, turns use ``ticket_summary`` / ``comments_summary``
    from the gold-selection JSON (no extra summarization LLM).
@@ -20,7 +26,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -298,158 +304,153 @@ def process_ticket_phase2(
     system = build_system_prompt(system_template, staff, last_comment_index)
     user = build_user_prompt(user_template, ticket, formatted)
 
-    try:
-        raw_response = provider.query(system, user, gen_cfg, StructuredOutputKind.SELECT_ANSWER)
-    except Exception as e:
-        error_type = getattr(e, "error_type", type(e).__name__)
-        http_status = getattr(e, "http_status", None)
-        retry_attempts = getattr(e, "retry_attempts", 0)
-        final_reason = getattr(e, "final_reason", str(e))
-        stderr_msgs.append(
-            f"  API FAIL ticket {tid}: {error_type} (status={http_status}, retries={retry_attempts}) - {final_reason}"
-        )
-        stub = {
-            "ticket_id": tid, "comment_id": None, "comment_idx": None,
-            "answered": None, "parse_failed": False, "api_failed": True,
-            "llm_response": None, "confidence": None, "source": "llm_api_fail",
-            "model": model_name, "reasoning": None, "ticket_summary": None,
-            "comments_summary": None, "error_type": error_type,
-            "http_status": http_status, "retry_attempts": retry_attempts,
-            "final_reason": final_reason,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        return stub, None, "api_fail", stderr_msgs, None
-
-    parsed = parse_llm_response(raw_response)
-    idx_val = parsed.get("comment_idx") if parsed else None
-    index_invalid = (
-        parsed is None
-        or not isinstance(idx_val, int)
-        or idx_val not in range(len(raw_comments))
-    )
-    if index_invalid:
-        reason = _validation_failure_reason(parsed, num_comments=len(raw_comments))
-        stderr_msgs.append(
-            f"  PARSE FAIL ticket {tid}: could not extract valid answer from LLM output:\n"
-            f"    {raw_response!r}"
-        )
-        fail_record = {
-            "ticket_id": tid, "reason": reason, "system_prompt": system,
-            "user_prompt": user, "llm_response": raw_response,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        stub = {
-            "ticket_id": tid, "comment_id": None, "comment_idx": None,
-            "answered": None, "parse_failed": True,
-            "parse_failure_reason": reason, "llm_response": raw_response,
-            "confidence": None, "source": "llm_parse_fail", "model": model_name,
-            "reasoning": None, "ticket_summary": None, "comments_summary": None,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        return stub, None, "parse_fail", stderr_msgs, fail_record
-
-    chosen_idx = idx_val
-    role_at_choice = roles[chosen_idx]
-    if role_at_choice == "Unknown":
-        stderr_msgs.append(
-            f"  WARN ticket {tid}: LLM chose comment {chosen_idx} with Unknown author; "
-            f"falling back to first agent comment {agent_indices[0]}."
-        )
-        chosen_idx = agent_indices[0]
-        parsed["confidence"] = "low"
-        parsed["reasoning"] = (
-            f"LLM chose comment {parsed['comment_idx']} (Unknown author); "
-            f"fell back to first agent comment {chosen_idx}"
-        )
-        role_at_choice = roles[chosen_idx]
-
-    answered = bool(parsed["answered"])
-
-    gold_from_role: GoldFromRole = "agent" if role_at_choice == "Agent" else "customer"
-
-    # Step 3: Gold text from normalized comment
-    gold_nc = normalized_comments[chosen_idx] if chosen_idx < len(normalized_comments) else None
-    gold_text_normalized = gold_nc.text.strip() if gold_nc else ""
-
-    # Short gold: mechanical suppression (does not change semantic `answered`)
-    suppressed = False
-    if answered and drop_short_gold_min_chars > 0:
-        if len(gold_text_normalized) < drop_short_gold_min_chars:
-            suppressed = True
-            stderr_msgs.append(
-                f"  ticket {tid}: gold comment {chosen_idx} is {len(gold_text_normalized)} chars "
-                f"(< {drop_short_gold_min_chars}); marking suppressed=true"
-            )
-
-    # Step 4: Quality grading on normalized comment[0]
     question_text = normalized_comments[0].text if normalized_comments else ""
-    quality_result = run_quality_grading(
-        question_text,
-        quality_system_template=quality_system_template,
-        quality_user_template=quality_user_template,
-        gen_cfg=gen_cfg,
-        provider=provider,
-        ticket_id=tid,
-    )
-    if quality_result is None:
-        stderr_msgs.append(f"  WARN ticket {tid}: quality grading failed; defaulting to med/low")
-        question_quality = "med"
-        question_quality_confidence = "low"
-    else:
-        question_quality = quality_result["question_quality"]
-        question_quality_confidence = quality_result["question_quality_confidence"]
+    quality_future: Future[dict[str, Any] | None] | None = None
 
-    # Step 5: Build audit record (stage_2_audit.jsonl)
-    answers_record: dict[str, Any] = {
-        "ticket_id": tid,
-        "comment_id": raw_comments[chosen_idx].get("id") if chosen_idx < len(raw_comments) else None,
-        "comment_idx": chosen_idx,
-        "answered": answered,
-        "suppressed": suppressed,
-        "gold_from_role": gold_from_role,
-        "llm_response": raw_response,
-        "confidence": parsed["confidence"],
-        "source": "llm",
-        "model": model_name,
-        "reasoning": parsed["reasoning"],
-        "ticket_summary": parsed.get("ticket_summary"),
-        "comments_summary": parsed.get("comments_summary"),
-        "question_quality": question_quality,
-        "question_quality_confidence": question_quality_confidence,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }
-
-    # Step 6: Build ShareGPT row (approach-specific)
-    sharegpt_row: dict[str, Any] | None = None
-    agent_idx_set = set(agent_indices)
-
-    if approach == APPROACH_MULTI_TURN:
-        sharegpt_row = build_multi_turn_row(
-            system_prompt=training_system_prompt,
-            normalized_ticket=norm_ticket,
-            gold_comment_index=chosen_idx,
-            agent_comment_indices=agent_idx_set,
-            answered=answered,
-            suppressed=suppressed,
-            gold_from_role=gold_from_role,
-            question_quality=question_quality,
-            question_quality_confidence=question_quality_confidence,
+    def _run_quality() -> dict[str, Any] | None:
+        return run_quality_grading(
+            question_text,
+            quality_system_template=quality_system_template,
+            quality_user_template=quality_user_template,
+            gen_cfg=gen_cfg,
+            provider=provider,
+            ticket_id=tid,
         )
 
-    elif approach == APPROACH_SUMMARIZE:
-        q_summary = (parsed.get("ticket_summary") or "").strip()
-        a_summary = (parsed.get("comments_summary") or "").strip()
-        if not q_summary or not a_summary:
+    with ThreadPoolExecutor(max_workers=1) as quality_executor:
+        if question_text.strip():
+            quality_future = quality_executor.submit(_run_quality)
+
+        try:
+            raw_response = provider.query(system, user, gen_cfg, StructuredOutputKind.SELECT_ANSWER)
+        except Exception as e:
+            error_type = getattr(e, "error_type", type(e).__name__)
+            http_status = getattr(e, "http_status", None)
+            retry_attempts = getattr(e, "retry_attempts", 0)
+            final_reason = getattr(e, "final_reason", str(e))
             stderr_msgs.append(
-                f"  WARN ticket {tid}: empty ticket_summary or comments_summary; sharegpt row skipped"
+                f"  API FAIL ticket {tid}: {error_type} (status={http_status}, retries={retry_attempts}) - {final_reason}"
             )
+            if quality_future is not None:
+                quality_future.result()
+            stub = {
+                "ticket_id": tid, "comment_id": None, "comment_idx": None,
+                "answered": None, "parse_failed": False, "api_failed": True,
+                "llm_response": None, "confidence": None, "source": "llm_api_fail",
+                "model": model_name, "reasoning": None, "ticket_summary": None,
+                "comments_summary": None, "error_type": error_type,
+                "http_status": http_status, "retry_attempts": retry_attempts,
+                "final_reason": final_reason,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+            return stub, None, "api_fail", stderr_msgs, None
+
+        parsed = parse_llm_response(raw_response)
+        idx_val = parsed.get("comment_idx") if parsed else None
+        index_invalid = (
+            parsed is None
+            or not isinstance(idx_val, int)
+            or idx_val not in range(len(raw_comments))
+        )
+        if index_invalid:
+            reason = _validation_failure_reason(parsed, num_comments=len(raw_comments))
+            stderr_msgs.append(
+                f"  PARSE FAIL ticket {tid}: could not extract valid answer from LLM output:\n"
+                f"    {raw_response!r}"
+            )
+            if quality_future is not None:
+                quality_future.result()
+            fail_record = {
+                "ticket_id": tid, "reason": reason, "system_prompt": system,
+                "user_prompt": user, "llm_response": raw_response,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+            stub = {
+                "ticket_id": tid, "comment_id": None, "comment_idx": None,
+                "answered": None, "parse_failed": True,
+                "parse_failure_reason": reason, "llm_response": raw_response,
+                "confidence": None, "source": "llm_parse_fail", "model": model_name,
+                "reasoning": None, "ticket_summary": None, "comments_summary": None,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+            return stub, None, "parse_fail", stderr_msgs, fail_record
+
+        chosen_idx = idx_val
+        role_at_choice = roles[chosen_idx]
+        if role_at_choice == "Unknown":
+            stderr_msgs.append(
+                f"  WARN ticket {tid}: LLM chose comment {chosen_idx} with Unknown author; "
+                f"falling back to first agent comment {agent_indices[0]}."
+            )
+            chosen_idx = agent_indices[0]
+            parsed["confidence"] = "low"
+            parsed["reasoning"] = (
+                f"LLM chose comment {parsed['comment_idx']} (Unknown author); "
+                f"fell back to first agent comment {chosen_idx}"
+            )
+            role_at_choice = roles[chosen_idx]
+
+        answered = bool(parsed["answered"])
+
+        gold_from_role: GoldFromRole = "agent" if role_at_choice == "Agent" else "customer"
+
+        # Step 3: Gold text from normalized comment
+        gold_nc = normalized_comments[chosen_idx] if chosen_idx < len(normalized_comments) else None
+        gold_text_normalized = gold_nc.text.strip() if gold_nc else ""
+
+        # Short gold: mechanical suppression (does not change semantic `answered`)
+        suppressed = False
+        if answered and drop_short_gold_min_chars > 0:
+            if len(gold_text_normalized) < drop_short_gold_min_chars:
+                suppressed = True
+                stderr_msgs.append(
+                    f"  ticket {tid}: gold comment {chosen_idx} is {len(gold_text_normalized)} chars "
+                    f"(< {drop_short_gold_min_chars}); marking suppressed=true"
+                )
+
+        # Step 4: Join quality grading (started in parallel with gold selection)
+        if quality_future is not None:
+            quality_result = quality_future.result()
         else:
-            sharegpt_row = build_summarize_row(
+            quality_result = None
+        if quality_result is None:
+            stderr_msgs.append(f"  WARN ticket {tid}: quality grading failed; defaulting to med/low")
+            question_quality = "med"
+            question_quality_confidence = "low"
+        else:
+            question_quality = quality_result["question_quality"]
+            question_quality_confidence = quality_result["question_quality_confidence"]
+
+        # Step 5: Build audit record (stage_2_audit.jsonl)
+        answers_record: dict[str, Any] = {
+            "ticket_id": tid,
+            "comment_id": raw_comments[chosen_idx].get("id") if chosen_idx < len(raw_comments) else None,
+            "comment_idx": chosen_idx,
+            "answered": answered,
+            "suppressed": suppressed,
+            "gold_from_role": gold_from_role,
+            "llm_response": raw_response,
+            "confidence": parsed["confidence"],
+            "source": "llm",
+            "model": model_name,
+            "reasoning": parsed["reasoning"],
+            "ticket_summary": parsed.get("ticket_summary"),
+            "comments_summary": parsed.get("comments_summary"),
+            "question_quality": question_quality,
+            "question_quality_confidence": question_quality_confidence,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        # Step 6: Build ShareGPT row (approach-specific)
+        sharegpt_row: dict[str, Any] | None = None
+        agent_idx_set = set(agent_indices)
+
+        if approach == APPROACH_MULTI_TURN:
+            sharegpt_row = build_multi_turn_row(
                 system_prompt=training_system_prompt,
-                ticket_id=tid,
-                comment_idx=chosen_idx,
-                question_summary=q_summary,
-                answer_summary=a_summary,
+                normalized_ticket=norm_ticket,
+                gold_comment_index=chosen_idx,
+                agent_comment_indices=agent_idx_set,
                 answered=answered,
                 suppressed=suppressed,
                 gold_from_role=gold_from_role,
@@ -457,7 +458,28 @@ def process_ticket_phase2(
                 question_quality_confidence=question_quality_confidence,
             )
 
-    return answers_record, sharegpt_row, "llm", stderr_msgs, None
+        elif approach == APPROACH_SUMMARIZE:
+            q_summary = (parsed.get("ticket_summary") or "").strip()
+            a_summary = (parsed.get("comments_summary") or "").strip()
+            if not q_summary or not a_summary:
+                stderr_msgs.append(
+                    f"  WARN ticket {tid}: empty ticket_summary or comments_summary; sharegpt row skipped"
+                )
+            else:
+                sharegpt_row = build_summarize_row(
+                    system_prompt=training_system_prompt,
+                    ticket_id=tid,
+                    comment_idx=chosen_idx,
+                    question_summary=q_summary,
+                    answer_summary=a_summary,
+                    answered=answered,
+                    suppressed=suppressed,
+                    gold_from_role=gold_from_role,
+                    question_quality=question_quality,
+                    question_quality_confidence=question_quality_confidence,
+                )
+
+        return answers_record, sharegpt_row, "llm", stderr_msgs, None
 
 
 # ---------------------------------------------------------------------------

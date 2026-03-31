@@ -1,18 +1,18 @@
 ---
-base_model: Qwen/Qwen3.5-4B
+base_model: Qwen/Qwen3.5-0.8B
 library_name: transformers
 model_name: checkpoints
 tags:
 - generated_from_trainer
-- unsloth
-- sft
 - trl
+- sft
+- unsloth
 licence: license
 ---
 
 # Model Card for checkpoints
 
-This model is a fine-tuned version of [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B).
+This model is a fine-tuned version of [Qwen/Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B).
 It has been trained using [TRL](https://github.com/huggingface/trl).
 
 ## Quick start

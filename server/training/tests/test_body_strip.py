@@ -29,6 +29,8 @@ class LoadConfigTests(unittest.TestCase):
         self.assertTrue(cfg.signature.tail_name_company_enabled)
         self.assertTrue(cfg.signature.tail_regards_comma_company_enabled)
         self.assertTrue(cfg.boilerplate.strip_followup_opener)
+        self.assertTrue(cfg.boilerplate.strip_reply_above_delimiter)
+        self.assertEqual(cfg.boilerplate.reply_above_max_lines_below, 12)
         self.assertTrue(cfg.diagnostics.strip_csat_subject)
         self.assertEqual(cfg.violations.footer_preserve_url_hosts, frozenset())
         self.assertTrue(cfg.forwarded_strip.enabled)
@@ -93,6 +95,50 @@ class ZendeskBoilerplateStripTests(unittest.TestCase):
         got = strip_one_text(text, self.cfg)
         self.assertNotIn("follow-up to your previous request", got)
         self.assertIn("Hello support", got)
+
+    def test_strips_zendesk_reply_above_line1_and_cc_below(self) -> None:
+        text = (
+            "##- Please type your reply above this line -##\n\n"
+            "You are registered as a CC on this request (123). Reply to this email to add a comment.\n"
+            "----------------------------------------------\n\n"
+            "## Agent replied, on Jan 1 @ 12:00 (GMT):\n\n"
+            "Hello,\n\nThanks for contacting us.\n"
+        )
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("reply above this line", got.lower())
+        self.assertNotIn("registered as a CC", got)
+        self.assertIn("Thanks for contacting us", got)
+        self.assertIn("Hello,", got)
+
+    def test_strips_merge_notice_then_dash_reply_above(self) -> None:
+        text = (
+            'Request #99999 "Re: example" was closed and merged into this request. Last comment in request #99999:\n\n'
+            "-- Please reply above this line --\n\n"
+            "-----------------------------------------------------------\n\n"
+            "## Support replied, on Feb 2 @ 13:00 (GMT):\n\n"
+            "We can help with that.\n"
+        )
+        got = strip_one_text(text, self.cfg)
+        self.assertNotIn("merged into this request", got)
+        self.assertNotIn("reply above this line", got.lower())
+        self.assertIn("We can help with that", got)
+
+    def test_does_not_strip_when_reply_above_not_whole_line(self) -> None:
+        """Phrase must be a delimiter line only (not mid-sentence on same line)."""
+        text = (
+            "Some prose Please type your reply above this line -## is not a valid strip.\n\n"
+            "Real body here.\n"
+        )
+        got = strip_one_text(text, self.cfg)
+        self.assertIn("Some prose Please type your reply", got)
+        self.assertIn("Real body here", got)
+
+    def test_strip_reply_above_disabled_keeps_delimiter(self) -> None:
+        cfg = replace(self.cfg, boilerplate=replace(self.cfg.boilerplate, strip_reply_above_delimiter=False))
+        text = "##- Please type your reply above this line -##\n\nHello from support.\n"
+        got = strip_one_text(text, cfg)
+        self.assertIn("Please type your reply above this line", got)
+        self.assertIn("Hello from support", got)
 
 
 class TailRegardsCommaStripTests(unittest.TestCase):

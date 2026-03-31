@@ -52,6 +52,15 @@ Before any rule runs, text is normalized:
 
 This keeps HTML Zendesk bodies comparable to plain-text rules.
 
+## Early boilerplate (before reply headers and signature)
+
+After diagnostics and `normalize_text`, and **before** `On … wrote:` reply-header stripping and forwarded-message handling:
+
+1. **Zendesk web follow-up opener** — [`strip_zendesk_followup_prefix`](../../server/training/zendesk/strip_common.py) when `boilerplate.strip_followup_opener` is true (leading `This is a follow-up to your previous request #…`).
+2. **Reply-above delimiter** — [`strip_reply_above_delimiter_block`](../../server/training/zendesk/strip_common.py) when `boilerplate.strip_reply_above_delimiter` is true: find the first **whole line** that is a Zendesk `##- Please type your reply above this line -##` or `-- Please reply above this line --` (optional leading `>` / `>>` for nested quotes). Remove **all text above** that line, then the delimiter line, then optionally peel leading CC registration and long dash-separator lines within `boilerplate.reply_above_max_lines_below` (set to `0` to disable that peel). This is **not** implemented via footer `pipeline.substring_markers`. A rare nested-email trade-off can drop non-boilerplate text above a nested delimiter; see project notes.
+
+Config keys live under `boilerplate:` in [`zendesk_body_strip.yaml`](../../server/config/zendesk_body_strip.yaml).
+
 ## Pipeline order (one “round”)
 
 The outer loop runs up to `pipeline.max_rounds` times. Each iteration applies the same sequence until the string stops changing:

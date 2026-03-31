@@ -47,9 +47,15 @@ class PipelineConfig:
 
 @dataclass(frozen=True)
 class BoilerplateStripConfig:
-    """Zendesk web UI boilerplate removed after diagnostics (see strip_common)."""
+    """Zendesk web UI boilerplate removed after diagnostics (see strip_common).
+
+    strip_reply_above_delimiter / reply_above_max_lines_below: see strip_reply_above_delimiter_block
+    in strip_common (reply-above line + prefix removal; optional CC/dash peel below).
+    """
 
     strip_followup_opener: bool
+    strip_reply_above_delimiter: bool
+    reply_above_max_lines_below: int
 
 
 @dataclass(frozen=True)
@@ -354,13 +360,29 @@ def _parse_diagnostics(raw: object, path: Path) -> DiagnosticsStripConfig:
 def _parse_boilerplate(raw: object, path: Path) -> BoilerplateStripConfig:
     """Missing key → strip follow-up opener on (see zendesk_body_strip.yaml)."""
     if raw is None:
-        return BoilerplateStripConfig(strip_followup_opener=True)
+        return BoilerplateStripConfig(
+            strip_followup_opener=True,
+            strip_reply_above_delimiter=True,
+            reply_above_max_lines_below=12,
+        )
     if not isinstance(raw, dict):
         raise ProjectionError(f"body strip config {path}: boilerplate must be a mapping or omitted")
     v = raw.get("strip_followup_opener", True)
     if not isinstance(v, bool):
         raise ProjectionError(f"body strip config {path}: boilerplate.strip_followup_opener must be a boolean")
-    return BoilerplateStripConfig(strip_followup_opener=v)
+    ra = raw.get("strip_reply_above_delimiter", True)
+    if not isinstance(ra, bool):
+        raise ProjectionError(f"body strip config {path}: boilerplate.strip_reply_above_delimiter must be a boolean")
+    mlb = raw.get("reply_above_max_lines_below", 12)
+    if not isinstance(mlb, int) or mlb < 0:
+        raise ProjectionError(
+            f"body strip config {path}: boilerplate.reply_above_max_lines_below must be a non-negative integer"
+        )
+    return BoilerplateStripConfig(
+        strip_followup_opener=v,
+        strip_reply_above_delimiter=ra,
+        reply_above_max_lines_below=mlb,
+    )
 
 
 def _parse_reply_header_strip(raw: object, path: Path) -> ReplyHeaderStripConfig:

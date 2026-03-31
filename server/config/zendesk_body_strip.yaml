@@ -31,8 +31,13 @@ diagnostics:
   drop_ticket_if_detected: true
 
 # After diagnostics: remove Zendesk web-form follow-up line at start of body.
+# strip_reply_above_delimiter: first whole-line "##- Please type…" / "-- Please reply…" — drops all text
+# above that line (accepted trade-off on rare nested-email cases), then the line, then optional CC/dash
+# boilerplate within reply_above_max_lines_below (not footer substring_markers).
 boilerplate:
   strip_followup_opener: true
+  strip_reply_above_delimiter: true
+  reply_above_max_lines_below: 12
 
 signature:
   enabled: true

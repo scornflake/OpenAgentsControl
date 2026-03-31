@@ -143,6 +143,80 @@ def strip_zendesk_followup_prefix(text: str) -> str:
     return rest
 
 
+# Whole-line email reply-above delimiters (optional leading > / >> for nested quotes).
+_RE_LINE_ZENDESK_REPLY_ABOVE = re.compile(
+    r"^[\s>]*##-\s*Please\s+type\s+your\s+reply\s+above\s+this\s+line\s*-##\s*$",
+    re.IGNORECASE,
+)
+_RE_LINE_DASH_REPLY_ABOVE = re.compile(
+    r"^[\s>]*--\s*Please\s+reply\s+above\s+this\s+line\s*--\s*$",
+    re.IGNORECASE,
+)
+_RE_CC_REGISTRATION_LINE = re.compile(r"(?i)^you are registered as a cc\b")
+
+
+def line_is_reply_above_delimiter(line: str) -> bool:
+    """True if *line* is only a Zendesk ``##- Please type…`` or ``-- Please reply…`` delimiter."""
+    if not line.strip():
+        return False
+    return bool(_RE_LINE_ZENDESK_REPLY_ABOVE.match(line)) or bool(_RE_LINE_DASH_REPLY_ABOVE.match(line))
+
+
+_SEP_LINE_CHARS = frozenset("-_=—–‐")
+
+
+def _is_long_separator_line(stripped: str) -> bool:
+    if len(stripped) < 20:
+        return False
+    return all(c in _SEP_LINE_CHARS for c in stripped)
+
+
+def _strip_reply_above_below_prefix(lines: list[str], max_lines: int) -> list[str]:
+    """Remove leading blanks, CC registration line, and long dash separators within *max_lines* budget."""
+    if max_lines <= 0 or not lines:
+        return lines
+    i = 0
+    budget = 0
+    while i < len(lines) and budget < max_lines:
+        st = lines[i].strip()
+        if not st:
+            i += 1
+            budget += 1
+            continue
+        if _RE_CC_REGISTRATION_LINE.match(st):
+            i += 1
+            budget += 1
+            continue
+        if _is_long_separator_line(st):
+            i += 1
+            budget += 1
+            continue
+        break
+    return lines[i:]
+
+
+def strip_reply_above_delimiter_block(text: str, *, enabled: bool, max_lines_below: int) -> str:
+    """Drop first reply-above delimiter line and everything above it; peel optional CC/dash boilerplate below.
+
+    When *max_lines_below* is 0, skip peeling below the delimiter (only prefix + delimiter line removed).
+    """
+    if not enabled or not text:
+        return text
+    lines = text.split("\n")
+    idx: int | None = None
+    for i, line in enumerate(lines):
+        if line_is_reply_above_delimiter(line):
+            idx = i
+            break
+    if idx is None:
+        return text
+    rest = lines[idx + 1 :]
+    if max_lines_below > 0:
+        rest = _strip_reply_above_below_prefix(rest, max_lines_below)
+    out = "\n".join(rest)
+    return out.strip()
+
+
 # First word after "Sent from my …" that is not a mobile / mail client signature.
 _SENT_FROM_MY_TAIL_DENYLIST: frozenset[str] = frozenset(
     {

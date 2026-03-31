@@ -12,6 +12,7 @@ from training.zendesk.strip_common import (
     line_regards_comma_then_person_name,
     line_thanks_comma_then_person_name,
     normalize_text,
+    strip_reply_above_delimiter_block,
     strip_zendesk_followup_prefix,
 )
 from training.zendesk.strip_config import (
@@ -127,6 +128,12 @@ def strip_pipeline_run(text: str, cfg: BodyStripConfig) -> str:
     cur, _ = strip_diagnostic_noise(cur, cfg.diagnostics)
     if cfg.boilerplate.strip_followup_opener:
         cur = strip_zendesk_followup_prefix(cur)
+    if cfg.boilerplate.strip_reply_above_delimiter:
+        cur = strip_reply_above_delimiter_block(
+            cur,
+            enabled=True,
+            max_lines_below=cfg.boilerplate.reply_above_max_lines_below,
+        )
     cur, _ = _strip_reply_header_tails(cur, cfg.reply_header)
     cur, _ = _strip_forwarded_message_headers(cur, cfg)
     cur = _strip_signature_block(cur, cfg.signature)
@@ -163,6 +170,15 @@ def strip_pipeline_run_with_events(
         if nfu != cur:
             events.append(("boilerplate", "zendesk_followup"))
         cur = nfu
+    if cfg.boilerplate.strip_reply_above_delimiter:
+        nra = strip_reply_above_delimiter_block(
+            cur,
+            enabled=True,
+            max_lines_below=cfg.boilerplate.reply_above_max_lines_below,
+        )
+        if nra != cur:
+            events.append(("boilerplate", "reply_above_delimiter"))
+        cur = nra
     cur, rh_ev = _strip_reply_header_tails(cur, cfg.reply_header)
     events.extend(rh_ev)
     cur, fwd_ev = _strip_forwarded_message_headers(cur, cfg)

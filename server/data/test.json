@@ -6,18 +6,26 @@
         },
         {
             "from": "human",
-            "value": "Subject: Transaction #2357-2135\n\nDear Support team,\n\nI have been trying to find details and ways of logging into an account and cannot find anything. I have not used your services and do not require this renewal. Can you please cancel this renewal and delete my account please.\nCould you confirm back when this has been carried out.\n\nKind regards\nAmrit Sandhar\nCEO/ Founder\n07977 415341\nPlease note, as an organisation we have moved to a four and a half day working week.\nOur usual working hours are Mon - Thurs 9am - 5:30pm\nFridays 9am - 12:30pm\n[email TEC logo]\nAmrit Sandhar\namrit@theengagementcoach.co.uk\n\nThe Engagement Coach\nUnit 14 Athena House, Athena Court, Athena Drive,\nTachbrook Park, Warwick, CV34 6RT\n\n01926 504550\n\nwww.theengagementcoach.co.uk\n\n[cid:image003.png@01DA05B5.2E041590][cid:image004.png@01DA05B5.2E041590][cid:image005.png@01DA05B5.2E041590]\n[cid:image006.jpg@01DA05B5.2E041590]\nTruWA and the associated logo as well as the logo of The Engagement Coach is a trade mark of The Engagement Coach Limited (2016 - 2019) Registered Office: Unit 14 Athena House, Athena Court, Athena Drive, Tachbrook Park, Warwick, CV34 6RT. Company Registration No. 9395138. VAT Registration No. 205786302\nThis email and/or attachment(s) may contain highly confidential information protected by copyright and intellectual property law. The contents should not be disclosed to any third party without written permission from The Engagement Coach Limited. If you have received this message in error, please inform us and delete it from your system. Although this email and any attachments are believed to be free of any virus, or any other defect which might affect any computer or IT system into which they are received and opened, it is the responsibility of the recipient to ensure that they are virus free and no responsibility is accepted by The Engagement Coach Ltd for any loss or damage arising in any way from receipt or use thereof."
+            "value": "Subject: Re: shinywhitebox purchase history\n\nHi:\n\nI'm trying to activate my code on a new computer and it's not working.\n\nMacBook Pro\nM2 Max\nVentura 13.2.1\n\nCan you help?\n\n\nBrad"
+        },
+        {
+            "from": "human",
+            "value": "Thanks!\n\nHere's what I've done.\n\n1. Read this: https://support.shinywhitebox.com/hc/en-us/articles/360048340032-License-Migration-why-what-how\n\n2. Downloaded a new dmg onto an entirely new computer.\n\n3. retrieved my old key. \n\n4. Attempted to activate\n\n5. Nada\n\n6. Read your rant.\n\nThanks!\n\nB."
         },
         {
             "from": "gpt",
-            "value": "Hi.\n\nI can confirm the subscription is cancelled.\n\n\nand account deleted..."
+            "value": "I have a rant?  where?  I'm interested!\n\nOk.\nYou prob need to use key 608BAEB2-AAE3E4A2-192FEDC9-06565E27-6BE7CE23 first.\n\nThen use key 7E09748E-5B8CAF24-C985D1C4-57130508-4DAA9621 (AF), only after the first one is working.\n\nIf that doesn't help, can you send me a screenshot of what you see?"
+        },
+        {
+            "from": "human",
+            "value": "Boom, and Boom!\n\nBTW, this product is awesome. I do a lot of training videos for website navigation and this is the bee's knees.\n\nThanks!"
         }
     ],
-    "ticket_id": 105602,
-    "comment_idx": 1,
+    "ticket_id": 100196,
+    "comment_idx": 3,
     "answered": true,
-    "suppressed": true,
-    "gold_from_role": "agent",
-    "question_quality": "med",
+    "suppressed": false,
+    "gold_from_role": "customer",
+    "question_quality": "high",
     "question_quality_confidence": "high"
 }

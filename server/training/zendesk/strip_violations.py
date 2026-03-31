@@ -7,6 +7,7 @@ import re
 from training.zendesk.strip_common import (
     is_closing_salutation_line,
     is_thanks_only_closing_line,
+    line_is_reply_above_delimiter,
     line_is_sent_from_my_signature,
     line_looks_like_person_name,
     line_regards_comma_then_person_name,
@@ -35,6 +36,11 @@ def violations_post_strip(text: str, v: ViolationsConfig) -> list[str]:
             out.append(f"marketing ** line at line {i}: {line[:160]!r}")
 
     lines = text.splitlines()
+
+    _head_reply_above = 30
+    for i, line in enumerate(lines[:_head_reply_above], 1):
+        if line_is_reply_above_delimiter(line):
+            out.append(f"reply-above delimiter line at line {i}: {line[:160]!r}")
 
     for i, line in enumerate(lines, 1):
         if line_thanks_comma_then_person_name(line):

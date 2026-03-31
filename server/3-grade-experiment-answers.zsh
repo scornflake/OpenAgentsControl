@@ -9,8 +9,9 @@
 #       Small batch: inserts --limit after --config (default N=5).
 #       Override: FEW_LIMIT=10 ./3-grade-experiment-answers.zsh few config/configuration.yaml
 #   ./3-grade-experiment-answers.zsh --clean [--yes] <configuration.yaml> [extra args...]
-#       Resets stage-3 outputs via python -m training.data select-answers --clean (see --help).
-#       Combine with few: --clean few <config> (add --yes to skip confirmation).
+#       Deletes prior stage-3 outputs then runs select-answers (see --help).
+#   ./3-grade-experiment-answers.zsh --clean-only [--yes] <configuration.yaml> [extra args...]
+#       Deletes prior stage-3 outputs only (no LLM). Use --yes to skip confirmation.
 #
 # With no arguments the script exits with status 1 (config is mandatory).
 #
@@ -28,6 +29,7 @@ usage() {
   echo "usage: $PROG <configuration.yaml> [select-answers args...]" >&2
   echo "       $PROG few <configuration.yaml> [select-answers args...]" >&2
   echo "       $PROG --clean [--yes] <configuration.yaml> [select-answers args...]" >&2
+  echo "       $PROG --clean-only [--yes] <configuration.yaml> [select-answers args...]" >&2
   echo "example: $PROG config/configuration.yaml" >&2
   echo "example: $PROG data/datasets/qwen3.5/configuration.yaml --dry-run" >&2
   echo "example: FEW_LIMIT=10 $PROG few config/configuration.yaml" >&2
@@ -45,11 +47,13 @@ if [[ $# -eq 0 ]]; then
 fi
 
 CLEAN=false
+CLEAN_ONLY=false
 YES=false
 FILTERED_ARGS=()
 for arg in "$@"; do
   case "$arg" in
     --clean) CLEAN=true ;;
+    --clean-only) CLEAN_ONLY=true ;;
     --yes) YES=true ;;
     *) FILTERED_ARGS+=("$arg") ;;
   esac
@@ -77,7 +81,9 @@ if [[ ! -f "$CONFIG" ]]; then
 fi
 
 CMD=( "$PY" -m training.data select-answers )
-if $CLEAN; then
+if $CLEAN_ONLY; then
+  CMD+=( --clean-only )
+elif $CLEAN; then
   CMD+=( --clean )
 fi
 if $YES; then

@@ -38,15 +38,24 @@ SELECT_ANSWER_JSON_SCHEMA: dict[str, Any] = {
             "type": "string",
             "description": (
                 "Summary of the ticket description written in the customer's voice (first-person). "
-                "State the core question(s). Distinct from the comment thread."
+                "State the core question(s) and what steps the user has tried so far, along with any observations they have made. Distinct from the comment thread."
             ),
         },
         "comments_summary": {
             "type": "string",
             "description": (
-                "Summary of the comment thread: use the agent's voice for agent turns; "
-                "if gold is a customer comment, use that customer's voice for the resolution. "
-                "First-person; distinct from the ticket description."
+                "Substantive thread text after comment 0 (omit the opening question; "
+                "it belongs in ticket_summary). Use only comments 1 through comment_idx "
+                "inclusive when answered is true. When answered is true and gold is staff: "
+                "for procedural gold, imperative or direct explanation, not meta narration "
+                "('I suggested…'); for confirmation/billing/policy gold, customer-facing "
+                "statements ('Your subscription is cancelled.'), not observer narration "
+                "('The agent confirmed that…'); when gold is mainly refund confirmation, "
+                "summarize the refund only, without extra bundled steps or unrelated outcomes. "
+                "When gold is customer, prefer outcome-first "
+                "or resolution-first wording, not leading with 'The customer…'. When "
+                "answered is false, short factual recap; third-person or first-person agent "
+                "is acceptable."
             ),
         },
     },

@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
@@ -17,6 +18,7 @@ from training.data.select_answers import (
     load_config,
     parse_llm_response,
     run_clean_dataset_outputs,
+    run_select_answers,
     ticket_ids_with_valid_mapping,
 )
 
@@ -78,6 +80,7 @@ class RunCleanDatasetOutputsTests(unittest.TestCase):
             (ds / "parse_failures.jsonl").write_text("{}\n", encoding="utf-8")
             (ds / "experiment_summary.md").write_text("# x\n", encoding="utf-8")
             (ds / "answers.jsonl").write_text("{}\n", encoding="utf-8")
+            (ds / "select_answer_system.txt").write_text("system\n", encoding="utf-8")
             (ds / "configuration.yaml").write_text("# keep\n", encoding="utf-8")
             sft = ds / "sft"
             sft.mkdir()
@@ -94,8 +97,64 @@ class RunCleanDatasetOutputsTests(unittest.TestCase):
                 os.chdir(old)
             self.assertEqual(rc, 0)
             self.assertFalse((ds / "chatml.jsonl").exists())
+            self.assertFalse((ds / "select_answer_system.txt").exists())
             self.assertFalse(sft.exists())
             self.assertTrue((ds / "configuration.yaml").is_file())
+
+    def test_clean_then_runs_phase2(self) -> None:
+        with patch(
+            "training.data.select_answers._run_select_answers_phase2", return_value=0
+        ) as phase2:
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                ds = root / "data" / "datasets" / "myexp"
+                ds.mkdir(parents=True)
+                (ds / "chatml.jsonl").write_text("{}\n", encoding="utf-8")
+                cfg_path = root / "configuration.yaml"
+                cfg_path.write_text(yaml.dump(_minimal_v2_config_dict("myexp")), encoding="utf-8")
+                old = os.getcwd()
+                try:
+                    os.chdir(root)
+                    rc = run_select_answers(config_path=cfg_path, clean=True, yes=True)
+                finally:
+                    os.chdir(old)
+                self.assertEqual(rc, 0)
+                phase2.assert_called_once()
+                self.assertFalse((ds / "chatml.jsonl").exists())
+
+    def test_clean_failure_skips_phase2(self) -> None:
+        with patch("training.data.select_answers._run_select_answers_phase2") as phase2:
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                cfg_path = root / "configuration.yaml"
+                cfg_path.write_text(yaml.dump(_minimal_v2_config_dict("myexp")), encoding="utf-8")
+                old = os.getcwd()
+                try:
+                    os.chdir(root)
+                    rc = run_select_answers(config_path=cfg_path, clean=True, yes=True)
+                finally:
+                    os.chdir(old)
+                self.assertEqual(rc, 1)
+                phase2.assert_not_called()
+
+    def test_clean_only_skips_phase2(self) -> None:
+        with patch("training.data.select_answers._run_select_answers_phase2") as phase2:
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                ds = root / "data" / "datasets" / "myexp"
+                ds.mkdir(parents=True)
+                (ds / "chatml.jsonl").write_text("{}\n", encoding="utf-8")
+                cfg_path = root / "configuration.yaml"
+                cfg_path.write_text(yaml.dump(_minimal_v2_config_dict("myexp")), encoding="utf-8")
+                old = os.getcwd()
+                try:
+                    os.chdir(root)
+                    rc = run_select_answers(config_path=cfg_path, clean_only=True, yes=True)
+                finally:
+                    os.chdir(old)
+                self.assertEqual(rc, 0)
+                phase2.assert_not_called()
+                self.assertFalse((ds / "chatml.jsonl").exists())
 
 
 def _full_json(**kwargs: object) -> str:

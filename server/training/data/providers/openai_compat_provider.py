@@ -12,6 +12,29 @@ from training.data.quality_schema import QUALITY_JSON_SCHEMA
 from training.data.providers.structured_output import StructuredOutputKind
 from training.data.select_answer_schema import SELECT_ANSWER_JSON_SCHEMA
 
+# OpenAI rate limits guide (TPM/RPM, backoff, sizing max_tokens):
+# https://developers.openai.com/api/docs/guides/rate-limits
+
+
+def estimate_request_tokens_for_openai_pacing(system: str, user: str, gen_cfg: dict[str, Any]) -> int:
+    """Heuristic token demand for client-side TPM *pacing* (approximation, not API token counts).
+
+    The OpenAI guide states that limits account for the **maximum** of ``max_tokens`` and the
+    estimated tokens from the **character count of the request**, and recommends setting
+    ``max_tokens`` close to expected completion size. For a conservative sliding-window
+    **total** estimate we use::
+
+        prompt_est + max(max_tokens, 1)
+
+    where ``prompt_est`` is ``(len(system) + len(user)) // 4`` (chars≠tokens; rough scale).
+
+    See: https://developers.openai.com/api/docs/guides/rate-limits
+    """
+    prompt_est = max(1, (len(system) + len(user)) // 4)
+    out_ceiling = max(1, int(gen_cfg.get("max_tokens", 512)))
+    # Doc: size max_tokens near real completions to avoid inflating the output ceiling term.
+    return max(1, prompt_est + out_ceiling)
+
 
 class LlmQueryError(RuntimeError):
     """Raised when a completion request fails after retries."""
@@ -102,6 +125,7 @@ class OpenAICompatProvider:
         retry_max_seconds: float | None = None
         retry_jitter_seconds: float | None = None
         completion_tokens_param = "max_tokens"
+        proactive_pacing = True
         if isinstance(endpoint_name, str) and endpoint_name.strip():
             resolved = resolve_named_openai_endpoint(endpoint_name.strip())
             oc = {
@@ -117,6 +141,7 @@ class OpenAICompatProvider:
             retry_max_seconds = resolved.get("retry_max_seconds")
             retry_jitter_seconds = resolved.get("retry_jitter_seconds")
             completion_tokens_param = str(resolved.get("completion_tokens_param", "max_tokens"))
+            proactive_pacing = bool(resolved.get("proactive_pacing", True))
 
         base_url = oc.get("base_url")
         if not base_url:
@@ -124,6 +149,9 @@ class OpenAICompatProvider:
                 "select-answers: openai_compat.base_url is required "
                 "(or set openai_compat.endpoint to a name from config/openai_endpoints.yaml)"
             )
+
+        if isinstance(oc.get("proactive_pacing"), bool):
+            proactive_pacing = oc["proactive_pacing"]
 
         self._client = openai.OpenAI(
             base_url=base_url,
@@ -147,6 +175,7 @@ class OpenAICompatProvider:
         self._total_pacing_wait_seconds = 0.0
         self._completion_tokens_param = completion_tokens_param
         self._last_pacer_log_at = 0.0
+        self._proactive_pacing = proactive_pacing
 
     @property
     def model_display_name(self) -> str:
@@ -163,6 +192,10 @@ class OpenAICompatProvider:
     @property
     def configured_rate_limit_tpm(self) -> int | None:
         return self._rate_limit_tpm
+
+    @property
+    def proactive_pacing_enabled(self) -> bool:
+        return self._proactive_pacing
 
     @property
     def total_retry_attempts(self) -> int:
@@ -236,12 +269,11 @@ class OpenAICompatProvider:
             raise RuntimeError(f"Probe returned empty content: {resp!r}")
 
     def _estimate_request_tokens(self, system: str, user: str, gen_cfg: dict[str, Any]) -> int:
-        # Approximate token demand for pacing when TPM is configured.
-        prompt_est = max(1, (len(system) + len(user)) // 4)
-        out_est = int(gen_cfg.get("max_tokens", 512))
-        return max(1, prompt_est + out_est)
+        return estimate_request_tokens_for_openai_pacing(system, user, gen_cfg)
 
     def _sleep_for_pacing(self, *, system: str, user: str, gen_cfg: dict[str, Any]) -> None:
+        if not self._proactive_pacing:
+            return
         if self._rate_limit_rpm is None and self._rate_limit_tpm is None:
             return
         while True:
@@ -250,11 +282,11 @@ class OpenAICompatProvider:
             now = time.monotonic()
             req_tokens = self._estimate_request_tokens(system, user, gen_cfg)
             with self._lock:
+                rpm_wait = 0.0
                 if self._rate_limit_rpm is not None:
-                    wait_s = max(wait_s, self._next_request_at - now)
-                    if wait_s <= 0:
-                        self._next_request_at = max(self._next_request_at, now) + (60.0 / self._rate_limit_rpm)
+                    rpm_wait = max(0.0, self._next_request_at - now)
 
+                tpm_wait = 0.0
                 if self._rate_limit_tpm is not None:
                     cutoff = now - 60.0
                     self._token_events = [(t, tok) for (t, tok) in self._token_events if t >= cutoff]
@@ -262,12 +294,20 @@ class OpenAICompatProvider:
                     if used + req_tokens > self._rate_limit_tpm:
                         earliest_t = self._token_events[0][0] if self._token_events else now
                         tpm_wait = max(0.0, (earliest_t + 60.0) - now)
-                        wait_s = max(wait_s, tpm_wait)
                         reason = "TPM pacing"
-                    else:
-                        self._token_events.append((now, req_tokens))
+
+                wait_s = max(rpm_wait, tpm_wait)
+
                 if wait_s <= 0:
+                    # Commit RPM and TPM only when we are actually proceeding to the HTTP call.
+                    if self._rate_limit_rpm is not None:
+                        self._next_request_at = max(self._next_request_at, now) + (
+                            60.0 / self._rate_limit_rpm
+                        )
+                    if self._rate_limit_tpm is not None:
+                        self._token_events.append((now, req_tokens))
                     return
+
                 self._total_pacing_wait_seconds += wait_s
                 if not reason:
                     reason = "RPM pacing"
@@ -374,6 +414,7 @@ class OpenAICompatProvider:
                     raise RuntimeError(f"Completion returned no message content: {resp!r}")
                 return content.strip()
             except Exception as e:
+                # Rate limits: prefer exponential backoff + jitter (OpenAI API rate limits guide).
                 retryable, is_rate_limit, reason, status, retry_after_s = self._classify_retry(e)
                 if not retryable or attempts > (max_retries + 1):
                     extra = _openai_compat_error_hints(e)

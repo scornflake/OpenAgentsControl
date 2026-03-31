@@ -73,6 +73,33 @@ def _parse_rate_limit(
 VALID_COMPLETION_TOKENS_PARAMS = frozenset({"max_tokens", "max_completion_tokens"})
 
 
+def _parse_proactive_pacing(
+    value: Any,
+    *,
+    endpoint_name: str,
+    reg_path: Path,
+) -> bool:
+    """Whether to apply client-side RPM/TPM pacing before each request (default True).
+
+    When False, rely on exponential backoff after HTTP 429 / rate-limit responses instead.
+    Local LM Studio endpoints often keep pacing enabled; OpenAI Cloud may set this False.
+    """
+    if value is None:
+        return True
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        norm = value.strip().lower()
+        if norm in {"true", "1", "yes", "on"}:
+            return True
+        if norm in {"false", "0", "no", "off"}:
+            return False
+    raise SystemExit(
+        f"openai-endpoints: endpoint '{endpoint_name}' has invalid 'proactive_pacing' in {reg_path} "
+        f"(expected boolean, got {value!r})"
+    )
+
+
 def _parse_completion_tokens_param(
     value: Any,
     *,
@@ -256,6 +283,11 @@ def resolve_named_openai_endpoint(
         endpoint_name=endpoint_name,
         reg_path=reg["path"],
     )
+    proactive_pacing = _parse_proactive_pacing(
+        entry.get("proactive_pacing"),
+        endpoint_name=endpoint_name,
+        reg_path=reg["path"],
+    )
     return {
         "name": endpoint_name,
         "base_url": base_url,
@@ -263,6 +295,7 @@ def resolve_named_openai_endpoint(
         "model": model,
         "parallel": parallel_raw,
         "completion_tokens_param": completion_tokens_param,
+        "proactive_pacing": proactive_pacing,
         "rate_limit_rpm": rate_limit_rpm,
         "rate_limit_tpm": rate_limit_tpm,
         "retry_max_retries": retry_max_retries,

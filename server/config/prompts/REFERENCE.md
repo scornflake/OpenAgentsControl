@@ -56,5 +56,5 @@ Add a new `## Ticket <id>` section with:
 2. **Comment index table** (index, comment id, Agent/Customer, short summary).  
 3. **Failure mode** — what the model or pipeline did wrong (e.g. picked a question, picked thanks-only).  
 4. **Expected prompt outcome** — `answered: true` vs `answered: false` (both always with a numeric `comment_idx` in range for the thread; gold may be staff or customer), and suggested confidence.  
-5. **Example JSON** — one object matching the schema (including `ticket_summary` in the customer's voice; `comments_summary` in agent voice for staff turns, or customer voice if gold is a customer self-resolution).  
+5. **Example JSON** — one object matching the schema (`ticket_summary` customer voice; `comments_summary` excludes comment 0; when `answered` is true: staff procedural gold = imperative/direct explanation; staff policy/confirmation gold = customer-facing statement, not “The agent confirmed…”; refund-only gold = state the refund only, don’t bundle unrelated outcomes; customer gold = outcome-first / resolution-first, not leading with “The customer…”; when false, short factual recap, third- or first-person agent OK).  
 6. **Date added** (optional) for changelog-style tracking.

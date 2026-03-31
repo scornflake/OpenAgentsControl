@@ -35,19 +35,30 @@ def build_parser() -> argparse.ArgumentParser:
             "Must have schema_version: 2 and an approach field (multi-turn | summarize)."
         ),
     )
-    sa.add_argument(
+    _clean = sa.add_mutually_exclusive_group()
+    _clean.add_argument(
         "--clean",
         action="store_true",
         help=(
-            "Delete derived outputs under data/datasets/<experiment>/: chatml.jsonl, "
+            "Before processing: delete derived outputs under data/datasets/<experiment>/ "
+            "(same files as --clean-only). Then run answer selection."
+        ),
+    )
+    _clean.add_argument(
+        "--clean-only",
+        action="store_true",
+        dest="clean_only",
+        help=(
+            "Only delete derived outputs under data/datasets/<experiment>/: chatml.jsonl, "
             "stage_2_audit.jsonl, parse_failures.jsonl, experiment_summary.md, legacy "
-            "stale ``answers.jsonl`` if present, and sft/. Does not remove configuration.yaml or prompts."
+            "``answers.jsonl`` if present, all ``*.txt`` prompt snapshots, and sft/. "
+            "Does not remove configuration.yaml. Does not run answer selection."
         ),
     )
     sa.add_argument(
         "--yes",
         action="store_true",
-        help="With --clean, skip confirmation (non-interactive safe)",
+        help="With --clean or --clean-only, skip delete confirmation (non-interactive safe)",
     )
     sa.add_argument(
         "--dry-run",
@@ -362,6 +373,7 @@ def _run_select_answers(args: argparse.Namespace) -> int:
         skip_llm_probe=args.skip_llm_probe,
         no_progress=args.no_progress,
         clean=args.clean,
+        clean_only=args.clean_only,
         yes=args.yes,
     )
 

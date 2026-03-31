@@ -1,5 +1,18 @@
 # Completed (from TODO)
 
+## 01/04/2026
+
+[x] - Strip ALL PII info from all content used (stage 2)
+
+[x] - During creation of data in stage 3 (llm scoring and ticket summarization), have the LLM perform summarization in the style of the content being summarised. "be the user" when summarizing their text, and "be the agent" when summarizing the response. 
+    [x] - The idea is to reword the request, not describe it from an outsiders persspective
+    [x] - The idea is to capture the key questions (in the users request)
+    [x] ~~- For the users request, it would be great to identify the product they are using. It should be one of iShowU, iShowU Instant, iShowU v6, iShowU Studio 2, SWB Audio App.~~
+    [x] - Questions relating to SWB Audio Capture are either related to SWB Audio App or iShowu Instant.  
+
+[x] - Strip should be a pipeline that can be called on a single ticket, to produce a NEW ticket all stripped.
+  [x] - it should be reusable and used in both stage 2, and also if we get a SINGLE ticket JSON from zendesk.  Then we can use the SAME stripping code so that inference works with same data.
+
 ## 29/03/2026
 
 [x]- Remove SUPER long tickets:

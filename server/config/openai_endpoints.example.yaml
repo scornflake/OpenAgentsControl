@@ -22,7 +22,9 @@ endpoints:
     # Optional: gpt-5.x and some APIs require max_completion_tokens instead of max_tokens (default: max_tokens).
     # completion_tokens_param: max_completion_tokens
     parallel: 10
-    rate_limit_rpm: 5000  # Example account-level request/minute expectation; tune to your org/account limits.
+    # Rely on exponential backoff + jitter on HTTP 429 (see OpenAI rate limits guide); optional client-side pacing.
+    proactive_pacing: false
+    rate_limit_rpm: 5000  # Ignored for pacing when proactive_pacing is false; tune to your org limits for reference.
     rate_limit_tpm: 2000000
     retry_max_retries: 4
     retry_base_seconds: 1.0

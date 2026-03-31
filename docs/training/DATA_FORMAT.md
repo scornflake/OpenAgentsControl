@@ -66,7 +66,7 @@ Bodies may contain HTML; **normalization** for training (strip HTML, collapse wh
 
 **Location:** `data/datasets/{dataset_id}/chatml.jsonl`.
 
-**Produced by:** `select-answers` (Phase 2). Each line is one JSON object: Hugging Face–style **`messages`** (`role` / `content` for `system`, `user`, `assistant` turns built in ingest), plus **`ticket_id`**, **`comment_idx`**, **`answered`** (bool), **`question_quality`** (`high` \| `med` \| `low`), and **`question_quality_confidence`**. Text normalization and HTML stripping happen **only** in ingest — not in `export-sft`.
+**Produced by:** `select-answers` (Phase 2). Each line is one JSON object: Hugging Face–style **`messages`** (`role` / `content` for `system`, `user`, `assistant` turns built in ingest), plus **`ticket_id`**, **`comment_idx`**, **`answered`** (bool), **`question_quality`** (`high` \| `med` \| `low`), and **`question_quality_confidence`**. Text normalization and HTML stripping happen **only** in ingest — not in `export-sft`. There is **no** `llm_response` field here; raw gold-selection JSON from the LLM lives on **`stage_2_audit.jsonl`** as **`llm_response`**. For rate-limit / `max_tokens` notes and measured `llm_response` lengths, see [openai_rate_limits.md](openai_rate_limits.md).
 
 ---
 

@@ -35,7 +35,7 @@ Numbered scripts mirror the default pipeline; each `cd`s to `server/` and prefer
 |--------|--------|--------|
 | `1-extract.zsh` | 1 — Zendesk pull | `pull --next-one` or `pull --limit N` if first arg is a positive integer; extra args forwarded |
 | `2-zendesk-to-ndjson.zsh` | 2 — raw JSON → NDJSON | `python -m training.zendesk to-ndjson` |
-| `3-grade-experiment-answers.zsh` | 3 — answer selection | **First arg:** `configuration.yaml` (e.g. `config/configuration.yaml`). Optional `few` before the config → `--limit` (default 5; override `FEW_LIMIT`). Use `--clean` to reset stage-3 outputs (delegates to `select-answers --clean`) |
+| `3-grade-experiment-answers.zsh` | 3 — answer selection | **First arg:** `configuration.yaml` (e.g. `config/configuration.yaml`). Optional `few` before the config → `--limit` (default 5; override `FEW_LIMIT`). `--clean` deletes prior stage-3 outputs then runs; `--clean-only` deletes and exits (`--yes` skips delete confirmation) |
 | `4-visualize.zsh` | 4 — HTML report | `visualize-experiment` (pass dataset dir) |
 | `4-compare-processed.zsh` | 4 — dataset diff | `compare-processed --left-dir … --right-dir …` |
 | `5-export-sft.zsh` | 5 — SFT JSONL (HF `messages`) | `export-sft` reads `<dataset>/chatml.jsonl` → `<dataset>/sft/{train,val,test}.jsonl` |
@@ -102,7 +102,7 @@ Older monolithic layouts: re-run stage 3 if needed, ensure `training_config.yaml
 
 **Stage 2 — NDJSON:** `python -m training.zendesk to-ndjson` → default `data/datasets/tickets.ndjson`. Projection: `config/zendesk_export_fields.yaml`. Or `./2-zendesk-to-ndjson.zsh`.
 
-**Stage 3 — answer selection:** `python -m training.data select-answers` with `config/configuration.yaml` (`schema_version: 2`, `provider: openai_compat` or `anthropic`; OpenAI-compatible endpoints in `config/openai_endpoints.yaml` from `openai_endpoints.example.yaml`). Reset derived outputs: `select-answers --clean --config …` (or `./3-grade-experiment-answers.zsh --clean …`). Or `./3-grade-experiment-answers.zsh config/configuration.yaml`.
+**Stage 3 — answer selection:** `python -m training.data select-answers` with `config/configuration.yaml` (`schema_version: 2`, `provider: openai_compat` or `anthropic`; OpenAI-compatible endpoints in `config/openai_endpoints.yaml` from `openai_endpoints.example.yaml`). `select-answers --clean --config …` removes derived outputs then continues; `select-answers --clean-only --config …` removes only. Add `--yes` for non-interactive deletes. Or `./3-grade-experiment-answers.zsh config/configuration.yaml`.
 
 **Stage 5 — SFT JSONL:** `python -m training.data export-sft --dataset-dir data/datasets/<id> --base-dir . --split temporal` (see `--help` for `--approach`, `--as-of`, …). Or `./5-export-sft.zsh data/datasets/<id>`.
 

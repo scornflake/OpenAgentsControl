@@ -19,7 +19,9 @@ an ``approach`` field (``multi-turn`` | ``summarize``). The pipeline:
    from the gold-selection JSON (no extra summarization LLM).
 5. Writes ``stage_2_audit.jsonl`` for audit / debugging.
 
-Use ``select-answers --clean`` to reset derived outputs under the dataset folder.
+Use ``select-answers --clean`` to delete derived outputs first, then run the pipeline.
+Use ``select-answers --clean-only`` to delete those outputs and exit (no LLM pass).
+With ``--yes``, skip the delete confirmation for either flag.
 """
 
 from __future__ import annotations
@@ -659,8 +661,13 @@ def run_clean_dataset_outputs(*, config_path: Path, yes: bool = False) -> int:
     """Delete derived stage-3 outputs under ``data/datasets/<experiment>/``.
 
     Removes ``chatml.jsonl``, ``stage_2_audit.jsonl``, ``parse_failures.jsonl``,
-    ``experiment_summary.md``, legacy ``answers.jsonl`` if present, and the ``sft/``
-    directory. Never removes ``configuration.yaml`` or prompt files.
+    ``experiment_summary.md``, legacy ``answers.jsonl`` if present, all ``*.txt``
+    prompt snapshots in the folder, and the ``sft/`` directory. Never removes
+    ``configuration.yaml``.
+
+    Returns 0 on success or when there is nothing to remove; 1 if the dataset
+    directory is missing, stdin is non-interactive without ``--yes``, the user
+    declines the prompt, or deletion fails.
     """
     cfg = load_config(config_path)
     exp_dir = Path("data/datasets") / str(cfg["experiment"])
@@ -673,6 +680,9 @@ def run_clean_dataset_outputs(*, config_path: Path, yes: bool = False) -> int:
         p = exp_dir / name
         if p.is_file():
             to_remove.append(p)
+    for p in sorted(exp_dir.glob("*.txt")):
+        if p.is_file():
+            to_remove.append(p)
     sft = exp_dir / "sft"
     if sft.is_dir():
         to_remove.append(sft)
@@ -680,7 +690,7 @@ def run_clean_dataset_outputs(*, config_path: Path, yes: bool = False) -> int:
     if not to_remove:
         print(
             f"select-answers --clean: nothing to remove under {exp_dir} "
-            f"(no {_CLEAN_FILENAMES} or sft/)."
+            f"(no {_CLEAN_FILENAMES}, *.txt, or sft/)."
         )
         return 0
 
@@ -701,7 +711,7 @@ def run_clean_dataset_outputs(*, config_path: Path, yes: bool = False) -> int:
             confirm = ""
         if confirm not in ("y", "yes"):
             print("Aborted.")
-            return 0
+            return 1
 
     for p in to_remove:
         if p.is_dir():
@@ -1000,10 +1010,15 @@ def run_select_answers(
     skip_llm_probe: bool = False,
     no_progress: bool = False,
     clean: bool = False,
+    clean_only: bool = False,
     yes: bool = False,
 ) -> int:
-    if clean:
+    if clean_only:
         return run_clean_dataset_outputs(config_path=config_path, yes=yes)
+    if clean:
+        rc = run_clean_dataset_outputs(config_path=config_path, yes=yes)
+        if rc != 0:
+            return rc
     return _run_select_answers_phase2(
         cfg=load_config(config_path),
         config_path=config_path,

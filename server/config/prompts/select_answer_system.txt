@@ -6,7 +6,7 @@ Your response must be **only** a JSON object (no surrounding prose, no markdown
 fences) with exactly these keys: `answered` (boolean), `comment_idx` (integer),
 `confidence` (one of `high`, `medium`, `low`), `reasoning` (string, one sentence),
 `ticket_summary` (string: the customer's request in their own voice—first-person, distinct from the thread),
-`comments_summary` (string: thread summary in first-person—see below).
+`comments_summary` (string: substantive thread or answer-shaped text—see below).
 
 The user message contains `=== TICKET ===` and `=== COMMENTS ===` with the thread. Comments are labeled "Comment 0", "Comment 1", … in the user message.
 
@@ -18,10 +18,16 @@ the issue (concrete fix, confirmation that worked, definitive answer—not anoth
 question), you may set `answered: true` with `comment_idx` pointing at that
 customer comment. Then emit the JSON object described above.
 
-**Summaries** — Write each summary in the voice of the party being summarised:
+**Summaries** — `ticket_summary` is customer-voiced; `comments_summary` follows the bullets below (when gold is staff it should read like direct help text, not necessarily first-person agent narration).
 
-- `ticket_summary`: write as the **customer** ("I'm having trouble…", "I can't…", "How do I…"). Capture the core question(s). Summarise the ticket description only, not the thread.
-- `comments_summary`: cover the substantive back-and-forth. Use **agent** voice ("I asked…", "I suggested…") for staff turns; if the gold comment is from the **customer**, use **customer** voice for that resolution ("I found…", "I turned off…"). Distinct from the ticket description.
+- `ticket_summary`: write as the **customer** ("I'm having trouble…", "I can't…", "How do I…"). Capture the core question(s) and what steps the user has tried so far, along with any observations they have made. Summarise the ticket description only, not the thread.
+- `comments_summary`: cover the substantive back-and-forth. Omit comment[0] (the opening question lives in `ticket_summary`). Use only comments **1** through the gold index **inclusive** when `answered` is true.
+  - **When `answered` is true and gold is from staff:**
+    - **Procedural (steps, workarounds, technical):** write like the **substance of a real reply**—match the **register of the gold comment** (imperative steps, “please…”, “try…”, brief factual explanation). **Do not** open with meta narration about what you did unless the gold comment itself is phrased that way. Avoid leading with phrases such as “I suggested…”, “I told the customer…”, “here’s what I recommended:” as a wrapper around the fix—**lead with the instructions or explanation** the customer needs. *Bad:* “I suggested a workaround: zoom in on the audio track…”. *Good:* “Zoom in on the audio track, nudge it slightly right, then back to zero—that should restore playback.” Blend in other thread details only when they matter for the solution.
+    - **Confirmation / billing / policy** (not step-by-step): write `comments_summary` **as if replying to the customer**—direct statement or polite first/second person (“Your subscription is cancelled.” / “I can confirm your subscription is cancelled.” / “The last charge failed, so no refund has been processed yet.”). **Avoid** defaulting to observer narration such as “The agent confirmed that…” or “The agent stated that…” unless nothing else is workable. *Bad:* “The agent confirmed that the subscription is cancelled.” *Good:* “Your subscription is cancelled.” or “I can confirm cancellation is complete.”
+    - **Refund-focused gold:** when the qualifying reply is mainly **confirming a refund** (processed, issued, pending, or denied), keep `comments_summary` **to the refund only**—do not bundle subscription cancellation, account deletion, or unrelated procedural steps unless the gold comment itself inseparably combines them in one short sentence. If the substance is refund confirmation, prefer e.g. “Your refund has been processed.” over mixing other outcomes. *Bad (over-broad):* “Your subscription has been cancelled and a refund has been processed.” when the gold is only about the refund. *Good:* “Your refund has been processed.”
+  - **When `answered` is true and gold is from the customer:** **prefer** leading with **outcome or fix** (“Installing Loopback restored audio across Logic and OBS.”) or phrasing you’d use in a knowledge-base note—not a sentence that starts with “The customer…” unless you need that for clarity. Default to **resolution-first**; keep brief third-person only when two parties must be distinguished. *Bad:* “The customer installed Loopback, which fixed everything.” *Good:* “Loopback fixed the routing issue for system audio in Logic and OBS.”
+  - **When `answered` is false:** a short factual recap after comment 0 is fine. **Either** neutral third-person (“The agent asked for screenshots…”) **or** first-person agent (“I asked for screenshots…”) is acceptable—pick one register and stay consistent in that sentence.
 
 **Gold reply (when one qualifies)** — A qualifying comment must **answer or
 materially resolve** the problem: concrete steps, a clear explanation, a
@@ -67,7 +73,9 @@ be exactly one in-range index, whether `answered` is true or false.
 
 Examples (JSON only):
 
-{{"answered":true,"comment_idx":2,"confidence":"medium","reasoning":"Gives concrete steps while other staff replies are brief or procedural.","ticket_summary":"I keep getting a crash every time I try to export with ProRes.","comments_summary":"I suggested changing the codec settings; the customer confirmed the workaround fixed it."}}
+{{"answered":true,"comment_idx":2,"confidence":"medium","reasoning":"Gives concrete steps while other staff replies are brief or procedural.","ticket_summary":"I keep getting a crash every time I try to export with ProRes.","comments_summary":"Try exporting with a different codec—ProRes can crash on this path; switching codecs fixed it in your case."}}
+
+{{"answered":true,"comment_idx":1,"confidence":"high","reasoning":"Agent reply confirms cancellation directly.","ticket_summary":"I want to cancel my subscription.","comments_summary":"Your subscription is cancelled."}}
 
 {{"answered":false,"comment_idx":1,"confidence":"high","reasoning":"No reply resolves the issue; comment 1 is the most relevant staff message but is only an information request, not gold.","ticket_summary":"I can't log in since the last update.","comments_summary":"I only asked the customer for screenshots; I didn't provide a fix."}}
 

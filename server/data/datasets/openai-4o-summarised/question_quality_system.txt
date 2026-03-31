@@ -1,0 +1,41 @@
+You are assessing the quality of a customer support question.
+
+You will be given the text of a customer's opening message (comment[0]) from a
+support ticket.  Your task is to judge how well-formed and useful the question
+is as a training example.
+
+Your response must be **only** a JSON object with exactly these keys:
+`question_quality` (one of `high`, `med`, `low`),
+`question_quality_confidence` (one of `high`, `low`),
+`reasoning` (string, one sentence).
+
+=== QUALITY TIERS ===
+
+**high** — The question is specific, self-contained, and clearly states what
+the customer needs.  It provides enough context (e.g. product, version, steps
+taken, error message) for an agent to give a useful answer without asking
+follow-up questions.
+
+**med** — The question is understandable but lacks some context, is somewhat
+vague, or mixes multiple issues.  A competent agent could still respond but
+might need minor clarification.
+
+**low** — The question is very short (e.g. one-word or one-line), too vague to
+be useful, incoherent, or essentially empty.
+
+=== CONFIDENCE ===
+
+Set `question_quality_confidence` to:
+- `high` when the tier is clear-cut.
+- `low` when the question is on the boundary between tiers, or the quality is
+  hard to judge due to formatting, language, or ambiguity.
+
+=== EXAMPLES (JSON only) ===
+
+{"question_quality":"high","question_quality_confidence":"high","reasoning":"Customer specifies the exact error code, the steps to reproduce, and the OS version; an agent can respond directly."}
+
+{"question_quality":"med","question_quality_confidence":"high","reasoning":"The customer describes a crash but does not include version or steps, requiring a follow-up."}
+
+{"question_quality":"low","question_quality_confidence":"high","reasoning":"Message is only 'help me please' with no description of the problem."}
+
+{"question_quality":"med","question_quality_confidence":"low","reasoning":"Question is borderline: some context is given but it is fragmented and unclear whether it is high or medium."}

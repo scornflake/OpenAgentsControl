@@ -37,7 +37,7 @@
 | [`README.md`](../../../README.md) | **Done:** dropped `export-unsloth-data` from entrypoints and shell table; data locations note `sharegpt.jsonl` + `export-sft` / `6-train-sft`. |
 | [`docs/features/zendesk.md`](../../../docs/features/zendesk.md) | **Done:** removed optional Unsloth helper row. |
 | [`docs/training/INGEST_REFACTOR_LEGACY_PATHS.md`](../../../docs/training/INGEST_REFACTOR_LEGACY_PATHS.md) | N/A (no dedicated `export-unsloth` row). |
-| [`docs/future/plan_sharegpt_multiturn_sft.md`](../../../docs/future/plan_sharegpt_multiturn_sft.md), [`docs/future/extract_attachments_info.md`](../../../docs/future/extract_attachments_info.md) | **Done:** historical / retired wording. |
+| [`docs/future/plan_chatml_multiturn_sft.md`](../../../docs/future/plan_chatml_multiturn_sft.md), [`docs/future/extract_attachments_info.md`](../../../docs/future/extract_attachments_info.md) | **Done:** historical / retired wording. |
 | [`server/training/data/strip_dropped_answers.py`](../../../server/training/data/strip_dropped_answers.py) | **Done:** docstring cites `export-sft` / `data_preparation_layout`. |
 
 ### 3. Tests

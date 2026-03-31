@@ -38,7 +38,7 @@ Numbered scripts mirror the default pipeline; each `cd`s to `server/` and prefer
 | `3-grade-experiment-answers.zsh` | 3 — answer selection | **First arg:** `configuration.yaml` (e.g. `config/configuration.yaml`). Optional `few` before the config → `--limit` (default 5; override `FEW_LIMIT`). Use `--clean` to reset stage-3 outputs (delegates to `select-answers --clean`) |
 | `4-visualize.zsh` | 4 — HTML report | `visualize-experiment` (pass dataset dir) |
 | `4-compare-processed.zsh` | 4 — dataset diff | `compare-processed --left-dir … --right-dir …` |
-| `5-export-sft.zsh` | 5 — SFT JSONL (HF `messages`) | `export-sft` reads `<dataset>/sharegpt.jsonl` → `<dataset>/sft/{train,val,test}.jsonl` |
+| `5-export-sft.zsh` | 5 — SFT JSONL (HF `messages`) | `export-sft` reads `<dataset>/chatml.jsonl` → `<dataset>/sft/{train,val,test}.jsonl` |
 | `6-train-sft.zsh` | 6 — LoRA SFT | `training.train sft` from `<experiment>/training_config.yaml` |
 | `6-openai-finetune.zsh` | 6b — OpenAI API SFT | **Disabled in-repo** (hard exit); remove the block in the script to enable billing-risk command → `training.train openai-finetune` |
 | `7-export-gguf.zsh` | 7 | `export-gguf` |
@@ -53,7 +53,7 @@ Other: `setup-venv.zsh`, `activate-venv.zsh`, `cli.zsh` (forwards to `python -m 
 - `data/raw_zendesk/` — per-ticket JSON + `sync_state.json` (pull)
 - `data/datasets/tickets.ndjson` — stage 2 output (all tickets)
 - `data/datasets/{train,val,test}.ndjson` — **optional** manual shards for external tools; **not** used by `export-sft`
-- `data/datasets/{dataset_id}/` — ingest: `sharegpt.jsonl` (primary for SFT; Unsloth/TRL training uses `export-sft` → `sft/*.jsonl`, not a separate `unsloth-data.jsonl`), `stage_2_audit.jsonl`, frozen `configuration.yaml`/prompts. Rename any on-disk `answers.jsonl` to `stage_2_audit.jsonl` (tools read the latter only). `filter-oversized-processed` and `strip-dropped-answers` drop matching rows in `sharegpt.jsonl` when that file exists so it stays aligned with `tickets.ndjson`
+- `data/datasets/{dataset_id}/` — ingest: `chatml.jsonl` (primary for SFT; Unsloth/TRL training uses `export-sft` → `sft/*.jsonl`, not a separate `unsloth-data.jsonl`), `stage_2_audit.jsonl`, frozen `configuration.yaml`/prompts. Rename any on-disk `answers.jsonl` to `stage_2_audit.jsonl` (tools read the latter only). `filter-oversized-processed` and `strip-dropped-answers` drop matching rows in `chatml.jsonl` when that file exists so it stays aligned with `tickets.ndjson`
 - `data/datasets/{dataset_id}/sft/{train,val,test}.jsonl` — stage 5 (`export-sft`); manifest `export_manifest.json`
 - `data/experiments/{experiment}/` — `training_config.yaml` + `artifacts/` (adapter, checkpoints, optional `gguf/`, `merged-hf/`, `generations/`, …)
 - `data/evaluations/` — stage 10 eval outputs (see `evaluate` / `10-evaluate.zsh`)
@@ -125,8 +125,8 @@ python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/e
 
 ## Docs
 
-- [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — NDJSON, `sharegpt.jsonl`, `stage_2_audit.jsonl`, SFT JSONL; includes a **unittest command** for split/export coverage
-- [docs/training/INGEST_REFACTOR_LEGACY_PATHS.md](docs/training/INGEST_REFACTOR_LEGACY_PATHS.md) — thin tracker for any remaining ingest-debt (see master plan step 6)
+- [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — NDJSON, `chatml.jsonl`, `stage_2_audit.jsonl`, SFT JSONL; includes a **pytest command** for split/export coverage
+- [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — canonical on-disk shapes (`chatml.jsonl`, audit, SFT splits)
 - [docs/training/evaluation.md](docs/training/evaluation.md) — Stage 10 evaluation, judge, platinum ground truth
 - [docs/training/qwen_models.md](docs/training/qwen_models.md) — CUDA / WSL2 / VRAM
 - [docs/features/zendesk.md](docs/features/zendesk.md) — pull, sync, fields

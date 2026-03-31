@@ -5,11 +5,26 @@ import unittest
 from training.prompts.ticket_user_prompt import (
     build_messages_from_generic_row,
     messages_for_inference,
+    messages_for_sft_row,
     ticket_prompt_text_from_messages,
 )
 
 
 class TestGenericSftPrompting(unittest.TestCase):
+    def test_messages_for_sft_row_prefers_embedded(self) -> None:
+        embedded = [
+            {"role": "system", "content": "S"},
+            {"role": "user", "content": "U"},
+            {"role": "assistant", "content": "A"},
+        ]
+        row: dict = {
+            "messages": embedded,
+            "system_prompt": "ignored",
+            "ticket": {},
+        }
+        got = messages_for_sft_row(row, approach="multi-turn")
+        self.assertIs(got, embedded)
+
     def test_build_messages_invalid_approach(self) -> None:
         with self.assertRaises(ValueError):
             build_messages_from_generic_row({"ticket": {}}, approach="legacy-A")

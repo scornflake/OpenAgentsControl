@@ -1,15 +1,15 @@
-# Defaults for `python -m training.data export-sft` (ShareGPT → train/val/test HF messages).
+# Defaults for `python -m training.data export-sft` (ChatML → train/val/test HF messages).
 # Override paths or embed experiment-dir relative paths via CLI.
 
 schema_version: 1
 
 # Optional: hash for manifest metadata when using inline system_prompt below.
-# Ingest already embeds the system turn in sharegpt.jsonl; this file is mainly for
+# Ingest already embeds the system turn in chatml.jsonl; this file is mainly for
 # skip_empty_answered_target and optional date_window.
-system_prompt_file: config/prompts/sharegpt_system_prompt.txt
+system_prompt_file: config/prompts/chatml_system_prompt.txt
 
 # Legacy (generic export): abstention target when answered=false — not used when
-# training rows come from sharegpt.jsonl (ingest defines the gpt turn).
+# training rows come from chatml.jsonl (ingest defines the assistant turn).
 # y_none: |
 #   I don't have enough context...
 

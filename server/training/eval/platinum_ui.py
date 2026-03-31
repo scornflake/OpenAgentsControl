@@ -27,7 +27,7 @@ from training.platinum_store import (
     upsert_platinum,
 )
 from training.prompts.ticket_user_prompt import (
-    build_messages_from_generic_row,
+    messages_for_sft_row,
     ticket_prompt_text_from_messages,
 )
 from training.train.generate_batch import gold_text
@@ -106,7 +106,7 @@ def api_rows(dataset: str, split: str, approach: str = "multi-turn") -> dict[str
     items: list[dict[str, Any]] = []
     for i, row in enumerate(raw):
         try:
-            msgs = build_messages_from_generic_row(row, approach=msg_approach)
+            msgs = messages_for_sft_row(row, approach=msg_approach)
         except ValueError:
             continue
         ex: dict[str, Any] = {"messages": msgs, "ticket_id": row.get("ticket_id")}

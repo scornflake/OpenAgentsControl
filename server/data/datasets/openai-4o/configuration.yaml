@@ -18,7 +18,7 @@ drop_short_gold_min_chars: 75
 
 system_prompt_file: select_answer_system.txt
 user_prompt_file: select_answer_user.txt
-training_system_prompt_file: sharegpt_system_prompt.txt
+training_system_prompt_file: chatml_system_prompt.txt
 
 input: data/datasets/tickets.ndjson
 

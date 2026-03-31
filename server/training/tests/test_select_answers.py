@@ -73,7 +73,7 @@ class RunCleanDatasetOutputsTests(unittest.TestCase):
             root = Path(td)
             ds = root / "data" / "datasets" / "myexp"
             ds.mkdir(parents=True)
-            (ds / "sharegpt.jsonl").write_text("{}\n", encoding="utf-8")
+            (ds / "chatml.jsonl").write_text("{}\n", encoding="utf-8")
             (ds / "stage_2_audit.jsonl").write_text("{}\n", encoding="utf-8")
             (ds / "parse_failures.jsonl").write_text("{}\n", encoding="utf-8")
             (ds / "experiment_summary.md").write_text("# x\n", encoding="utf-8")
@@ -93,7 +93,7 @@ class RunCleanDatasetOutputsTests(unittest.TestCase):
             finally:
                 os.chdir(old)
             self.assertEqual(rc, 0)
-            self.assertFalse((ds / "sharegpt.jsonl").exists())
+            self.assertFalse((ds / "chatml.jsonl").exists())
             self.assertFalse(sft.exists())
             self.assertTrue((ds / "configuration.yaml").is_file())
 

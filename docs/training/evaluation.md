@@ -26,7 +26,7 @@ This does not replace live product metrics; it supports **comparing experiments 
 **Inputs:**
 
 - Experiment directory under `server/data/experiments/<name>/` with `training_config.yaml` pointing at `dataset_dir`.
-- `dataset_dir/sft/val.jsonl` (required). `dataset_dir/sft/test.jsonl` (optional, via `--include-test`).
+- `dataset_dir/sft/val.jsonl` (required). `dataset_dir/sft/test.jsonl` (optional, via `--include-test`). These splits are produced by **export-sft** from **`chatml.jsonl`**; each line has HF chat **`messages`** (`role` / `content`). Rows without prebuilt **`messages`** fall back to generic materialization (see `build_messages_from_generic_row` — rare for normal exports).
 
 **What is evaluated:**
 

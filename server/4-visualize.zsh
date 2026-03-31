@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # Optional HTML report after stage 3 (not a substitute for 4-grade-*.cmd).
-# Reads dataset JSONL + tickets (see visualize-experiment --help; legacy answers.jsonl paths still used in code).
+# Reads stage_2_audit.jsonl + tickets NDJSON (see visualize-experiment --help).
 # Run after 3-grade-experiment-answers when you want report.html.
 #
 # Usage: ./4-visualize.zsh <dataset-dir> [optional args for visualize-experiment...]

@@ -1,6 +1,8 @@
 # Rethinking “confidence” for ticket labels
 
-This note asks whether **confidence** (as in `answers.jsonl`) is worth using in training, why the current **categorical** signal is weak in practice, and **three directions** for measuring confidence more usefully. It pairs with [terms.md](terms.md) for [CE](terms.md#ce--cross-entropy-loss), [BCE](terms.md#bce--binary-cross-entropy-loss), and related notation.
+This note asks whether **confidence** (as recorded on gold-selection audit rows in **`stage_2_audit.jsonl`**) is worth using in training, why the current **categorical** signal is weak in practice, and **three directions** for measuring confidence more usefully. It pairs with [terms.md](terms.md) for [CE](terms.md#ce--cross-entropy-loss), [BCE](terms.md#bce--binary-cross-entropy-loss), and related notation.
+
+On-disk legacy name **`answers.jsonl`** was renamed to **`stage_2_audit.jsonl`**; see [DATA_FORMAT.md](../../training/DATA_FORMAT.md#on-disk-filename-answersjsonl--stage_2_auditjsonl).
 
 ---
 

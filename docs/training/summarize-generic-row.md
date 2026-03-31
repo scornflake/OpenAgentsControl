@@ -22,7 +22,7 @@ This preserves the same string content as Approach B’s single user blob, but a
 
 ## Audit JSONL (post `max_seq` filter)
 
-Same as [multi-turn-generic-row.md § Audit JSONL](multi-turn-generic-row.md#audit-jsonl-post-max_seq-filter): for **D**, audit files are written **by default** under `--output` (`sharegpt-train.jsonl`, `sharegpt-eval.jsonl` when validation is used). Use `--no-write-sharegpt` or `write_sharegpt: false` to skip.
+Same as [multi-turn-generic-row.md § Audit JSONL](multi-turn-generic-row.md#audit-jsonl-post-max_seq-filter): for **D**, audit files are written **by default** under `--output` (`chatml-audit-train.jsonl`, `chatml-audit-eval.jsonl` when validation is used). Use `--no-write-chatml-audit` or `write_chatml_audit: false` to skip.
 
 ## Inference parity
 

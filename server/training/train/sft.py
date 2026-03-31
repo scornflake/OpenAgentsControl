@@ -14,16 +14,16 @@ def _is_continue_subcommand() -> bool:
     return "continue-sft" in a0
 
 
-def _resolve_write_sharegpt(
+def _resolve_write_chatml_audit(
     *,
     approach: str,
-    write_sharegpt: bool,
-    no_write_sharegpt: bool,
+    write_chatml_audit: bool,
+    no_write_chatml_audit: bool,
 ) -> bool:
     """multi-turn/summarize (and legacy C/D) default on for audit JSONL output. Explicit flags override."""
-    if no_write_sharegpt:
+    if no_write_chatml_audit:
         return False
-    if write_sharegpt:
+    if write_chatml_audit:
         return True
     return approach in ("multi-turn", "summarize", "C", "D")
 
@@ -41,7 +41,7 @@ def _json_safe_int(val: object) -> int | None:
         return None
 
 
-def _write_sharegpt_audit_jsonl(
+def _write_chatml_audit_jsonl(
     dataset: object,
     path: Path,
     *,
@@ -106,7 +106,7 @@ def main() -> None:
         "--data",
         required=not cont,
         type=str,
-        help="Training JSONL: HF messages from export-sft (sharegpt pipeline) or generic rows + --approach",
+        help="Training JSONL: HF messages from export-sft (ChatML pipeline) or generic rows + --approach",
     )
     parser.add_argument(
         "--new-data",
@@ -192,12 +192,15 @@ def main() -> None:
     )
     wg = parser.add_mutually_exclusive_group()
     wg.add_argument(
-        "--write-sharegpt",
+        "--write-chatml-audit",
         action="store_true",
-        help="Write sharegpt-train.jsonl and sharegpt-eval.jsonl under --output (post max_seq filter).",
+        help=(
+            "Write chatml-audit-train.jsonl and chatml-audit-eval.jsonl under --output "
+            "(post max_seq filter)."
+        ),
     )
     wg.add_argument(
-        "--no-write-sharegpt",
+        "--no-write-chatml-audit",
         action="store_true",
         help="Do not write audit JSONL (overrides default-on for multi-turn/summarize / C/D).",
     )
@@ -214,10 +217,10 @@ def main() -> None:
         parser.error("--output is required for continue-sft")
     output_dir = Path(args.output) if args.output else Path("data/experiments/my-exp/artifacts")
 
-    do_write_sharegpt = _resolve_write_sharegpt(
+    do_write_chatml_audit = _resolve_write_chatml_audit(
         approach=args.approach,
-        write_sharegpt=bool(args.write_sharegpt),
-        no_write_sharegpt=bool(args.no_write_sharegpt),
+        write_chatml_audit=bool(args.write_chatml_audit),
+        no_write_chatml_audit=bool(args.no_write_chatml_audit),
     )
 
     lr = args.lr
@@ -230,7 +233,7 @@ def main() -> None:
     from training.train.sft_large_drop import maybe_prompt_large_train_drop
     from training.train.trl_compat import filter_dataset_by_chat_token_length
     from training.prompts.ticket_user_prompt import (
-        build_messages_from_generic_row,
+        messages_for_sft_row,
         ticket_prompt_text_from_messages,
     )
     from training.train.unsloth_compat import (
@@ -336,19 +339,15 @@ def main() -> None:
 
     hf_tok = ensure_hf_tokenizer(model_name_for_tokenizer, tokenizer)
     def _row_to_messages(example: dict[str, object]) -> dict[str, object]:
-        prebuilt = example.get("messages")
-        if isinstance(prebuilt, list) and len(prebuilt) > 0:
-            msgs = prebuilt
-        else:
-            try:
-                msgs = build_messages_from_generic_row(example, approach=args.approach)
-            except ValueError as e:
-                tid = example.get("ticket_id")
-                cidx = example.get("comment_idx")
-                raise SystemExit(
-                    f"SFT: invalid generic row for approach {args.approach} "
-                    f"(ticket_id={tid!r}, comment_idx={cidx!r}): {e}"
-                ) from e
+        try:
+            msgs = messages_for_sft_row(example, approach=args.approach)
+        except ValueError as e:
+            tid = example.get("ticket_id")
+            cidx = example.get("comment_idx")
+            raise SystemExit(
+                f"SFT: invalid generic row for approach {args.approach} "
+                f"(ticket_id={tid!r}, comment_idx={cidx!r}): {e}"
+            ) from e
         tid = example.get("ticket_id")
         cidx = example.get("comment_idx")
         ans = example.get("answered")
@@ -389,10 +388,10 @@ def main() -> None:
         file=sys.stderr,
     )
 
-    if do_write_sharegpt:
-        _write_sharegpt_audit_jsonl(
+    if do_write_chatml_audit:
+        _write_chatml_audit_jsonl(
             dataset,
-            output_dir / "sharegpt-train.jsonl",
+            output_dir / "chatml-audit-train.jsonl",
             approach=args.approach,
         )
 
@@ -418,10 +417,10 @@ def main() -> None:
             f"(dropped {skipped_eval} longer than max_seq={args.max_seq} tokens)",
             file=sys.stderr,
         )
-        if do_write_sharegpt:
-            _write_sharegpt_audit_jsonl(
+        if do_write_chatml_audit:
+            _write_chatml_audit_jsonl(
                 eval_ds,
-                output_dir / "sharegpt-eval.jsonl",
+                output_dir / "chatml-audit-eval.jsonl",
                 approach=args.approach,
             )
 
@@ -464,7 +463,7 @@ def main() -> None:
     manifest: dict = {
         "model": base_model,
         "approach": args.approach,
-        "write_sharegpt": do_write_sharegpt,
+        "write_chatml_audit": do_write_chatml_audit,
         "base_load_mode": base_load_mode,
         "data": data_path,
         "eval_data": args.eval_data,

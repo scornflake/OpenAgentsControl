@@ -77,7 +77,7 @@ class TestExportSft(unittest.TestCase):
                     assistant="agent reply",
                 ),
             ]
-            with (dataset_dir / "sharegpt.jsonl").open("w", encoding="utf-8") as fh:
+            with (dataset_dir / "chatml.jsonl").open("w", encoding="utf-8") as fh:
                 for row in sg:
                     fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
@@ -204,7 +204,7 @@ class TestExportSft(unittest.TestCase):
                 assistant="agent reply",
             ),
         ]
-        with (dataset_dir / "sharegpt.jsonl").open("w", encoding="utf-8") as fh:
+        with (dataset_dir / "chatml.jsonl").open("w", encoding="utf-8") as fh:
             for row in sg:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
@@ -247,7 +247,9 @@ class TestExportSft(unittest.TestCase):
 
             manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["schema_version"], EXPORT_MANIFEST_SCHEMA_VERSION)
-            self.assertEqual(manifest.get("export_row_format"), "sharegpt_jsonl_to_hf_messages")
+            self.assertEqual(manifest.get("export_row_format"), "chatml_messages")
+            self.assertIn("chatml_jsonl", manifest)
+            self.assertIn("chatml_sha256", manifest)
             self.assertNotIn("platinum", manifest)
             self.assertEqual(manifest["skipped"]["empty_answered_target"], 1)
 
@@ -339,7 +341,7 @@ class TestExportSft(unittest.TestCase):
                 user="first_turn_body",
                 assistant="first_turn_body",
             )
-            with (dataset_dir / "sharegpt.jsonl").open("w", encoding="utf-8") as fh:
+            with (dataset_dir / "chatml.jsonl").open("w", encoding="utf-8") as fh:
                 fh.write(json.dumps(sg, ensure_ascii=False) + "\n")
 
             sft_cfg = root / "sft_export.yaml"

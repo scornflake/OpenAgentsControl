@@ -5,7 +5,7 @@ Covers:
 - summarize approach: ChatML from gold-selection ticket_summary / comments_summary (2 LLM calls)
 - Quality grading runs for BOTH approaches (call order to provider.query is not fixed—gold and quality overlap)
 - Short gold filter (< 50 chars → suppressed=True, answered unchanged)
-- No stage_2_audit.jsonl / sharegpt.jsonl regression (flow does not require them as input)
+- No stage_2_audit.jsonl / chatml.jsonl regression (flow does not require them as input)
 """
 
 from __future__ import annotations
@@ -102,7 +102,7 @@ class MultiTurnPipelineTests(unittest.TestCase):
         drop_min: int = 0,
         quality: str = "high",
     ):
-        """Run process_ticket_phase2 with a mock provider and return (answers_rec, sharegpt_row)."""
+        """Run process_ticket_phase2 with a mock provider and return (answers_rec, dataset_row)."""
         from training.data.select_answers import process_ticket_phase2
         from training.ingest.normalize import NormalizerConfig
 
@@ -143,31 +143,31 @@ class MultiTurnPipelineTests(unittest.TestCase):
         self.assertFalse(answers_rec.get("suppressed", False))
         self.assertEqual(answers_rec.get("gold_from_role"), "agent")
 
-    def test_sharegpt_row_structure(self) -> None:
-        _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
-        assert sharegpt_row is not None
-        self.assertIn("messages", sharegpt_row)
-        self.assertTrue(sharegpt_row["answered"])
-        self.assertEqual(sharegpt_row["question_quality"], "high")
-        self.assertEqual(sharegpt_row["question_quality_confidence"], "high")
-        self.assertEqual(sharegpt_row["ticket_id"], 1001)
-        self.assertEqual(sharegpt_row["comment_idx"], 1)
-        self.assertIn("suppressed", sharegpt_row)
-        self.assertEqual(sharegpt_row.get("gold_from_role"), "agent")
+    def test_dataset_row_structure(self) -> None:
+        _, dataset_row, _, _, _ = self._run_ticket(_ticket_rec())
+        assert dataset_row is not None
+        self.assertIn("messages", dataset_row)
+        self.assertTrue(dataset_row["answered"])
+        self.assertEqual(dataset_row["question_quality"], "high")
+        self.assertEqual(dataset_row["question_quality_confidence"], "high")
+        self.assertEqual(dataset_row["ticket_id"], 1001)
+        self.assertEqual(dataset_row["comment_idx"], 1)
+        self.assertIn("suppressed", dataset_row)
+        self.assertEqual(dataset_row.get("gold_from_role"), "agent")
 
-    def test_conversations_include_system_human_gpt(self) -> None:
-        _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
-        assert sharegpt_row is not None
-        roles = [t["role"] for t in sharegpt_row["messages"]]
+    def test_messages_include_system_user_assistant(self) -> None:
+        _, dataset_row, _, _, _ = self._run_ticket(_ticket_rec())
+        assert dataset_row is not None
+        roles = [t["role"] for t in dataset_row["messages"]]
         self.assertEqual(roles[0], "system")
         self.assertIn("user", roles)
         self.assertEqual(roles[-1], "assistant")
 
     def test_system_turn_is_training_prompt_not_gold_selection(self) -> None:
         """The system turn must contain the training system prompt, not the gold-selection eval prompt."""
-        _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
-        assert sharegpt_row is not None
-        system_value = sharegpt_row["messages"][0]["content"]
+        _, dataset_row, _, _, _ = self._run_ticket(_ticket_rec())
+        assert dataset_row is not None
+        system_value = dataset_row["messages"][0]["content"]
         self.assertEqual(system_value, "You are a support agent.")
         # Gold-selection prompt contains evaluation instructions — must not leak into training data
         self.assertNotIn("staff_comment_indices", system_value)
@@ -300,7 +300,7 @@ class OverlapSelectQualityTests(unittest.TestCase):
         provider.model_display_name = "test"
         normalizer_cfg = NormalizerConfig(enable_pii_redaction=False, enable_talon=False)
 
-        answers_rec, _sharegpt, outcome, _, _ = process_ticket_phase2(
+        answers_rec, _dataset, outcome, _, _ = process_ticket_phase2(
             _ticket_rec(),
             approach=APPROACH_MULTI_TURN,
             agent_ids={4175},
@@ -341,7 +341,7 @@ class OverlapSelectQualityTests(unittest.TestCase):
         provider.model_display_name = "test"
         normalizer_cfg = NormalizerConfig(enable_pii_redaction=False, enable_talon=False)
 
-        answers_rec, _sharegpt, outcome, _, _ = process_ticket_phase2(
+        answers_rec, _dataset, outcome, _, _ = process_ticket_phase2(
             _ticket_rec(),
             approach=APPROACH_MULTI_TURN,
             agent_ids={4175},
@@ -434,42 +434,42 @@ class SummarizePipelineTests(unittest.TestCase):
             drop_short_gold_min_chars=0,
         )
 
-    def test_sharegpt_row_produced(self) -> None:
-        _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
-        assert sharegpt_row is not None
-        self.assertIn("messages", sharegpt_row)
+    def test_dataset_row_produced(self) -> None:
+        _, dataset_row, _, _, _ = self._run_ticket(_ticket_rec())
+        assert dataset_row is not None
+        self.assertIn("messages", dataset_row)
 
-    def test_conversations_have_system_human_gpt_only(self) -> None:
+    def test_messages_have_only_system_user_assistant(self) -> None:
         """Summarize approach: system, user (ticket_summary), assistant (comments_summary)."""
-        _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
-        assert sharegpt_row is not None
-        convs = sharegpt_row["messages"]
-        self.assertEqual(len(convs), 3)
-        self.assertEqual(convs[0]["role"], "system")
-        self.assertEqual(convs[1]["role"], "user")
-        self.assertEqual(convs[2]["role"], "assistant")
+        _, dataset_row, _, _, _ = self._run_ticket(_ticket_rec())
+        assert dataset_row is not None
+        msgs = dataset_row["messages"]
+        self.assertEqual(len(msgs), 3)
+        self.assertEqual(msgs[0]["role"], "system")
+        self.assertEqual(msgs[1]["role"], "user")
+        self.assertEqual(msgs[2]["role"], "assistant")
 
     def test_system_turn_is_training_prompt_not_gold_selection(self) -> None:
         """Summarize approach: system turn must be the training prompt, not gold-selection prompt."""
-        _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
-        assert sharegpt_row is not None
-        system_value = sharegpt_row["messages"][0]["content"]
+        _, dataset_row, _, _, _ = self._run_ticket(_ticket_rec())
+        assert dataset_row is not None
+        system_value = dataset_row["messages"][0]["content"]
         self.assertEqual(system_value, "You are a support agent.")
         self.assertNotIn("Staff:", system_value)
 
-    def test_selection_summaries_in_conversation_turns(self) -> None:
+    def test_selection_summaries_in_message_turns(self) -> None:
         """User/assistant use ticket_summary and comments_summary from gold-selection JSON."""
-        _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
-        assert sharegpt_row is not None
-        convs = sharegpt_row["messages"]
-        self.assertEqual(convs[1]["content"], "Customer question.")
-        self.assertEqual(convs[2]["content"], "Agent resolved it.")
-        self.assertFalse(convs[1]["content"].lstrip().startswith("{"))
+        _, dataset_row, _, _, _ = self._run_ticket(_ticket_rec())
+        assert dataset_row is not None
+        msgs = dataset_row["messages"]
+        self.assertEqual(msgs[1]["content"], "Customer question.")
+        self.assertEqual(msgs[2]["content"], "Agent resolved it.")
+        self.assertFalse(msgs[1]["content"].lstrip().startswith("{"))
 
-    def test_comment_idx_on_sharegpt_row(self) -> None:
-        _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec(), gold_idx=1)
-        assert sharegpt_row is not None
-        self.assertEqual(sharegpt_row["comment_idx"], 1)
+    def test_comment_idx_on_dataset_row(self) -> None:
+        _, dataset_row, _, _, _ = self._run_ticket(_ticket_rec(), gold_idx=1)
+        assert dataset_row is not None
+        self.assertEqual(dataset_row["comment_idx"], 1)
 
     def test_quality_runs_for_summarize_approach(self) -> None:
         """Summarize: exactly gold selection + quality (no extra summarize LLMs)."""
@@ -495,14 +495,14 @@ class SummarizePipelineTests(unittest.TestCase):
         )
         _assert_gold_and_quality_called_once(provider)
 
-    def test_answered_true_sharegpt_matches_audit(self) -> None:
-        """Long gold body, answered=True: sharegpt row emitted with matching flags."""
-        answers_rec, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec(), answered=True)
+    def test_answered_true_dataset_matches_audit(self) -> None:
+        """Long gold body, answered=True: dataset row emitted with matching flags."""
+        answers_rec, dataset_row, _, _, _ = self._run_ticket(_ticket_rec(), answered=True)
         assert answers_rec is not None
-        assert sharegpt_row is not None
+        assert dataset_row is not None
         self.assertTrue(answers_rec["answered"])
-        self.assertTrue(sharegpt_row["answered"])
-        self.assertEqual(sharegpt_row["comment_idx"], answers_rec["comment_idx"])
+        self.assertTrue(dataset_row["answered"])
+        self.assertEqual(dataset_row["comment_idx"], answers_rec["comment_idx"])
 
 
 class ShortGoldFilterTests(unittest.TestCase):
@@ -566,15 +566,15 @@ class ShortGoldFilterTests(unittest.TestCase):
 
 
 class NoDescriptionFallbackRegressionTest(unittest.TestCase):
-    """Regression: pipeline must not require stage_2_audit.jsonl or sharegpt.jsonl as input."""
+    """Regression: pipeline must not require stage_2_audit.jsonl or chatml.jsonl as input."""
 
-    def test_no_sharegpt_jsonl_required_as_input(self) -> None:
-        """process_ticket_phase2 should not import or open sharegpt.jsonl."""
+    def test_no_chatml_jsonl_required_as_input(self) -> None:
+        """Regression: process_ticket_phase2 does not require a pre-existing chatml.jsonl to run."""
         from training.data.select_answers import process_ticket_phase2
         self.assertTrue(callable(process_ticket_phase2))
 
     def test_stage_2_audit_not_required_as_input(self) -> None:
-        """sharegpt.jsonl is the primary output; the Phase 2 pipeline input is
+        """chatml.jsonl is the primary output; the Phase 2 pipeline input is
         a normalized ticket dict (no dependency on pre-existing stage_2_audit.jsonl)."""
         from training.data.select_answers import process_ticket_phase2
         # Simply importing without FileNotFoundError confirms independence.

@@ -1,10 +1,9 @@
-"""Assemble chat ``messages`` from generic SFT rows (no prebuilt ``messages`` field).
+"""Assemble chat ``messages`` for SFT / eval / chat.
 
-**multi-turn** (alias **C**) — full thread via ``prior_comments`` (user/assistant turns).
-**summarize** (alias **D**) — summary-conditioned (two user turns + assistant).
-
-Training JSONL from Phase 2 normally includes HF ``messages`` from ``export-sft``; these
-helpers apply when rows are still in the older generic shape.
+Rows from **export-sft** on **ChatML** pipeline data embed HF ``messages`` directly; use
+:func:`messages_for_sft_row` to prefer those. When a row has no non-empty ``messages`` list,
+:func:`build_messages_from_generic_row` builds chat turns from generic ticket fields
+(**multi-turn** / **C** — thread via ``prior_comments``; **summarize** / **D** — summary-conditioned).
 """
 
 from __future__ import annotations
@@ -131,8 +130,20 @@ def ticket_prompt_text_from_messages(msgs: list[dict[str, str]]) -> str:
     return "\n\n".join(parts)
 
 
+def messages_for_sft_row(row: dict[str, Any], *, approach: str) -> list[dict[str, str]]:
+    """Resolve chat ``messages`` for one SFT JSONL object.
+
+    Uses embedded ``messages`` when present (typical after ``export-sft``). Otherwise builds
+    from generic ticket fields (``system_prompt``, ``ticket``, ``prior_comments``, …).
+    """
+    pre = row.get("messages")
+    if isinstance(pre, list) and len(pre) > 0:
+        return pre
+    return build_messages_from_generic_row(row, approach=approach)
+
+
 def build_messages_from_generic_row(row: dict[str, Any], *, approach: str) -> list[dict[str, str]]:
-    """Convert generic Stage-5 row to chat ``messages`` for training/eval."""
+    """Build chat ``messages`` from a generic (non–embedded-messages) Stage-5 row."""
     if approach in ("multi-turn", "C"):
         return build_messages_approach_c(row)
     if approach in ("summarize", "D"):

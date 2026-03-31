@@ -167,7 +167,7 @@ agent_ids_config: {authors_path}
                     "source": "llm",
                 }
                 _write_answers(d / "stage_2_audit.jsonl", [row])
-                sg = {
+                cm = {
                     "messages": [
                         {"role": "system", "content": "You are helpful."},
                         {"role": "user", "content": "Customer question"},
@@ -181,7 +181,7 @@ agent_ids_config: {authors_path}
                     "question_quality": "high",
                     "question_quality_confidence": "high",
                 }
-                (d / "sharegpt.jsonl").write_text(json.dumps(sg, ensure_ascii=False) + "\n", encoding="utf-8")
+                (d / "chatml.jsonl").write_text(json.dumps(cm, ensure_ascii=False) + "\n", encoding="utf-8")
                 return d
 
             left_dir = _write_dataset("left-exp")

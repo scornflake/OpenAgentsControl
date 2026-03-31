@@ -14,7 +14,7 @@ Frozen config contract (same as before, new filename):
         select_answer_user.txt
         question_quality_system.txt
         question_quality_user.txt
-        sharegpt.jsonl              ← primary output (replaces answers.jsonl as authoritative)
+        chatml.jsonl                ← primary output (replaces answers.jsonl as authoritative)
         stage_2_audit.jsonl         ← debug/audit artifact (LLM gold selection record)
 """
 

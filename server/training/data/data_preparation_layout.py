@@ -14,7 +14,7 @@ Frozen config layout
         question_quality_system.txt
         question_quality_user.txt
         (summarize prompts if approach == summarize)
-        sharegpt.jsonl                 ← primary output
+        chatml.jsonl                   ← primary output
         stage_2_audit.jsonl            ← audit artifact
 """
 

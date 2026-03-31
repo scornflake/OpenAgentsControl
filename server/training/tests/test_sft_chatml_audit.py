@@ -1,4 +1,4 @@
-"""Tests for --write-sharegpt audit JSONL and resolution defaults."""
+"""Tests for --write-chatml-audit audit JSONL and resolution defaults."""
 
 from __future__ import annotations
 
@@ -10,39 +10,49 @@ from pathlib import Path
 from datasets import Dataset
 
 from training.train.sft import (
-    _resolve_write_sharegpt,
-    _write_sharegpt_audit_jsonl,
+    _resolve_write_chatml_audit,
+    _write_chatml_audit_jsonl,
 )
 
 
-class TestResolveWriteSharegpt(unittest.TestCase):
+class TestResolveWriteChatmlAudit(unittest.TestCase):
     def test_default_c_on(self) -> None:
         self.assertTrue(
-            _resolve_write_sharegpt(approach="C", write_sharegpt=False, no_write_sharegpt=False)
+            _resolve_write_chatml_audit(
+                approach="C", write_chatml_audit=False, no_write_chatml_audit=False
+            )
         )
 
     def test_default_multi_turn_on(self) -> None:
         self.assertTrue(
-            _resolve_write_sharegpt(approach="multi-turn", write_sharegpt=False, no_write_sharegpt=False)
+            _resolve_write_chatml_audit(
+                approach="multi-turn", write_chatml_audit=False, no_write_chatml_audit=False
+            )
         )
 
     def test_default_d_on(self) -> None:
         self.assertTrue(
-            _resolve_write_sharegpt(approach="D", write_sharegpt=False, no_write_sharegpt=False)
+            _resolve_write_chatml_audit(
+                approach="D", write_chatml_audit=False, no_write_chatml_audit=False
+            )
         )
 
     def test_default_summarize_on(self) -> None:
         self.assertTrue(
-            _resolve_write_sharegpt(approach="summarize", write_sharegpt=False, no_write_sharegpt=False)
+            _resolve_write_chatml_audit(
+                approach="summarize", write_chatml_audit=False, no_write_chatml_audit=False
+            )
         )
 
     def test_no_write_overrides_c(self) -> None:
         self.assertFalse(
-            _resolve_write_sharegpt(approach="C", write_sharegpt=False, no_write_sharegpt=True)
+            _resolve_write_chatml_audit(
+                approach="C", write_chatml_audit=False, no_write_chatml_audit=True
+            )
         )
 
 
-class TestWriteSharegptAuditJsonl(unittest.TestCase):
+class TestWriteChatmlAuditJsonl(unittest.TestCase):
     def test_writes_expected_keys(self) -> None:
         ds = Dataset.from_list(
             [
@@ -60,8 +70,8 @@ class TestWriteSharegptAuditJsonl(unittest.TestCase):
             ]
         )
         with tempfile.TemporaryDirectory() as td:
-            p = Path(td) / "sharegpt-train.jsonl"
-            _write_sharegpt_audit_jsonl(ds, p, approach="multi-turn")
+            p = Path(td) / "chatml-audit-train.jsonl"
+            _write_chatml_audit_jsonl(ds, p, approach="multi-turn")
             line = p.read_text(encoding="utf-8").strip()
             obj = json.loads(line)
             self.assertEqual(obj["approach"], "multi-turn")

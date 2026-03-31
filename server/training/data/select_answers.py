@@ -1,4 +1,4 @@
-"""Stage 3 / Phase 2 ingest pipeline: normalize, select gold, grade quality, produce ShareGPT.
+"""Stage 3 / Phase 2 ingest pipeline: normalize, select gold, grade quality, produce ChatML.
 
 Requires a frozen or source ``configuration.yaml`` with ``schema_version: 2`` and
 an ``approach`` field (``multi-turn`` | ``summarize``). The pipeline:
@@ -13,7 +13,8 @@ an ``approach`` field (``multi-turn`` | ``summarize``). The pipeline:
    cases. With ``max_parallel_requests`` > 1 across tickets, effective concurrency
    is roughly ``2 × max_parallel_requests``; tune ``parallel`` in endpoint config if
    the backend returns 429s.
-4. Builds and writes a ShareGPT row to ``sharegpt.jsonl`` (primary artifact).
+4. Builds and writes a ChatML row (``messages`` / role / content) to ``chatml.jsonl``
+   (primary artifact).
    For ``approach=summarize``, turns use ``ticket_summary`` / ``comments_summary``
    from the gold-selection JSON (no extra summarization LLM).
 5. Writes ``stage_2_audit.jsonl`` for audit / debugging.
@@ -85,7 +86,7 @@ _PHASE2_PROMPT_KEYS = [
     "quality_user_prompt_file",
 ]
 
-DEFAULT_TRAINING_SYSTEM_PROMPT: str = "config/prompts/sharegpt_system_prompt.txt"
+DEFAULT_TRAINING_SYSTEM_PROMPT: str = "config/prompts/chatml_system_prompt.txt"
 
 
 def _resolve_prompt_key(cfg: dict[str, Any], key: str, default: str) -> str:
@@ -262,11 +263,11 @@ def process_ticket_phase2(
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str, list[str], dict[str, Any] | None]:
     """Run the Phase 2 per-ticket ingest pipeline.
 
-    Returns ``(answers_record, sharegpt_row, outcome, stderr_msgs, parse_failure_record)``.
+    Returns ``(answers_record, dataset_row, outcome, stderr_msgs, parse_failure_record)``.
 
     ``outcome`` is one of: ``skip``, ``llm``, ``parse_fail``, ``api_fail``.
     ``answers_record`` is the audit row (written to stage_2_audit.jsonl).
-    ``sharegpt_row`` is the new primary output (written to sharegpt.jsonl).
+    ``dataset_row`` is the new primary output (written to chatml.jsonl).
     Both may be ``None`` when ``outcome`` is ``skip``.
     """
     from training.ingest.normalize import NormalizerConfig, normalize_ticket
@@ -441,12 +442,12 @@ def process_ticket_phase2(
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
 
-        # Step 6: Build ShareGPT row (approach-specific)
-        sharegpt_row: dict[str, Any] | None = None
+        # Step 6: Build ChatML row (approach-specific)
+        dataset_row: dict[str, Any] | None = None
         agent_idx_set = set(agent_indices)
 
         if approach == APPROACH_MULTI_TURN:
-            sharegpt_row = build_multi_turn_row(
+            dataset_row = build_multi_turn_row(
                 system_prompt=training_system_prompt,
                 normalized_ticket=norm_ticket,
                 gold_comment_index=chosen_idx,
@@ -463,10 +464,10 @@ def process_ticket_phase2(
             a_summary = (parsed.get("comments_summary") or "").strip()
             if not q_summary or not a_summary:
                 stderr_msgs.append(
-                    f"  WARN ticket {tid}: empty ticket_summary or comments_summary; sharegpt row skipped"
+                    f"  WARN ticket {tid}: empty ticket_summary or comments_summary; dataset row skipped"
                 )
             else:
-                sharegpt_row = build_summarize_row(
+                dataset_row = build_summarize_row(
                     system_prompt=training_system_prompt,
                     ticket_id=tid,
                     comment_idx=chosen_idx,
@@ -479,7 +480,7 @@ def process_ticket_phase2(
                     question_quality_confidence=question_quality_confidence,
                 )
 
-        return answers_record, sharegpt_row, "llm", stderr_msgs, None
+        return answers_record, dataset_row, "llm", stderr_msgs, None
 
 
 # ---------------------------------------------------------------------------
@@ -646,7 +647,7 @@ def append_parse_failure(path: Path, record: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 
 _CLEAN_FILENAMES = (
-    "sharegpt.jsonl",
+    "chatml.jsonl",
     "stage_2_audit.jsonl",
     "parse_failures.jsonl",
     "experiment_summary.md",
@@ -657,7 +658,7 @@ _CLEAN_FILENAMES = (
 def run_clean_dataset_outputs(*, config_path: Path, yes: bool = False) -> int:
     """Delete derived stage-3 outputs under ``data/datasets/<experiment>/``.
 
-    Removes ``sharegpt.jsonl``, ``stage_2_audit.jsonl``, ``parse_failures.jsonl``,
+    Removes ``chatml.jsonl``, ``stage_2_audit.jsonl``, ``parse_failures.jsonl``,
     ``experiment_summary.md``, legacy ``answers.jsonl`` if present, and the ``sft/``
     directory. Never removes ``configuration.yaml`` or prompt files.
     """
@@ -736,7 +737,7 @@ def _run_select_answers_phase2(
     skip_llm_probe: bool,
     no_progress: bool,
 ) -> int:
-    """Phase 2 main loop: normalise → select gold → grade quality → (summarize) → ShareGPT."""
+    """Phase 2 main loop: normalise → select gold → grade quality → (summarize) → ChatML."""
     from training.ingest.normalize import NormalizerConfig
 
     approach: str = cfg["approach"]
@@ -749,7 +750,7 @@ def _run_select_answers_phase2(
 
     exp_dir = init_prepared_dataset_v2(cfg, config_path)
     audit_path = exp_dir / "stage_2_audit.jsonl"
-    sharegpt_path = exp_dir / "sharegpt.jsonl"
+    chatml_path = exp_dir / "chatml.jsonl"
     parse_failures_path = exp_dir / "parse_failures.jsonl"
 
     agent_ids_path = Path(cfg["agent_ids_config"])
@@ -931,13 +932,13 @@ def _run_select_answers_phase2(
         result: tuple[dict[str, Any] | None, dict[str, Any] | None, str, list[str], dict[str, Any] | None],
     ) -> None:
         nonlocal stats_skipped, stats_llm, mapped_this_run, stats_parse_fail, stats_api_fail
-        answers_rec, sharegpt_row, outcome, msgs, fail_detail = result
+        answers_rec, dataset_row, outcome, msgs, fail_detail = result
         for m in msgs:
             tqdm.write(m, file=sys.stderr)
         if answers_rec is not None:
             append_answer(audit_path, answers_rec)
-        if sharegpt_row is not None:
-            append_answer(sharegpt_path, sharegpt_row)
+        if dataset_row is not None:
+            append_answer(chatml_path, dataset_row)
         if outcome == "parse_fail" and fail_detail is not None:
             append_parse_failure(parse_failures_path, fail_detail)
         if outcome == "skip":
@@ -983,7 +984,7 @@ def _run_select_answers_phase2(
         f"skipped={stats_skipped}, parse_failures={stats_parse_fail}, api_failures={stats_api_fail}"
     )
     print(f"  Audit log: {audit_path}")
-    print(f"  ShareGPT (primary): {sharegpt_path}")
+    print(f"  ChatML (primary): {chatml_path}")
     return 0
 
 

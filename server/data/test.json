@@ -1,31 +1,31 @@
 {
-    "conversations": [
-        {
-            "from": "system",
-            "value": "You are a professional support agent for a software product. Follow company tone: clear, friendly, and accurate. Do not invent facts or steps that are not supported by the conversation. If the safe action is to escalate, say so briefly."
-        },
-        {
-            "from": "human",
-            "value": "Subject: Re: shinywhitebox purchase history\n\nHi:\n\nI'm trying to activate my code on a new computer and it's not working.\n\nMacBook Pro\nM2 Max\nVentura 13.2.1\n\nCan you help?\n\n\nBrad"
-        },
-        {
-            "from": "human",
-            "value": "Thanks!\n\nHere's what I've done.\n\n1. Read this: https://support.shinywhitebox.com/hc/en-us/articles/360048340032-License-Migration-why-what-how\n\n2. Downloaded a new dmg onto an entirely new computer.\n\n3. retrieved my old key. \n\n4. Attempted to activate\n\n5. Nada\n\n6. Read your rant.\n\nThanks!\n\nB."
-        },
-        {
-            "from": "gpt",
-            "value": "I have a rant?  where?  I'm interested!\n\nOk.\nYou prob need to use key 608BAEB2-AAE3E4A2-192FEDC9-06565E27-6BE7CE23 first.\n\nThen use key 7E09748E-5B8CAF24-C985D1C4-57130508-4DAA9621 (AF), only after the first one is working.\n\nIf that doesn't help, can you send me a screenshot of what you see?"
-        },
-        {
-            "from": "human",
-            "value": "Boom, and Boom!\n\nBTW, this product is awesome. I do a lot of training videos for website navigation and this is the bee's knees.\n\nThanks!"
-        }
-    ],
-    "ticket_id": 100196,
-    "comment_idx": 3,
-    "answered": true,
-    "suppressed": false,
-    "gold_from_role": "customer",
-    "question_quality": "high",
-    "question_quality_confidence": "high"
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a professional support agent for a software product. Follow company tone: clear, friendly, and accurate. Do not invent facts or steps that are not supported by the conversation. If the safe action is to escalate, say so briefly."
+    },
+    {
+      "role": "user",
+      "content": "Subject: Re: shinywhitebox purchase history\n\nHi:\n\nI'm trying to activate my code on a new computer and it's not working.\n\nMacBook Pro\nM2 Max\nVentura 13.2.1\n\nCan you help?\n\n\nBrad"
+    },
+    {
+      "role": "user",
+      "content": "Thanks!\n\nHere's what I've done.\n\n1. Read this: https://support.shinywhitebox.com/hc/en-us/articles/360048340032-License-Migration-why-what-how\n\n2. Downloaded a new dmg onto an entirely new computer.\n\n3. retrieved my old key. \n\n4. Attempted to activate\n\n5. Nada\n\n6. Read your rant.\n\nThanks!\n\nB."
+    },
+    {
+      "role": "assistant",
+      "content": "I have a rant?  where?  I'm interested!\n\nOk.\nYou prob need to use key 608BAEB2-AAE3E4A2-192FEDC9-06565E27-6BE7CE23 first.\n\nThen use key 7E09748E-5B8CAF24-C985D1C4-57130508-4DAA9621 (AF), only after the first one is working.\n\nIf that doesn't help, can you send me a screenshot of what you see?"
+    },
+    {
+      "role": "user",
+      "content": "Boom, and Boom!\n\nBTW, this product is awesome. I do a lot of training videos for website navigation and this is the bee's knees.\n\nThanks!"
+    }
+  ],
+  "ticket_id": 100196,
+  "comment_idx": 3,
+  "answered": true,
+  "suppressed": false,
+  "gold_from_role": "customer",
+  "question_quality": "high",
+  "question_quality_confidence": "high"
 }

@@ -17,7 +17,7 @@ import yaml
 from training.openai_endpoints import resolve_named_openai_endpoint
 from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
 from training.prompts.ticket_user_prompt import (
-    build_messages_from_generic_row,
+    messages_for_sft_row,
     ticket_prompt_text_from_messages,
 )
 from training.train.experiment_config import load_experiment_prompt_config
@@ -126,7 +126,7 @@ def _next_eval_dir(root: Path, base_name: str) -> tuple[Path, int]:
 
 
 def _load_split(dataset_dir: Path, split: str) -> list[dict[str, Any]]:
-    """Load generic SFT rows from a named split JSONL (e.g. val, test)."""
+    """Load SFT split JSONL (e.g. val, test). Rows may include embedded ``messages`` or generic fields."""
     p = dataset_dir / "sft" / f"{split}.jsonl"
     if not p.is_file():
         return []
@@ -139,16 +139,12 @@ def _build_eval_dataset(
     approach: str,
     platinum: dict[int, Any],
 ) -> list[dict[str, Any]]:
-    """Convert generic SFT rows to the messages format used by generate_batch.py."""
+    """Build rows for generate_batch: embedded ``messages`` or generic row + ``approach``."""
     clean: list[dict[str, Any]] = []
     for r in rows:
         if is_platinum_excluded(platinum, r.get("ticket_id")):
             continue
-        pre = r.get("messages")
-        if isinstance(pre, list) and len(pre) > 0:
-            msgs = pre
-        else:
-            msgs = build_messages_from_generic_row(r, approach=approach)
+        msgs = messages_for_sft_row(r, approach=approach)
         clean.append(
             {
                 "messages": msgs,

@@ -6,7 +6,7 @@ Guidance for changing this tree. Prefer **DRY**, **small clear code**, **tests f
 
 - **Python**: `training/` (ingest, data prep, export, train/eval helpers). Entry points include `training/data/cli.py` and shell wrappers.
 - **Shell**: numbered `*.zsh` scripts and `config/` YAML — orchestration and defaults, not duplicate business logic.
-- **Data**: `data/datasets/` holds experiment/dataset configs; treat large artifacts as inputs, not things to duplicate in code.
+- **Data**: `data/datasets/` holds experiment/dataset configs; primary SFT input after stage 3 is **`chatml.jsonl`** (see `docs/training/DATA_FORMAT.md`). Treat large artifacts as inputs, not things to duplicate in code.
 
 ## DRY
 

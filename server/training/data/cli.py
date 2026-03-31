@@ -16,7 +16,7 @@ from training.data.visualize_experiment import run_visualize_experiment
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="python -m training.data",
-        description="Dataset utilities: answer selection / ingest, SFT export (sharegpt.jsonl → splits), oversized filtering, and experiment HTML reports.",
+        description="Support trainer data tools (chatml.jsonl → splits).",
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
@@ -39,7 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--clean",
         action="store_true",
         help=(
-            "Delete derived outputs under data/datasets/<experiment>/: sharegpt.jsonl, "
+            "Delete derived outputs under data/datasets/<experiment>/: chatml.jsonl, "
             "stage_2_audit.jsonl, parse_failures.jsonl, experiment_summary.md, legacy "
             "stale ``answers.jsonl`` if present, and sft/. Does not remove configuration.yaml or prompts."
         ),
@@ -133,13 +133,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     ex = sub.add_parser(
         "export-sft",
-        help="After ingest: read sharegpt.jsonl + tickets → filter/split → train/val/test SFT JSONL (HF messages)",
+        help="After ingest: read chatml.jsonl + tickets → filter/split → train/val/test SFT JSONL (HF messages)",
     )
     ex.add_argument(
         "--dataset-dir",
         type=Path,
         required=True,
-        help="Processed dataset folder with sharegpt.jsonl and configuration.yaml (e.g. data/datasets/<dataset-id>)",
+        help="Processed dataset folder with chatml.jsonl and configuration.yaml (e.g. data/datasets/<dataset-id>)",
     )
     ex.add_argument(
         "--config",
@@ -223,7 +223,7 @@ def build_parser() -> argparse.ArgumentParser:
         "filter-oversized-processed",
         help=(
             "Drop tickets over --max-field-tokens from tickets.ndjson and matching rows from "
-            "dataset audit JSONL and sharegpt.jsonl when present (no LLM; rerun export-sft / openai-finetune after)"
+            "dataset audit JSONL and chatml.jsonl when present (no LLM; rerun export-sft / openai-finetune after)"
         ),
     )
     fo.add_argument(
@@ -259,14 +259,14 @@ def build_parser() -> argparse.ArgumentParser:
     fo.add_argument(
         "--no-backup",
         action="store_true",
-        help="Do not write .bak before overwriting (tickets, audit, sharegpt when present)",
+        help="Do not write .bak before overwriting (tickets, audit, chatml when present)",
     )
     fo.set_defaults(_run=_run_filter_oversized_processed_cli)
 
     sd = sub.add_parser(
         "strip-dropped-answers",
         help=(
-            "Drop audit JSONL and sharegpt.jsonl rows whose ticket_id is not in the tickets NDJSON "
+            "Drop audit JSONL and chatml.jsonl rows whose ticket_id is not in the tickets NDJSON "
             "(after regenerating tickets; re-run export-sft without stage 3)"
         ),
     )
@@ -296,13 +296,13 @@ def build_parser() -> argparse.ArgumentParser:
     sd.add_argument(
         "--no-backup",
         action="store_true",
-        help="Do not write .bak before overwriting audit JSONL (and sharegpt.jsonl when present)",
+        help="Do not write .bak before overwriting audit JSONL (and chatml.jsonl when present)",
     )
     sd.set_defaults(_run=_run_strip_dropped_answers_cli)
 
     cp = sub.add_parser(
         "compare-processed",
-        help="Stage 4: compare two processed datasets (audit JSONL + sharegpt metrics) and write HTML",
+        help="Stage 4: compare two processed datasets (audit JSONL + ChatML metrics) and write HTML",
     )
     cp.add_argument(
         "--left-dir",

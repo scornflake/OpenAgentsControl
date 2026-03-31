@@ -1,14 +1,14 @@
-"""Tests for ShareGPT export helpers (quality floor, validation)."""
+"""Tests for ChatML SFT export helpers (quality floor, validation, platinum)."""
 
 from __future__ import annotations
 
 import unittest
 
-from training.data.sharegpt_sft_export import (
+from training.data.chatml_sft_export import (
+    apply_platinum_to_messages,
     quality_meets_floor,
     sft_supervision_content,
-    sharegpt_conversations_to_hf_messages,
-    validate_export_sharegpt_row,
+    validate_export_chatml_row,
 )
 
 
@@ -27,7 +27,7 @@ class TestQualityMeetsFloor(unittest.TestCase):
         self.assertFalse(quality_meets_floor("low", "high"))
 
 
-class TestValidateExportSharegptRow(unittest.TestCase):
+class TestValidateExportChatmlRow(unittest.TestCase):
     def test_valid_row(self) -> None:
         row = {
             "messages": [
@@ -43,7 +43,7 @@ class TestValidateExportSharegptRow(unittest.TestCase):
             "question_quality": "high",
             "question_quality_confidence": "high",
         }
-        self.assertEqual(validate_export_sharegpt_row(row), [])
+        self.assertEqual(validate_export_chatml_row(row), [])
 
     def test_missing_ticket_id(self) -> None:
         row = {
@@ -58,7 +58,7 @@ class TestValidateExportSharegptRow(unittest.TestCase):
             "question_quality": "high",
             "question_quality_confidence": "high",
         }
-        errs = validate_export_sharegpt_row(row)
+        errs = validate_export_chatml_row(row)
         self.assertTrue(any("ticket_id" in e for e in errs))
 
 
@@ -83,22 +83,20 @@ class TestSftSupervisionContent(unittest.TestCase):
         self.assertEqual(sft_supervision_content(msgs, row), "resolution")
 
 
-class TestConversationsToMessages(unittest.TestCase):
-    def test_maps_roles(self) -> None:
-        conv = [
-            {"from": "system", "value": "sys"},
-            {"from": "human", "value": "u"},
-            {"from": "gpt", "value": "a"},
+class TestApplyPlatinumToMessages(unittest.TestCase):
+    def test_replaces_last_assistant(self) -> None:
+        msgs = [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "q"},
+            {"role": "assistant", "content": "original answer"},
         ]
-        msgs = sharegpt_conversations_to_hf_messages(conv)
-        self.assertEqual(
-            msgs,
-            [
-                {"role": "system", "content": "sys"},
-                {"role": "user", "content": "u"},
-                {"role": "assistant", "content": "a"},
-            ],
-        )
+        result = apply_platinum_to_messages(msgs, "  platinum answer  ")
+        self.assertTrue(result)
+        self.assertEqual(msgs[-1]["content"], "platinum answer")
+
+    def test_no_assistant_returns_false(self) -> None:
+        msgs = [{"role": "system", "content": "sys"}, {"role": "user", "content": "q"}]
+        self.assertFalse(apply_platinum_to_messages(msgs, "x"))
 
 
 if __name__ == "__main__":

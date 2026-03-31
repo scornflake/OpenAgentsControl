@@ -62,7 +62,7 @@ class FilterOversizedTests(unittest.TestCase):
                 + json.dumps({"ticket_id": 2, "comment_idx": 0, "answered": True}) + "\n",
                 encoding="utf-8",
             )
-            sg = ds / "sharegpt.jsonl"
+            sg = ds / "chatml.jsonl"
             sg.write_text(
                 json.dumps({"ticket_id": 1, "messages": []}, ensure_ascii=False) + "\n"
                 + json.dumps({"ticket_id": 2, "messages": []}, ensure_ascii=False) + "\n",

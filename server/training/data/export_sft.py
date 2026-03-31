@@ -1,4 +1,4 @@
-"""Post–ingest export: read ``sharegpt.jsonl`` → filter/split → train/val/test JSONL for SFT.
+"""Post–ingest export: read ``chatml.jsonl`` → filter/split → train/val/test JSONL for SFT.
 
 Rows are produced by ingest (Phases 1–2); this stage only selects tickets (platinum, quality,
 trainable filter, date window), optionally overrides assistant text from platinum, assigns splits,
@@ -25,14 +25,14 @@ from training.data.date_window import (
     ticket_datetime_utc,
     ticket_rec_matches_date_window,
 )
-from training.data.sharegpt_sft_export import (
+from training.data.chatml_sft_export import (
     MinQuality,
     apply_platinum_to_messages,
-    dedupe_sharegpt_by_ticket_id,
-    load_sharegpt_rows,
+    dedupe_chatml_by_ticket_id,
+    load_chatml_rows,
     quality_meets_floor,
     sft_supervision_content,
-    validate_export_sharegpt_row,
+    validate_export_chatml_row,
 )
 from training.data.split_ndjson import assign_split
 from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
@@ -41,7 +41,7 @@ SplitMode = Literal["hash", "temporal"]
 BucketName = Literal["train", "val", "test"]
 
 # Bump when ``export_manifest.json`` fields change incompatibly.
-EXPORT_MANIFEST_SCHEMA_VERSION = 6
+EXPORT_MANIFEST_SCHEMA_VERSION = 7
 
 
 def _load_yaml_mapping(path: Path) -> dict[str, Any]:
@@ -214,9 +214,9 @@ def run_export_sft(
 
     ndjson_path = (base / ndjson_rel).resolve() if not Path(ndjson_rel).is_absolute() else Path(ndjson_rel)
 
-    sharegpt_path = ds_dir / "sharegpt.jsonl"
-    if not sharegpt_path.is_file():
-        print(f"export-sft: sharegpt.jsonl not found: {sharegpt_path}", file=sys.stderr)
+    chatml_path = ds_dir / "chatml.jsonl"
+    if not chatml_path.is_file():
+        print(f"export-sft: chatml.jsonl not found: {chatml_path}", file=sys.stderr)
         return 1
 
     skip_empty_answered_target = merged.get("skip_empty_answered_target", True)
@@ -237,8 +237,8 @@ def run_export_sft(
         experiment_name = str(ds_dir.name)
 
     ticket_index = _index_tickets(ndjson_path)
-    raw_rows = load_sharegpt_rows(sharegpt_path)
-    sharegpt_rows = dedupe_sharegpt_by_ticket_id(raw_rows)
+    raw_rows = load_chatml_rows(chatml_path)
+    chatml_rows = dedupe_chatml_by_ticket_id(raw_rows)
 
     resolved_platinum = (
         platinum_path.resolve()
@@ -259,8 +259,8 @@ def run_export_sft(
     skipped_quality = 0
     skipped_suppressed = 0
 
-    for row in sharegpt_rows:
-        errs = validate_export_sharegpt_row(row)
+    for row in chatml_rows:
+        errs = validate_export_chatml_row(row)
         if errs:
             print(
                 f"export-sft: invalid chatml row ticket_id={row.get('ticket_id')!r}: "
@@ -374,12 +374,12 @@ def run_export_sft(
 
     manifest: dict[str, Any] = {
         "schema_version": EXPORT_MANIFEST_SCHEMA_VERSION,
-        "export_row_format": "sharegpt_jsonl_to_hf_messages",
+        "export_row_format": "chatml_messages",
         "min_quality": min_quality,
         "dataset_dir": str(ds_dir),
         "experiment_name": experiment_name,
-        "sharegpt_jsonl": str(sharegpt_path),
-        "sharegpt_sha256": _sha256_file(sharegpt_path),
+        "chatml_jsonl": str(chatml_path),
+        "chatml_sha256": _sha256_file(chatml_path),
         "tickets_ndjson": str(ndjson_path),
         "sft_config": str(sft_path),
         "sft_export_config_sha256": sft_export_config_sha256,
@@ -431,7 +431,7 @@ def run_export_sft(
         )
     print(
         f"export-sft: wrote {out_root}/train.jsonl, val.jsonl, test.jsonl, excluded.jsonl "
-        f"(HF messages from sharegpt.jsonl, split {split_mode})\n"
+        f"(ChatML messages, split {split_mode})\n"
         f"  Date window: {header}\n"
         f"  Counts: train={len(buckets['train'])} val={len(buckets['val'])} test={len(buckets['test'])} "
         f"excluded={len(excluded_rows)}\n"

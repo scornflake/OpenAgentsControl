@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # Stage 10 — Evaluate an experiment against its val set (optionally test set too).
-# Generates model replies for every row in val.jsonl, judges each reply against the gold
-# assistant_target, then computes ROUGE and BERTScore. Writes evaluation.html + metrics.json.
+# val.jsonl / test.jsonl rows use HF chat messages (ChatML); generates model replies for each row,
+# judges each reply against the gold assistant_target, then computes ROUGE and BERTScore. Writes evaluation.html + metrics.json.
 # Judge disk cache: data/eval_cache/judge/ (disable with --no-judge-cache).
 #
 # Usage:

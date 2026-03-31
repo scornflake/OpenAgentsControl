@@ -1,7 +1,7 @@
-"""SFT split/export helpers (Phase 4: filter/split only; no HTML/body stripping).
+"""ChatML SFT split/export helpers (Phase 4: filter/split only; no HTML/body stripping).
 
-Ingest builds ChatML ``messages`` (system/user/assistant). Legacy ``sharegpt_conversations_to_hf_messages``
-remains for tests and any remaining conversation-shaped fixtures.
+Ingest produces ``messages`` (system/user/assistant). This module validates rows, dedupes,
+loads JSONL, and applies platinum overrides on ``messages`` only (no alternate row format).
 """
 
 from __future__ import annotations
@@ -23,28 +23,13 @@ def quality_meets_floor(question_quality: str, floor: MinQuality) -> bool:
     return rq >= fq
 
 
-def validate_export_sharegpt_row(row: dict[str, Any]) -> list[str]:
+def validate_export_chatml_row(row: dict[str, Any]) -> list[str]:
     """Validate a dataset JSONL row for export-sft (strict ``ticket_id``)."""
     errs = validate_chatml_row(row)
     tid = row.get("ticket_id")
     if not isinstance(tid, int):
         errs.append("ticket_id must be an int")
     return errs
-
-
-def sharegpt_conversations_to_hf_messages(conversations: list[dict[str, Any]]) -> list[dict[str, str]]:
-    """Map ShareGPT turns to HF chat ``messages`` (system/user/assistant)."""
-    role_map = {"system": "system", "human": "user", "gpt": "assistant"}
-    out: list[dict[str, str]] = []
-    for turn in conversations:
-        if not isinstance(turn, dict):
-            continue
-        from_ = turn.get("from")
-        val = turn.get("value")
-        if from_ not in role_map or not isinstance(val, str):
-            continue
-        out.append({"role": role_map[str(from_)], "content": val})
-    return out
 
 
 def last_assistant_content(messages: list[dict[str, str]]) -> str:
@@ -73,29 +58,17 @@ def sft_supervision_content(messages: list[dict[str, str]], row: dict[str, Any])
     return last_assistant_content(messages)
 
 
-def apply_platinum_to_conversations(conversations: list[dict[str, Any]], ideal: str) -> bool:
-    """Set the last ``gpt`` turn ``value`` to *ideal* (stripped). Returns True if a turn was updated."""
-    ideal_stripped = ideal.strip()
-    for i in range(len(conversations) - 1, -1, -1):
-        t = conversations[i]
-        if isinstance(t, dict) and t.get("from") == "gpt":
-            t["value"] = ideal_stripped
-            return True
-    return False
-
-
 def apply_platinum_to_messages(messages: list[dict[str, Any]], ideal: str) -> bool:
     """Set the last assistant turn's ``content`` to *ideal* (stripped). Returns True if updated."""
     ideal_stripped = ideal.strip()
-    for i in range(len(messages) - 1, -1, -1):
-        m = messages[i]
-        if isinstance(m, dict) and m.get("role") == "assistant":
-            m["content"] = ideal_stripped
+    for turn in reversed(messages):
+        if isinstance(turn, dict) and turn.get("role") == "assistant":
+            turn["content"] = ideal_stripped
             return True
     return False
 
 
-def dedupe_sharegpt_by_ticket_id(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def dedupe_chatml_by_ticket_id(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Later lines win when the same ``ticket_id`` appears more than once."""
     by_tid: dict[int, dict[str, Any]] = {}
     for row in rows:
@@ -105,7 +78,7 @@ def dedupe_sharegpt_by_ticket_id(rows: list[dict[str, Any]]) -> list[dict[str, A
     return list(by_tid.values())
 
 
-def load_sharegpt_rows(path: Any) -> list[dict[str, Any]]:
+def load_chatml_rows(path: Any) -> list[dict[str, Any]]:
     """Load all non-empty JSON objects from a JSONL file (order preserved)."""
     import json
     from pathlib import Path
@@ -120,9 +93,9 @@ def load_sharegpt_rows(path: Any) -> list[dict[str, Any]]:
             try:
                 obj = json.loads(raw)
             except json.JSONDecodeError as e:
-                raise SystemExit(f"export-sft: {p} line {line_no}: {e}") from e
+                raise SystemExit(f"load_chatml_rows: {p} line {line_no}: {e}") from e
             if isinstance(obj, dict):
                 rows.append(obj)
             else:
-                raise SystemExit(f"export-sft: {p} line {line_no}: expected JSON object")
+                raise SystemExit(f"load_chatml_rows: {p} line {line_no}: expected JSON object")
     return rows

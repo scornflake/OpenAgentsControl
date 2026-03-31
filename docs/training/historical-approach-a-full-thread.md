@@ -1,6 +1,6 @@
 # Approach A — Full-thread user prompt *(historical)*
 
-> **Status:** This document describes the **legacy** generic-row SFT shape (single **user** blob built from **`ticket.description`** + **`prior_comments`**). The implementation **`format_approach_a`** / **`build_messages_from_generic_row(..., approach="A")`** was **removed** from the codebase in [master plan step 6](../plans/ingest_refactor_master_plan.md). Current ingest uses **`approach: multi-turn`** in **`configuration.yaml`** and writes **ShareGPT** rows; Stage 6 uses **`multi-turn`** / **`C`** if generic materialization is ever needed — not **A**.
+> **Status:** This document describes the **legacy** generic-row SFT shape (single **user** blob built from **`ticket.description`** + **`prior_comments`**). The implementation **`format_approach_a`** / **`build_messages_from_generic_row(..., approach="A")`** was **removed** from the codebase in [master plan step 6](../plans/ingest_refactor_master_plan.md). Current ingest uses **`approach: multi-turn`** in **`configuration.yaml`** and writes **ChatML** rows (`messages` in **`chatml.jsonl`**); Stage 6 uses **`multi-turn`** / **`C`** if generic materialization is ever needed — not **A**.
 
 **Conceptual mapping:** The old “Approach A” *idea* (full thread before the gold reply) corresponds to **multi-turn** / thread-style training in Phase 2; see [DATA_FORMAT.md §4](DATA_FORMAT.md#4-ingest-approach-multi-turn--summarize) and [ticket_answering_methodology.md](ticket_answering_methodology.md).
 
@@ -15,7 +15,7 @@ Training targeted the **next public agent reply** given:
 
 Labels were joined from **`tickets.ndjson`** + an audit JSONL file (historically often named **`answers.jsonl`** on disk). Stage 5 generic export was described as **approach-neutral**; Stage 6 was supposed to pass **`--approach A`** when materializing **user** text for that blob shape.
 
-**Do not** set **`approach: A`** in **`training_config.yaml`** today — it is rejected. Use **`multi-turn`** and Phase 2 artifacts (**`sharegpt.jsonl`**, **`stage_2_audit.jsonl`**).
+**Do not** set **`approach: A`** in **`training_config.yaml`** today — it is rejected. Use **`multi-turn`** and Phase 2 artifacts (**`chatml.jsonl`**, **`stage_2_audit.jsonl`**).
 
 ---
 

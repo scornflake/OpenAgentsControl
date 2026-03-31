@@ -1,6 +1,6 @@
 # Multi-turn (full thread) — generic row
 
-Definitive description of the **multi-turn** approach: ShareGPT-style training using the generic Stage-5 row: **`ticket.description`** is the opening message, **`prior_comments`** lists follow-on comments only, with one chat turn per `prior_comments` entry.
+Definitive description of the **multi-turn** approach: chat-thread training using the generic Stage-5 row (when **`messages`** are built at train time instead of read from exported **`chatml.jsonl`**): **`ticket.description`** is the opening message, **`prior_comments`** lists follow-on comments only, with one chat turn per `prior_comments` entry.
 
 The other supported approach is **summarize** (ticket summary + comments summary as user turns); see [summarize-generic-row.md](summarize-generic-row.md).
 
@@ -24,7 +24,7 @@ Generic Stage-5 JSONL is **unchanged**; materialization happens in Stage 6 via `
 
 ## Audit JSONL (post `max_seq` filter)
 
-For **multi-turn** and **summarize**, Stage 6 **by default** writes `sharegpt-train.jsonl` and `sharegpt-eval.jsonl` under the run `--output` directory (same folder as the adapter). Each line is JSON with `approach`, `ticket_id`, `comment_idx`, `answered`, `messages`, and `ticket_prompt` — the same rows the trainer sees after length filtering. Opt out with `--no-write-sharegpt` or `write_sharegpt: false` in `training_config.yaml`.
+For **multi-turn** and **summarize**, Stage 6 **by default** writes `chatml-audit-train.jsonl` and `chatml-audit-eval.jsonl` under the run `--output` directory (same folder as the adapter). Each line is JSON with `approach`, `ticket_id`, `comment_idx`, `answered`, `messages`, and `ticket_prompt` — the same rows the trainer sees after length filtering. Opt out with `--no-write-chatml-audit` or `write_chatml_audit: false` in `training_config.yaml`.
 
 ## Inference parity
 

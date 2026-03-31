@@ -2,6 +2,8 @@
 
 This document describes how ticket descriptions and comment bodies are normalized for training data: **what** gets removed, **where** the rules live, and **how** the pipeline is structured so it stays maintainable.
 
+Downstream, stage 3 writes **`chatml.jsonl`** with Hugging Face **`messages`** built from this normalized text — field reference in [DATA_FORMAT.md](DATA_FORMAT.md).
+
 ## Where it runs
 
 - **Stage 2 NDJSON** (`python -m training.zendesk to-ndjson`): after field projection, if **`diagnostics.drop_ticket_if_detected`** is set in [`zendesk_body_strip.yaml`](../../server/config/zendesk_body_strip.yaml), `ticket_has_diagnostic_or_crash_noise` may **skip the entire ticket** (no NDJSON line) when SWB bundles, macOS crash pastes, crash-only subjects, etc. would be stripped — see [`body_strip.py`](../../server/training/zendesk/body_strip.py). Otherwise `apply_body_strip_to_record` mutates `ticket.description` and each `comments[].body`.

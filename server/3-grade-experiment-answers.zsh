@@ -15,6 +15,7 @@
 # With no arguments the script exits with status 1 (config is mandatory).
 #
 # Prerequisite: data/datasets/tickets.ndjson (e.g. 2-zendesk-to-ndjson).
+# Primary output: chatml.jsonl (+ stage_2_audit.jsonl) under the experiment dir (see DATA_FORMAT.md).
 # Calls: python -m training.data select-answers --config <yaml> ...
 set -euo pipefail
 cd "$(dirname "$0")" || exit 1

@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # Stage 6 — LoRA SFT using export-sft JSONL from a prepared dataset (post–stage 5).
 # Reads `training_config.yaml` from <experiment-dir>/ to locate `dataset_dir/sft/{train,val}.jsonl`
-# (rows with prebuilt HF `messages` from sharegpt.jsonl), then runs `training.train sft`.
+# (rows with prebuilt HF `messages` from chatml.jsonl), then runs `training.train sft`.
 # Loads HF_TOKEN from .env and runs huggingface_hub.login before training (gated models).
 #
 # Prerequisite: `5-export-sft.zsh` (or `python -m training.data export-sft`) so train/val.jsonl exist.
@@ -62,7 +62,8 @@ if cfg.get('precision') is not None:
 # - dataset_dir: path to data/datasets/<dataset_id> (relative to server/ is ok)
 # - base_model: Hugging Face model id passed to `training.train sft --model`
 # - approach: multi-turn | summarize (legacy C/D accepted as aliases) — materializes messages from generic SFT rows when needed
-# - write_sharegpt: optional true|false — pass --write-sharegpt / --no-write-sharegpt (omit for approach defaults: C/D write audit JSONL)
+# - write_chatml_audit: optional true|false — pass --write-chatml-audit / --no-write-chatml-audit (omit for approach defaults: C/D write audit JSONL)
+# Audit files: chatml-audit-train.jsonl / chatml-audit-eval.jsonl (written by default for multi-turn and summarize)
 # Optional knobs (passed through when present):
 # - epochs, batch, grad_accum, base_load (base load: 4bit|non_quantized — see docs/training/terms.md), rank, max_seq, eval_batch, eval_steps
 # - enable_thinking: optional true|false — pass --enable-thinking / --no-enable-thinking
@@ -134,7 +135,7 @@ pr('eval_batch', cfg.get('eval_batch'))
 pr('eval_steps', cfg.get('eval_steps'))
 pr('base_load', cfg.get('base_load'))
 pr('enable_thinking', cfg.get('enable_thinking'))
-pr('write_sharegpt', cfg.get('write_sharegpt'))" "$train_cfg")"
+pr('write_chatml_audit', cfg.get('write_chatml_audit'))" "$train_cfg")"
 
 if [[ -n "$epochs" ]]; then cmd_args+=(--epochs "$epochs"); fi
 if [[ -n "$batch" ]]; then cmd_args+=(--batch "$batch"); fi
@@ -151,11 +152,11 @@ if [[ -n "$enable_thinking" ]]; then
     cmd_args+=(--no-enable-thinking)
   fi
 fi
-if [[ -n "$write_sharegpt" ]]; then
-  if [[ "$write_sharegpt" == "True" ]]; then
-    cmd_args+=(--write-sharegpt)
-  elif [[ "$write_sharegpt" == "False" ]]; then
-    cmd_args+=(--no-write-sharegpt)
+if [[ -n "$write_chatml_audit" ]]; then
+  if [[ "$write_chatml_audit" == "True" ]]; then
+    cmd_args+=(--write-chatml-audit)
+  elif [[ "$write_chatml_audit" == "False" ]]; then
+    cmd_args+=(--no-write-chatml-audit)
   fi
 fi
 

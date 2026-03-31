@@ -7,7 +7,7 @@
 #   provider: openai_compat | anthropic
 #   generation: { temperature, max_tokens }
 #   system_prompt_file / user_prompt_file: paths to gold-selection prompts
-#   training_system_prompt_file: system prompt written into every ShareGPT training row
+#   training_system_prompt_file: system prompt written into every ChatML training row (messages[0] system turn)
 #   input: path to tickets.ndjson
 #   agent_ids_config: path to zendesk_author_ids.yaml
 #
@@ -42,7 +42,7 @@ drop_short_gold_min_chars: 50
 
 system_prompt_file: config/prompts/select_answer_system.txt
 user_prompt_file: config/prompts/select_answer_user.txt
-training_system_prompt_file: config/prompts/sharegpt_system_prompt.txt
+training_system_prompt_file: config/prompts/chatml_system_prompt.txt
 
 input: data/datasets/tickets.ndjson
 

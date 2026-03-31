@@ -51,7 +51,7 @@ class TestExportSftIntegration(unittest.TestCase):
                 "question_quality": "high",
                 "question_quality_confidence": "high",
             }
-            (ds / "sharegpt.jsonl").write_text(json.dumps(bad) + "\n", encoding="utf-8")
+            (ds / "chatml.jsonl").write_text(json.dumps(bad) + "\n", encoding="utf-8")
             rec = {
                 "ticket": {
                     "id": 1,
@@ -127,7 +127,7 @@ class TestExportSftIntegration(unittest.TestCase):
                 }
                 lines_sg.append(json.dumps(row, ensure_ascii=False))
             (root / "tickets.ndjson").write_text("\n".join(lines_ndjson) + "\n", encoding="utf-8")
-            (ds / "sharegpt.jsonl").write_text("\n".join(lines_sg) + "\n", encoding="utf-8")
+            (ds / "chatml.jsonl").write_text("\n".join(lines_sg) + "\n", encoding="utf-8")
             sft = root / "sft_export.yaml"
             sft.write_text("schema_version: 1\nsystem_prompt: sys\n", encoding="utf-8")
 

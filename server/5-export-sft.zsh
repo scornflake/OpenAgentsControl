@@ -1,8 +1,8 @@
 #!/usr/bin/env zsh
 # Stage 5 — export SFT JSONL (HF chat messages) from a processed dataset (post–ingest).
-# Reads sharegpt.jsonl + tickets NDJSON; filters/splits into train/val/test under <dataset-dir>/sft/.
+# Reads chatml.jsonl + tickets NDJSON; filters/splits into train/val/test under <dataset-dir>/sft/.
 #
-# Prerequisite: sharegpt.jsonl present (e.g. after select-answers / ingest Phase 2).
+# Prerequisite: chatml.jsonl present (e.g. after select-answers / ingest Phase 2).
 # Calls: python -m training.data export-sft
 # Docs: README.md, docs/training/DATA_FORMAT.md
 #

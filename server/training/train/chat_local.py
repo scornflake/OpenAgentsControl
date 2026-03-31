@@ -505,7 +505,7 @@ def _generate_reply(
 
 
 def _messages_to_display_text(messages: list[dict[str, str]]) -> str:
-    """Human-readable prompt for UI (not ShareGPT JSON). Skips system; labels each turn."""
+    """Human-readable prompt for UI (plain text, not JSON). Skips system; labels each turn."""
     parts: list[str] = []
     for m in messages:
         if not isinstance(m, dict):

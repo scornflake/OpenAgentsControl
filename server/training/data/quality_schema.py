@@ -12,11 +12,11 @@ question_quality_confidence : "high" | "low"
     Confidence in the quality rating.  Used to down-weight uncertain highs
     during training-set filtering (Phase 3).
 reasoning : str
-    One-sentence justification (not stored in final ShareGPT row but
+    One-sentence justification (not stored in final ChatML row but
     useful for audit/debugging).
 
 ``question_quality`` and ``question_quality_confidence`` are emitted as top-level
-keys in every ``sharegpt.jsonl`` row, together with ``ticket_id``, ``comment_idx``,
+keys in every ``chatml.jsonl`` row, together with ``ticket_id``, ``comment_idx``,
 and ``answered``.
 """
 

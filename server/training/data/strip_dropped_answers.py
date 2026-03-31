@@ -1,4 +1,4 @@
-"""Drop rows from **``stage_2_audit.jsonl``** and **``sharegpt.jsonl``** when present — any row whose
+"""Drop rows from **``stage_2_audit.jsonl``** and **``chatml.jsonl``** when present — any row whose
 ``ticket_id`` is absent from tickets NDJSON.
 
 Use after regenerating or shrinking ``tickets.ndjson`` so you can re-export SFT / Unsloth data
@@ -35,17 +35,17 @@ def _index_ticket_ids(ndjson_path: Path) -> set[int]:
     return ids
 
 
-def _filter_sharegpt_jsonl_by_valid_ids(
-    sharegpt_path: Path, *, valid_ids: set[int]
+def _filter_chatml_jsonl_by_valid_ids(
+    chatml_path: Path, *, valid_ids: set[int]
 ) -> tuple[list[str], int, int, int]:
     """Return kept lines and counts: nonempty_in, dropped_not_in_ndjson, dropped_bad_ticket_id."""
     kept: list[str] = []
     nonempty_in = 0
     dropped_not_in_ndjson = 0
     dropped_bad_ticket_id = 0
-    if not sharegpt_path.is_file():
+    if not chatml_path.is_file():
         return kept, 0, 0, 0
-    with sharegpt_path.open("r", encoding="utf-8") as fh:
+    with chatml_path.open("r", encoding="utf-8") as fh:
         for line_no, raw in enumerate(fh, 1):
             line = raw.rstrip("\n")
             if not line.strip():
@@ -54,13 +54,13 @@ def _filter_sharegpt_jsonl_by_valid_ids(
             try:
                 obj: dict[str, Any] = json.loads(line)
             except json.JSONDecodeError as e:
-                print(f"strip-dropped-answers: abort {sharegpt_path} line {line_no}: {e}", file=sys.stderr)
+                print(f"strip-dropped-answers: abort {chatml_path} line {line_no}: {e}", file=sys.stderr)
                 raise SystemExit(1) from e
             tid = obj.get("ticket_id")
             if not isinstance(tid, int):
                 dropped_bad_ticket_id += 1
                 print(
-                    f"strip-dropped-answers: drop sharegpt line {line_no} (ticket_id not int: {tid!r})",
+                    f"strip-dropped-answers: drop chatml line {line_no} (ticket_id not int: {tid!r})",
                     file=sys.stderr,
                 )
                 continue
@@ -143,9 +143,9 @@ def run_strip_dropped_answers(
                 continue
             kept_lines.append(line)
 
-    sg_path = ds / "sharegpt.jsonl"
-    sg_kept, sg_in, sg_drop_nd, sg_drop_bad = _filter_sharegpt_jsonl_by_valid_ids(
-        sg_path, valid_ids=valid_ids
+    chatml_path = ds / "chatml.jsonl"
+    chatml_kept, chatml_in, chatml_drop_nd, chatml_drop_bad = _filter_chatml_jsonl_by_valid_ids(
+        chatml_path, valid_ids=valid_ids
     )
 
     print(
@@ -154,10 +154,10 @@ def run_strip_dropped_answers(
         f"dropped_not_in_ndjson={dropped_not_in_ndjson} dropped_bad_ticket_id={dropped_bad_ticket_id}",
         file=sys.stderr,
     )
-    if sg_in:
+    if chatml_in:
         print(
-            f"strip-dropped-answers: sharegpt.jsonl lines in={sg_in} kept={len(sg_kept)} "
-            f"dropped_not_in_ndjson={sg_drop_nd} dropped_bad_ticket_id={sg_drop_bad}",
+            f"strip-dropped-answers: chatml.jsonl lines in={chatml_in} kept={len(chatml_kept)} "
+            f"dropped_not_in_ndjson={chatml_drop_nd} dropped_bad_ticket_id={chatml_drop_bad}",
             file=sys.stderr,
         )
 
@@ -169,20 +169,20 @@ def run_strip_dropped_answers(
         bak = answers_path.with_suffix(answers_path.suffix + ".bak")
         shutil.copy2(answers_path, bak)
         print(f"strip-dropped-answers: backup {bak}", file=sys.stderr)
-        if sg_in:
-            bak_sg = sg_path.with_suffix(sg_path.suffix + ".bak")
-            shutil.copy2(sg_path, bak_sg)
-            print(f"strip-dropped-answers: backup {bak_sg}", file=sys.stderr)
+        if chatml_in:
+            bak_cm = chatml_path.with_suffix(chatml_path.suffix + ".bak")
+            shutil.copy2(chatml_path, bak_cm)
+            print(f"strip-dropped-answers: backup {bak_cm}", file=sys.stderr)
 
     with answers_path.open("w", encoding="utf-8", newline="\n") as fh:
         for ln in kept_lines:
             fh.write(ln + "\n")
 
-    if sg_in:
-        sg_path.write_text("\n".join(sg_kept) + ("\n" if sg_kept else ""), encoding="utf-8")
+    if chatml_in:
+        chatml_path.write_text("\n".join(chatml_kept) + ("\n" if chatml_kept else ""), encoding="utf-8")
 
     print(
-        f"strip-dropped-answers: wrote {answers_path}" + (f" and {sg_path}" if sg_in else ""),
+        f"strip-dropped-answers: wrote {answers_path}" + (f" and {chatml_path}" if chatml_in else ""),
         file=sys.stderr,
     )
     return 0

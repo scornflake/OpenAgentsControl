@@ -6,11 +6,11 @@ Decide whether **LLM-assisted answer selection** (`select-answers`) remains the 
 
 ## Current state
 
-`select-answers` (`server/training/data/select_answers.py`, configured via `config/answer_selection.yaml`) is the **only** answer-selection path. It uses an LLM to produce `answers.jsonl` with `comment_idx`, `answered`, `ticket_summary`, `comments_summary`, `confidence`, and `reasoning`. No heuristic alternative exists in the codebase.
+`select-answers` ([`server/training/data/select_answers.py`](../../server/training/data/select_answers.py)) is the **only** answer-selection path. It reads per-dataset settings from **`server/data/datasets/<dataset_id>/configuration.yaml`** (Phase 2 snapshot; older docs referred to a standalone `answer_selection.yaml`). It uses an LLM to append rows to **`stage_2_audit.jsonl`** with `comment_idx`, `answered`, `ticket_summary`, `comments_summary`, `confidence`, and `reasoning` (see [DATA_FORMAT.md §2](../training/DATA_FORMAT.md#2-stage_2_auditjsonl-per-experiment)). It also writes **`chatml.jsonl`**. No heuristic alternative exists in the codebase.
 
-> **Stage numbering note:** `answer_selection.yaml` and `DATA_FORMAT.md` call this "stage 4"; the root `README.md` calls it stage 3. Prefer the command name `select-answers` over a stage number.
+> **Stage numbering note:** [README.md](../../README.md) and [DATA_FORMAT.md](../training/DATA_FORMAT.md) may number `select-answers` differently. Prefer the command name **`select-answers`** over a single global stage id.
 
-[summarize / historical Approach B](../training/historical-approach-b-summary.md) (summary-conditioned SFT) depends on `ticket_summary` from `answers.jsonl`; [multi-turn / historical Approach A](../training/historical-approach-a-full-thread.md) (full thread) still relies on LLM-chosen `comment_idx` for the gold target.
+[summarize / historical Approach B](../training/historical-approach-b-summary.md) (summary-conditioned SFT) depends on `ticket_summary` from audit rows; [multi-turn / historical Approach A](../training/historical-approach-a-full-thread.md) (full thread) still relies on LLM-chosen `comment_idx` for the gold target.
 
 ## Questions to answer empirically
 

@@ -2,7 +2,7 @@
 
 ## Current pipeline (Phase 2)
 
-Stage 3 writes **`sharegpt.jsonl`** and **`stage_2_audit.jsonl`** from **`configuration.yaml`** (`schema_version: 2`, **`approach: multi-turn`** \| **`summarize`**). Stage 5 **`export-sft`** reads **`sharegpt.jsonl`** (+ dataset config, `tickets.ndjson`, filters) and writes **`sft/{train,val,test}.jsonl`** with Hugging Face **`messages`** already populated. Stage 6 **`python -m training.train sft`** consumes those rows **as-is** when **`messages`** is present.
+Stage 3 writes **`chatml.jsonl`** and **`stage_2_audit.jsonl`** from **`configuration.yaml`** (`schema_version: 2`, **`approach: multi-turn`** \| **`summarize`**). Stage 5 **`export-sft`** reads **`chatml.jsonl`** (+ dataset config, `tickets.ndjson`, filters) and writes **`sft/{train,val,test}.jsonl`** with Hugging Face **`messages`** already populated. Stage 6 **`python -m training.train sft`** consumes those rows **as-is** when **`messages`** is present.
 
 Field-level schemas and paths: [DATA_FORMAT.md](DATA_FORMAT.md) §5. Generic-row materialization (no prebuilt **`messages`**) uses **`build_messages_from_generic_row`** in [`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py) with **`multi-turn`** / **`summarize`** or legacy **`C`** / **`D`** aliases only — **A**/**B** text-blob paths were removed ([master plan step 6](../plans/ingest_refactor_master_plan.md)).
 
@@ -31,7 +31,7 @@ Local chat loads **`training_config.yaml`** (**`approach: multi-turn`** \| **`su
 
 ---
 
-## Historical reference (pre–ShareGPT-first export)
+## Historical reference (pre–ChatML-primary export)
 
 Older documentation described a **generic-row** path: Stage 5 joined **`tickets.ndjson`** + audit labels into rows with **`system_prompt`**, **`ticket`**, **`prior_comments`**, **`ticket_summary`**, **`assistant_target`**, and materialized **`messages`** at SFT time with **`--approach A|B|C|D`**. **`export-sft`** no longer emits that as the primary flow; **`answers.jsonl`** is not a reader for tooling — rename on-disk files to **`stage_2_audit.jsonl`**.
 
@@ -49,7 +49,7 @@ Batch generation ([`generate_batch.py`](../../server/training/train/generate_bat
 
 | Topic | Location |
 |-------|----------|
-| ShareGPT + SFT export | [`export_sft.py`](../../server/training/data/export_sft.py) |
+| ChatML + SFT export | [`export_sft.py`](../../server/training/data/export_sft.py) |
 | Generic row → `messages` | [`ticket_user_prompt.py`](../../server/training/prompts/ticket_user_prompt.py) (`build_messages_from_generic_row`) |
 | Chat template in training | [`trl_compat.py`](../../server/training/train/trl_compat.py) |
 | SFT CLI | [`sft.py`](../../server/training/train/sft.py) |

@@ -23,14 +23,14 @@ from training.data.date_window import (
 )
 
 from training.data.export_sft import _index_tickets, _load_yaml_mapping
-from training.data.sharegpt_sft_export import (
+from training.data.chatml_sft_export import (
     MinQuality,
     apply_platinum_to_messages,
-    dedupe_sharegpt_by_ticket_id,
-    load_sharegpt_rows,
+    dedupe_chatml_by_ticket_id,
+    load_chatml_rows,
     quality_meets_floor,
     sft_supervision_content,
-    validate_export_sharegpt_row,
+    validate_export_chatml_row,
 )
 from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
 from training.train.openai_finetune import estimate_messages_tokens_openai_ft
@@ -108,7 +108,7 @@ def _get_ticket_index_cached(
     return cache[key]
 
 
-def _final_messages_for_sharegpt_row(
+def _final_messages_for_chatml_row(
     row: dict[str, Any],
     platinum: dict[int, Any],
 ) -> list[dict[str, str]] | None:
@@ -197,16 +197,16 @@ def _collect_candidate_generic_rows_for_tokens(
     elif "date_window" in exp_cfg and exp_cfg["date_window"] is not None:
         bounds = parse_date_window_from_config(exp_cfg)
 
-    sharegpt_path = dataset_dir / "sharegpt.jsonl"
-    if not sharegpt_path.is_file():
-        return [], "", f"sharegpt.jsonl not found: {sharegpt_path}"
+    chatml_path = dataset_dir / "chatml.jsonl"
+    if not chatml_path.is_file():
+        return [], "", f"chatml.jsonl not found: {chatml_path}"
 
     if not ndjson_path.is_file():
         return [], "", f"tickets NDJSON not found: {ndjson_path}"
 
     ticket_index = _get_ticket_index_cached(ndjson_path, ticket_index_cache)
-    raw_rows = load_sharegpt_rows(sharegpt_path)
-    sharegpt_rows = dedupe_sharegpt_by_ticket_id(raw_rows)
+    raw_rows = load_chatml_rows(chatml_path)
+    chatml_rows = dedupe_chatml_by_ticket_id(raw_rows)
 
     plat_path = default_platinum_path(base)
     if manifest is not None:
@@ -220,8 +220,8 @@ def _collect_candidate_generic_rows_for_tokens(
     platinum = load_platinum(plat_path)
 
     built: list[dict[str, Any]] = []
-    for row in sharegpt_rows:
-        errs = validate_export_sharegpt_row(row)
+    for row in chatml_rows:
+        errs = validate_export_chatml_row(row)
         if errs:
             return [], "", "invalid chatml row ticket_id=%r: %s" % (row.get("ticket_id"), "; ".join(errs))
 
@@ -250,7 +250,7 @@ def _collect_candidate_generic_rows_for_tokens(
         if is_platinum_excluded(platinum, tid):
             continue
 
-        msgs = _final_messages_for_sharegpt_row(row, platinum)
+        msgs = _final_messages_for_chatml_row(row, platinum)
         if msgs is None:
             continue
         if (
@@ -336,7 +336,7 @@ def _format_token_breakdown_section_html(
       <p class="mt-2 text-sm text-slate-600">
         tiktoken <code class="rounded bg-slate-100 px-1 text-xs">o200k_base</code> —
         full HF <code class="rounded bg-slate-100 px-1 text-xs">messages</code> produced from
-        <code class="rounded bg-slate-100 px-1 text-xs">sharegpt.jsonl</code> (same filters as export-sft;
+        <code class="rounded bg-slate-100 px-1 text-xs">chatml.jsonl</code> (same filters as export-sft;
         platinum overrides applied when counting). Train/val/test split is not applied.
         Threshold counts are examples with <span class="font-medium">strictly more</span> than N tokens.
       </p>"""

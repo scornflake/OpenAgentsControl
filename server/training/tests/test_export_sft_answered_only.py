@@ -44,7 +44,7 @@ def _minimal_dataset(root: Path, chatml_row: dict) -> tuple[Path, Path]:
         "comments": [{"author_id": 2, "body": "c0", "public": True}],
     }
     (root / "tickets.ndjson").write_text(json.dumps(rec) + "\n", encoding="utf-8")
-    (ds / "sharegpt.jsonl").write_text(json.dumps(chatml_row) + "\n", encoding="utf-8")
+    (ds / "chatml.jsonl").write_text(json.dumps(chatml_row) + "\n", encoding="utf-8")
     sft = root / "sft_export.yaml"
     sft.write_text("schema_version: 1\nsystem_prompt: sys\n", encoding="utf-8")
     return ds, sft

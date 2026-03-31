@@ -54,7 +54,7 @@ class StripDroppedAnswersTests(unittest.TestCase):
             with answers.open("w", encoding="utf-8") as fh:
                 for r in rows:
                     fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-            sg = ds / "sharegpt.jsonl"
+            sg = ds / "chatml.jsonl"
             sg.write_text(
                 json.dumps({"ticket_id": 10, "messages": []}, ensure_ascii=False) + "\n"
                 + json.dumps({"ticket_id": 99, "messages": []}, ensure_ascii=False) + "\n",
@@ -84,7 +84,7 @@ class StripDroppedAnswersTests(unittest.TestCase):
                 json.dumps({"ticket_id": 2, "comment_idx": 0}, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
-            sg = ds / "sharegpt.jsonl"
+            sg = ds / "chatml.jsonl"
             sg.write_text(
                 json.dumps({"ticket_id": 2, "messages": []}, ensure_ascii=False) + "\n",
                 encoding="utf-8",

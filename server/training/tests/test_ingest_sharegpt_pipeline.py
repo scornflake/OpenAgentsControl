@@ -1,8 +1,8 @@
 """End-to-end ingest pipeline tests (all LLM calls stubbed).
 
 Covers:
-- multi-turn approach: normalized ticket → ShareGPT row
-- summarize approach: ShareGPT from gold-selection ticket_summary / comments_summary (2 LLM calls)
+- multi-turn approach: normalized ticket → ChatML row
+- summarize approach: ChatML from gold-selection ticket_summary / comments_summary (2 LLM calls)
 - Quality grading runs for BOTH approaches (call order to provider.query is not fixed—gold and quality overlap)
 - Short gold filter (< 50 chars → suppressed=True, answered unchanged)
 - No stage_2_audit.jsonl / sharegpt.jsonl regression (flow does not require them as input)
@@ -146,7 +146,7 @@ class MultiTurnPipelineTests(unittest.TestCase):
     def test_sharegpt_row_structure(self) -> None:
         _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
         assert sharegpt_row is not None
-        self.assertIn("conversations", sharegpt_row)
+        self.assertIn("messages", sharegpt_row)
         self.assertTrue(sharegpt_row["answered"])
         self.assertEqual(sharegpt_row["question_quality"], "high")
         self.assertEqual(sharegpt_row["question_quality_confidence"], "high")
@@ -158,16 +158,16 @@ class MultiTurnPipelineTests(unittest.TestCase):
     def test_conversations_include_system_human_gpt(self) -> None:
         _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
         assert sharegpt_row is not None
-        roles = [t["from"] for t in sharegpt_row["conversations"]]
+        roles = [t["role"] for t in sharegpt_row["messages"]]
         self.assertEqual(roles[0], "system")
-        self.assertIn("human", roles)
-        self.assertEqual(roles[-1], "gpt")
+        self.assertIn("user", roles)
+        self.assertEqual(roles[-1], "assistant")
 
     def test_system_turn_is_training_prompt_not_gold_selection(self) -> None:
         """The system turn must contain the training system prompt, not the gold-selection eval prompt."""
         _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
         assert sharegpt_row is not None
-        system_value = sharegpt_row["conversations"][0]["value"]
+        system_value = sharegpt_row["messages"][0]["content"]
         self.assertEqual(system_value, "You are a support agent.")
         # Gold-selection prompt contains evaluation instructions — must not leak into training data
         self.assertNotIn("staff_comment_indices", system_value)
@@ -437,34 +437,34 @@ class SummarizePipelineTests(unittest.TestCase):
     def test_sharegpt_row_produced(self) -> None:
         _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
         assert sharegpt_row is not None
-        self.assertIn("conversations", sharegpt_row)
+        self.assertIn("messages", sharegpt_row)
 
     def test_conversations_have_system_human_gpt_only(self) -> None:
-        """Summarize approach: system, human (ticket_summary), gpt (comments_summary)."""
+        """Summarize approach: system, user (ticket_summary), assistant (comments_summary)."""
         _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
         assert sharegpt_row is not None
-        convs = sharegpt_row["conversations"]
+        convs = sharegpt_row["messages"]
         self.assertEqual(len(convs), 3)
-        self.assertEqual(convs[0]["from"], "system")
-        self.assertEqual(convs[1]["from"], "human")
-        self.assertEqual(convs[2]["from"], "gpt")
+        self.assertEqual(convs[0]["role"], "system")
+        self.assertEqual(convs[1]["role"], "user")
+        self.assertEqual(convs[2]["role"], "assistant")
 
     def test_system_turn_is_training_prompt_not_gold_selection(self) -> None:
         """Summarize approach: system turn must be the training prompt, not gold-selection prompt."""
         _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
         assert sharegpt_row is not None
-        system_value = sharegpt_row["conversations"][0]["value"]
+        system_value = sharegpt_row["messages"][0]["content"]
         self.assertEqual(system_value, "You are a support agent.")
         self.assertNotIn("Staff:", system_value)
 
     def test_selection_summaries_in_conversation_turns(self) -> None:
-        """Human/gpt use ticket_summary and comments_summary from gold-selection JSON."""
+        """User/assistant use ticket_summary and comments_summary from gold-selection JSON."""
         _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec())
         assert sharegpt_row is not None
-        convs = sharegpt_row["conversations"]
-        self.assertEqual(convs[1]["value"], "Customer question.")
-        self.assertEqual(convs[2]["value"], "Agent resolved it.")
-        self.assertFalse(convs[1]["value"].lstrip().startswith("{"))
+        convs = sharegpt_row["messages"]
+        self.assertEqual(convs[1]["content"], "Customer question.")
+        self.assertEqual(convs[2]["content"], "Agent resolved it.")
+        self.assertFalse(convs[1]["content"].lstrip().startswith("{"))
 
     def test_comment_idx_on_sharegpt_row(self) -> None:
         _, sharegpt_row, _, _, _ = self._run_ticket(_ticket_rec(), gold_idx=1)

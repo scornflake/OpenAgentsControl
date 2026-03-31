@@ -1,36 +1,15 @@
-"""Build ShareGPT-format conversation rows from normalized tickets (Phase 2).
+"""Build ChatML (OpenAI chat) rows from normalized tickets (Phase 2).
 
-ShareGPT format used by Unsloth / LLaMA-Factory / Axolotl training pipelines::
+Each row has a ``messages`` array of ``{"role", "content"}`` turns (system / user / assistant)
+plus ticket metadata used by later stages.
 
-    {
-        "conversations": [
-            {"from": "system",  "value": "...system prompt..."},
-            {"from": "human",   "value": "...user turn..."},
-            {"from": "gpt",     "value": "...assistant turn..."}
-        ],
-        "ticket_id": 123,
-        "comment_idx": 1,
-        "answered": true,
-        "suppressed": false,
-        "gold_from_role": "agent",
-        "question_quality": "high",
-        "question_quality_confidence": "high"
-    }
+**multi-turn**
+    First user turn: normalized ``comment[0]`` (subject included). Prior comments are
+    interleaved as user/assistant by author role. Final turn is the gold comment:
+    **assistant** when ``gold_from_role == "agent"``, **user** when gold is a customer comment.
 
-Approach semantics
-------------------
-**multi-turn** (replaces old approach C):
-    - First human turn: normalized ``comment[0]`` text (includes prepended subject).
-    - Subsequent turns: prior comments interleaved as human/gpt based on author role.
-    - Final turn: normalized gold comment — **gpt** if gold author is staff, **human** if gold is a customer resolution.
-
-**summarize** (replaces old approach D):
-    - Single human turn: ``ticket_summary`` from the gold-selection JSON (customer voice).
-    - Single gpt turn: ``comments_summary`` from the gold-selection JSON.
-    - No prior-comment turns; no separate summarize LLM step.
-
-Both formats include top-level ``comment_idx``, ``answered``, ``suppressed``, ``gold_from_role``,
-``question_quality``, and ``question_quality_confidence`` — used by Phase 3+ for filtering.
+**summarize**
+    One user turn (``ticket_summary``) and one assistant turn (``comments_summary``).
 """
 
 from __future__ import annotations
@@ -44,8 +23,7 @@ from training.ingest.normalize import NormalizedTicket
 # Public type aliases
 # ---------------------------------------------------------------------------
 
-ConversationTurn = dict[str, str]  # {"from": "human"|"gpt"|"system", "value": str}
-ShareGPTRow = dict[str, Any]
+ChatMLRow = dict[str, Any]
 GoldFromRole = Literal["agent", "customer"]
 
 
@@ -54,8 +32,8 @@ GoldFromRole = Literal["agent", "customer"]
 # ---------------------------------------------------------------------------
 
 
-def _make_turn(from_: str, value: str) -> ConversationTurn:
-    return {"from": from_, "value": value.strip()}
+def _msg(role: Literal["system", "user", "assistant"], content: str) -> dict[str, str]:
+    return {"role": role, "content": content.strip()}
 
 
 # ---------------------------------------------------------------------------
@@ -74,46 +52,33 @@ def build_multi_turn_row(
     gold_from_role: GoldFromRole,
     question_quality: str,
     question_quality_confidence: str,
-) -> ShareGPTRow | None:
-    """Build a ShareGPT row for the ``multi-turn`` approach.
-
-    The first human turn is ``comment[0]`` (normalized, with subject already
-    prepended by the Phase 1 normalizer).  Prior comments (indices 1 …
-    gold_comment_index - 1) are added as human/gpt turns based on whether the
-    author is an agent.  The final turn is the gold comment: **gpt** when
-    ``gold_from_role == "agent"``, **human** when the gold is a customer comment.
-
-    Returns ``None`` if the normalized ticket has no comments or if the gold
-    comment index is out of range.
-    """
+) -> ChatMLRow | None:
+    """Build a ChatML row for the ``multi-turn`` approach."""
     comments = normalized_ticket.comments
     if not comments:
         return None
     if gold_comment_index not in range(len(comments)):
         return None
 
-    turns: list[ConversationTurn] = [_make_turn("system", system_prompt)]
+    messages: list[dict[str, str]] = [_msg("system", system_prompt)]
 
-    # First human turn — normalized comment[0] (includes subject prefix)
     c0 = comments[0]
-    turns.append(_make_turn("human", c0.text))
+    messages.append(_msg("user", c0.text))
 
-    # Interleaved prior comments: indices 1 … gold_comment_index - 1
     for i in range(1, gold_comment_index):
         if i >= len(comments):
             break
         c = comments[i]
-        role = "gpt" if i in agent_comment_indices else "human"
+        role = "assistant" if i in agent_comment_indices else "user"
         if c.text.strip():
-            turns.append(_make_turn(role, c.text))
+            messages.append(_msg(role, c.text))
 
-    # Final turn: gold comment (assistant target only when staff wrote it)
     gold_nc = comments[gold_comment_index]
-    final_from: str = "gpt" if gold_from_role == "agent" else "human"
-    turns.append(_make_turn(final_from, gold_nc.text))
+    final_role: Literal["user", "assistant"] = "assistant" if gold_from_role == "agent" else "user"
+    messages.append(_msg(final_role, gold_nc.text))
 
     return _assemble_row(
-        turns=turns,
+        messages=messages,
         ticket_id=normalized_ticket.ticket_id,
         comment_idx=gold_comment_index,
         answered=answered,
@@ -141,25 +106,19 @@ def build_summarize_row(
     gold_from_role: GoldFromRole,
     question_quality: str,
     question_quality_confidence: str,
-) -> ShareGPTRow | None:
-    """Build a ShareGPT row for the ``summarize`` approach.
-
-    Single human turn (selection ``ticket_summary``) → single gpt turn
-    (selection ``comments_summary``).
-
-    Returns ``None`` if either summary is empty.
-    """
+) -> ChatMLRow | None:
+    """Build a ChatML row for the ``summarize`` approach."""
     if not question_summary.strip() or not answer_summary.strip():
         return None
 
-    turns: list[ConversationTurn] = [
-        _make_turn("system", system_prompt),
-        _make_turn("human", question_summary),
-        _make_turn("gpt", answer_summary),
+    messages: list[dict[str, str]] = [
+        _msg("system", system_prompt),
+        _msg("user", question_summary),
+        _msg("assistant", answer_summary),
     ]
 
     return _assemble_row(
-        turns=turns,
+        messages=messages,
         ticket_id=ticket_id,
         comment_idx=comment_idx,
         answered=answered,
@@ -177,7 +136,7 @@ def build_summarize_row(
 
 def _assemble_row(
     *,
-    turns: list[ConversationTurn],
+    messages: list[dict[str, str]],
     ticket_id: int | str | None,
     comment_idx: int,
     answered: bool,
@@ -185,9 +144,9 @@ def _assemble_row(
     gold_from_role: GoldFromRole,
     question_quality: str,
     question_quality_confidence: str,
-) -> ShareGPTRow:
-    row: ShareGPTRow = {
-        "conversations": turns,
+) -> ChatMLRow:
+    row: ChatMLRow = {
+        "messages": messages,
         "ticket_id": ticket_id,
         "comment_idx": comment_idx,
         "answered": answered,
@@ -208,22 +167,25 @@ VALID_CONFIDENCE_VALUES: frozenset[str] = frozenset({"high", "low"})
 VALID_GOLD_FROM_ROLE: frozenset[str] = frozenset({"agent", "customer"})
 
 
-def validate_sharegpt_row(row: dict[str, Any]) -> list[str]:
+def validate_chatml_row(row: dict[str, Any]) -> list[str]:
     """Return a list of validation error strings (empty = valid)."""
     errors: list[str] = []
 
-    convs = row.get("conversations")
-    if not isinstance(convs, list) or not convs:
-        errors.append("conversations must be a non-empty list")
+    msgs = row.get("messages")
+    if not isinstance(msgs, list) or not msgs:
+        errors.append("messages must be a non-empty list")
     else:
-        for i, turn in enumerate(convs):
-            if not isinstance(turn, dict):
-                errors.append(f"conversations[{i}] must be a dict")
+        for i, m in enumerate(msgs):
+            if not isinstance(m, dict):
+                errors.append(f"messages[{i}] must be a dict")
                 continue
-            if turn.get("from") not in ("system", "human", "gpt"):
-                errors.append(f"conversations[{i}].from must be system|human|gpt")
-            if not isinstance(turn.get("value"), str):
-                errors.append(f"conversations[{i}].value must be a string")
+            if m.get("role") not in ("system", "user", "assistant"):
+                errors.append(f"messages[{i}].role must be system|user|assistant")
+            c = m.get("content")
+            if not isinstance(c, str):
+                errors.append(f"messages[{i}].content must be a string")
+        if msgs and isinstance(msgs[0], dict) and msgs[0].get("role") != "system":
+            errors.append("messages[0].role must be system")
 
     if not isinstance(row.get("answered"), bool):
         errors.append("answered must be a boolean")

@@ -52,7 +52,7 @@ from training.data.dataset_config import (
 from training.data.providers import StructuredOutputKind, get_provider
 from training.data.select_answer_schema import parse_select_answer_json
 from training.ingest.llm_steps import run_quality_grading
-from training.ingest.sharegpt import GoldFromRole, build_multi_turn_row, build_summarize_row
+from training.ingest.chatml import GoldFromRole, build_multi_turn_row, build_summarize_row
 from training.zendesk.authors_config import load_author_map
 
 # ---------------------------------------------------------------------------

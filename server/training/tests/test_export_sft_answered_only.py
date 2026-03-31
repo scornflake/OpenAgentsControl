@@ -10,7 +10,7 @@ from pathlib import Path
 from training.data.export_sft import run_export_sft
 
 
-def _minimal_dataset(root: Path, sharegpt_row: dict) -> tuple[Path, Path]:
+def _minimal_dataset(root: Path, chatml_row: dict) -> tuple[Path, Path]:
     ds = root / "dataset"
     ds.mkdir(parents=True)
     (ds / "configuration.yaml").write_text(
@@ -44,7 +44,7 @@ def _minimal_dataset(root: Path, sharegpt_row: dict) -> tuple[Path, Path]:
         "comments": [{"author_id": 2, "body": "c0", "public": True}],
     }
     (root / "tickets.ndjson").write_text(json.dumps(rec) + "\n", encoding="utf-8")
-    (ds / "sharegpt.jsonl").write_text(json.dumps(sharegpt_row) + "\n", encoding="utf-8")
+    (ds / "sharegpt.jsonl").write_text(json.dumps(chatml_row) + "\n", encoding="utf-8")
     sft = root / "sft_export.yaml"
     sft.write_text("schema_version: 1\nsystem_prompt: sys\n", encoding="utf-8")
     return ds, sft
@@ -53,10 +53,10 @@ def _minimal_dataset(root: Path, sharegpt_row: dict) -> tuple[Path, Path]:
 class TestTrainableOnly(unittest.TestCase):
     def test_trainable_only_excludes_unanswered(self) -> None:
         row = {
-            "conversations": [
-                {"from": "system", "value": "sys"},
-                {"from": "human", "value": "h"},
-                {"from": "gpt", "value": "g"},
+            "messages": [
+                {"role": "system", "content": "sys"},
+                {"role": "user", "content": "h"},
+                {"role": "assistant", "content": "g"},
             ],
             "ticket_id": 2001,
             "comment_idx": 0,
@@ -88,10 +88,10 @@ class TestTrainableOnly(unittest.TestCase):
 
     def test_trainable_only_includes_answered_unsuppressed(self) -> None:
         row = {
-            "conversations": [
-                {"from": "system", "value": "sys"},
-                {"from": "human", "value": "h"},
-                {"from": "gpt", "value": "g"},
+            "messages": [
+                {"role": "system", "content": "sys"},
+                {"role": "user", "content": "h"},
+                {"role": "assistant", "content": "g"},
             ],
             "ticket_id": 2001,
             "comment_idx": 0,

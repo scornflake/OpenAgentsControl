@@ -30,10 +30,10 @@ class TestQualityMeetsFloor(unittest.TestCase):
 class TestValidateExportSharegptRow(unittest.TestCase):
     def test_valid_row(self) -> None:
         row = {
-            "conversations": [
-                {"from": "system", "value": "s"},
-                {"from": "human", "value": "h"},
-                {"from": "gpt", "value": "g"},
+            "messages": [
+                {"role": "system", "content": "s"},
+                {"role": "user", "content": "h"},
+                {"role": "assistant", "content": "g"},
             ],
             "ticket_id": 1,
             "comment_idx": 0,
@@ -47,8 +47,14 @@ class TestValidateExportSharegptRow(unittest.TestCase):
 
     def test_missing_ticket_id(self) -> None:
         row = {
-            "conversations": [{"from": "system", "value": "s"}],
+            "messages": [
+                {"role": "system", "content": "s"},
+                {"role": "user", "content": "h"},
+                {"role": "assistant", "content": "g"},
+            ],
             "answered": True,
+            "suppressed": False,
+            "gold_from_role": "agent",
             "question_quality": "high",
             "question_quality_confidence": "high",
         }

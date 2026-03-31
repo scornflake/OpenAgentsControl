@@ -1,4 +1,4 @@
-"""Tests for SFT export (ShareGPT → HF messages), temporal split, as-of parsing."""
+"""Tests for SFT export (dataset JSONL → HF messages), temporal split, as-of parsing."""
 
 from __future__ import annotations
 
@@ -17,23 +17,23 @@ from training.data.export_sft import (
 )
 
 
-def _sharegpt_line(
+def _chatml_line(
     *,
     ticket_id: int,
     comment_idx: int,
     answered: bool,
     question_quality: str,
     system: str,
-    human: str,
-    gpt: str,
+    user: str,
+    assistant: str,
     suppressed: bool = False,
     gold_from_role: str = "agent",
 ) -> dict:
     return {
-        "conversations": [
-            {"from": "system", "value": system},
-            {"from": "human", "value": human},
-            {"from": "gpt", "value": gpt},
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+            {"role": "assistant", "content": assistant},
         ],
         "ticket_id": ticket_id,
         "comment_idx": comment_idx,
@@ -55,26 +55,26 @@ class TestExportSft(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             dataset_dir, sft_cfg = self._write_minimal_fixture(root)
-            # Replace sharegpt with one high + one low quality row (same as 1001/1002 content).
+            # Replace dataset JSONL with one high + one low quality row (same as 1001/1002 content).
             sys_txt = "test system prompt"
             sg = [
-                _sharegpt_line(
+                _chatml_line(
                     ticket_id=1001,
                     comment_idx=1,
                     answered=True,
                     question_quality="low",
                     system=sys_txt,
-                    human="customer",
-                    gpt="low tier",
+                    user="customer",
+                    assistant="low tier",
                 ),
-                _sharegpt_line(
+                _chatml_line(
                     ticket_id=1002,
                     comment_idx=1,
                     answered=True,
                     question_quality="high",
                     system=sys_txt,
-                    human="customer",
-                    gpt="agent reply",
+                    user="customer",
+                    assistant="agent reply",
                 ),
             ]
             with (dataset_dir / "sharegpt.jsonl").open("w", encoding="utf-8") as fh:
@@ -185,23 +185,23 @@ class TestExportSft(unittest.TestCase):
 
         sys_txt = "test system prompt"
         sg = [
-            _sharegpt_line(
+            _chatml_line(
                 ticket_id=1001,
                 comment_idx=1,
                 answered=True,
                 question_quality="high",
                 system=sys_txt,
-                human="customer",
-                gpt="",
+                user="customer",
+                assistant="",
             ),
-            _sharegpt_line(
+            _chatml_line(
                 ticket_id=1002,
                 comment_idx=1,
                 answered=True,
                 question_quality="high",
                 system=sys_txt,
-                human="customer",
-                gpt="agent reply",
+                user="customer",
+                assistant="agent reply",
             ),
         ]
         with (dataset_dir / "sharegpt.jsonl").open("w", encoding="utf-8") as fh:
@@ -330,14 +330,14 @@ class TestExportSft(unittest.TestCase):
                 fh.write(json.dumps(ticket_3, ensure_ascii=False) + "\n")
 
             sys_txt = "test system prompt"
-            sg = _sharegpt_line(
+            sg = _chatml_line(
                 ticket_id=1003,
                 comment_idx=0,
                 answered=True,
                 question_quality="high",
                 system=sys_txt,
-                human="first_turn_body",
-                gpt="first_turn_body",
+                user="first_turn_body",
+                assistant="first_turn_body",
             )
             with (dataset_dir / "sharegpt.jsonl").open("w", encoding="utf-8") as fh:
                 fh.write(json.dumps(sg, ensure_ascii=False) + "\n")

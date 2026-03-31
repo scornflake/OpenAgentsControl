@@ -1,4 +1,4 @@
-"""Compare two processed datasets (audit JSONL metrics + sharegpt token estimates) and render an HTML diff report."""
+"""Compare two processed datasets (audit JSONL metrics + ChatML token estimates) and render an HTML diff report."""
 
 from __future__ import annotations
 
@@ -25,12 +25,11 @@ from training.data.date_window import (
 from training.data.export_sft import _index_tickets, _load_yaml_mapping
 from training.data.sharegpt_sft_export import (
     MinQuality,
-    apply_platinum_to_conversations,
+    apply_platinum_to_messages,
     dedupe_sharegpt_by_ticket_id,
     load_sharegpt_rows,
     quality_meets_floor,
     sft_supervision_content,
-    sharegpt_conversations_to_hf_messages,
     validate_export_sharegpt_row,
 )
 from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
@@ -119,13 +118,13 @@ def _final_messages_for_sharegpt_row(
         return None
     if is_platinum_excluded(platinum, tid):
         return None
-    conv = copy.deepcopy(row["conversations"])
+    msgs = copy.deepcopy(row["messages"])
     pr = platinum.get(tid)
     if pr is not None and not pr.excluded:
         ideal = getattr(pr, "ideal_response", None)
         if isinstance(ideal, str) and ideal.strip():
-            apply_platinum_to_conversations(conv, ideal)
-    return sharegpt_conversations_to_hf_messages(conv)
+            apply_platinum_to_messages(msgs, ideal)
+    return msgs
 
 
 def _collect_candidate_generic_rows_for_tokens(
@@ -224,7 +223,7 @@ def _collect_candidate_generic_rows_for_tokens(
     for row in sharegpt_rows:
         errs = validate_export_sharegpt_row(row)
         if errs:
-            return [], "", "invalid sharegpt row ticket_id=%r: %s" % (row.get("ticket_id"), "; ".join(errs))
+            return [], "", "invalid chatml row ticket_id=%r: %s" % (row.get("ticket_id"), "; ".join(errs))
 
         tid = row["ticket_id"]
         rec = ticket_index.get(tid)

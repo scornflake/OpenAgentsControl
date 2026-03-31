@@ -27,12 +27,11 @@ from training.data.date_window import (
 )
 from training.data.sharegpt_sft_export import (
     MinQuality,
-    apply_platinum_to_conversations,
+    apply_platinum_to_messages,
     dedupe_sharegpt_by_ticket_id,
     load_sharegpt_rows,
     quality_meets_floor,
     sft_supervision_content,
-    sharegpt_conversations_to_hf_messages,
     validate_export_sharegpt_row,
 )
 from training.data.split_ndjson import assign_split
@@ -96,9 +95,9 @@ def _index_tickets(ndjson_path: Path) -> dict[int, dict[str, Any]]:
 
 
 def _apply_platinum_assistant_target(
-    ex: dict[str, Any], platinum: dict[int, Any], *, conversations: list[dict[str, Any]]
+    ex: dict[str, Any], platinum: dict[int, Any], *, messages: list[dict[str, Any]]
 ) -> bool:
-    """If ``ticket_id`` has a platinum row with ideal_response, set last gpt turn + messages. Returns True if applied."""
+    """If ``ticket_id`` has a platinum row with ideal_response, set last assistant turn. Returns True if applied."""
     ex.pop("__platinum_applied__", None)
     tid = ex.get("ticket_id")
     if not isinstance(tid, int) or not platinum:
@@ -109,8 +108,8 @@ def _apply_platinum_assistant_target(
     ideal = getattr(pr, "ideal_response", None)
     if not isinstance(ideal, str):
         return False
-    apply_platinum_to_conversations(conversations, ideal)
-    ex["messages"] = sharegpt_conversations_to_hf_messages(conversations)
+    apply_platinum_to_messages(messages, ideal)
+    ex["messages"] = messages
     ex["__platinum_applied__"] = True
     return True
 
@@ -165,9 +164,9 @@ def assign_temporal_split(
 def _build_training_record(
     *,
     row: dict[str, Any],
-    conversations_work: list[dict[str, Any]],
+    messages_work: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    msgs = sharegpt_conversations_to_hf_messages(conversations_work)
+    msgs = copy.deepcopy(messages_work)
     rec: dict[str, Any] = {
         "messages": msgs,
         "ticket_id": row["ticket_id"],
@@ -264,7 +263,7 @@ def run_export_sft(
         errs = validate_export_sharegpt_row(row)
         if errs:
             print(
-                f"export-sft: invalid sharegpt row ticket_id={row.get('ticket_id')!r}: "
+                f"export-sft: invalid chatml row ticket_id={row.get('ticket_id')!r}: "
                 + "; ".join(errs),
                 file=sys.stderr,
             )
@@ -298,18 +297,18 @@ def run_export_sft(
                 skipped_as_of += 1
                 continue
 
-        conversations_work = copy.deepcopy(row["conversations"])
-        ex = _build_training_record(row=row, conversations_work=conversations_work)
+        messages_work = copy.deepcopy(row["messages"])
+        ex = _build_training_record(row=row, messages_work=messages_work)
 
         if is_platinum_excluded(platinum, ex.get("ticket_id")):
             skipped_platinum_excluded += 1
-            conv_ex = copy.deepcopy(row["conversations"])
-            ex_side = _build_training_record(row=row, conversations_work=conv_ex)
+            conv_ex = copy.deepcopy(row["messages"])
+            ex_side = _build_training_record(row=row, messages_work=conv_ex)
             clean_ex = {k: v for k, v in ex_side.items() if not k.startswith("__")}
             excluded_rows.append(clean_ex)
             continue
 
-        _apply_platinum_assistant_target(ex, platinum, conversations=conversations_work)
+        _apply_platinum_assistant_target(ex, platinum, messages=messages_work)
 
         msgs_list = ex.get("messages", [])
         if (

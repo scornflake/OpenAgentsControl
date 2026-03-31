@@ -64,8 +64,8 @@ class FilterOversizedTests(unittest.TestCase):
             )
             sg = ds / "sharegpt.jsonl"
             sg.write_text(
-                json.dumps({"ticket_id": 1, "conversations": []}, ensure_ascii=False) + "\n"
-                + json.dumps({"ticket_id": 2, "conversations": []}, ensure_ascii=False) + "\n",
+                json.dumps({"ticket_id": 1, "messages": []}, ensure_ascii=False) + "\n"
+                + json.dumps({"ticket_id": 2, "messages": []}, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
 

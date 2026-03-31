@@ -27,7 +27,7 @@ def _cfg_block() -> str:
 
 
 class TestExportSftIntegration(unittest.TestCase):
-    def test_invalid_sharegpt_row_fails_fast(self) -> None:
+    def test_invalid_dataset_row_fails_fast(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             ds = root / "dataset"
@@ -38,9 +38,16 @@ class TestExportSftIntegration(unittest.TestCase):
             (root / "agent_ids.yaml").write_text("authors:\n  1: A\n", encoding="utf-8")
 
             bad = {
-                "conversations": [{"from": "system", "value": "x"}],
+                "messages": [
+                    {"role": "system", "content": "x"},
+                    {"role": "user", "content": "u"},
+                    {"role": "assistant", "content": "a"},
+                ],
                 "ticket_id": 1,
                 "answered": "not-a-bool",
+                "suppressed": False,
+                "gold_from_role": "agent",
+                "comment_idx": 0,
                 "question_quality": "high",
                 "question_quality_confidence": "high",
             }
@@ -105,10 +112,10 @@ class TestExportSftIntegration(unittest.TestCase):
                     )
                 )
                 row = {
-                    "conversations": [
-                        {"from": "system", "value": "sys"},
-                        {"from": "human", "value": "h"},
-                        {"from": "gpt", "value": "g"},
+                    "messages": [
+                        {"role": "system", "content": "sys"},
+                        {"role": "user", "content": "h"},
+                        {"role": "assistant", "content": "g"},
                     ],
                     "ticket_id": tid,
                     "comment_idx": 0,

@@ -168,10 +168,10 @@ agent_ids_config: {authors_path}
                 }
                 _write_answers(d / "stage_2_audit.jsonl", [row])
                 sg = {
-                    "conversations": [
-                        {"from": "system", "value": "You are helpful."},
-                        {"from": "human", "value": "Customer question"},
-                        {"from": "gpt", "value": "Agent reply for training target."},
+                    "messages": [
+                        {"role": "system", "content": "You are helpful."},
+                        {"role": "user", "content": "Customer question"},
+                        {"role": "assistant", "content": "Agent reply for training target."},
                     ],
                     "ticket_id": 4242,
                     "comment_idx": 1,

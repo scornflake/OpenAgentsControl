@@ -1,14 +1,14 @@
-"""ShareGPT → SFT split/export helpers (Phase 4: filter/split only; no HTML/body stripping).
+"""SFT split/export helpers (Phase 4: filter/split only; no HTML/body stripping).
 
-Ingest builds ``conversations`` (system/human/gpt); this module maps them to HF ``messages``
-(role/content) for training. That mapping is structural only — not normalizer/body_strip.
+Ingest builds ChatML ``messages`` (system/user/assistant). Legacy ``sharegpt_conversations_to_hf_messages``
+remains for tests and any remaining conversation-shaped fixtures.
 """
 
 from __future__ import annotations
 
 from typing import Any, Literal
 
-from training.ingest.sharegpt import validate_sharegpt_row
+from training.ingest.chatml import validate_chatml_row
 
 MinQuality = Literal["high", "med", "low"]
 
@@ -24,8 +24,8 @@ def quality_meets_floor(question_quality: str, floor: MinQuality) -> bool:
 
 
 def validate_export_sharegpt_row(row: dict[str, Any]) -> list[str]:
-    """Validate a ShareGPT JSONL row for export-sft (strict ``ticket_id``)."""
-    errs = validate_sharegpt_row(row)
+    """Validate a dataset JSONL row for export-sft (strict ``ticket_id``)."""
+    errs = validate_chatml_row(row)
     tid = row.get("ticket_id")
     if not isinstance(tid, int):
         errs.append("ticket_id must be an int")
@@ -80,6 +80,17 @@ def apply_platinum_to_conversations(conversations: list[dict[str, Any]], ideal: 
         t = conversations[i]
         if isinstance(t, dict) and t.get("from") == "gpt":
             t["value"] = ideal_stripped
+            return True
+    return False
+
+
+def apply_platinum_to_messages(messages: list[dict[str, Any]], ideal: str) -> bool:
+    """Set the last assistant turn's ``content`` to *ideal* (stripped). Returns True if updated."""
+    ideal_stripped = ideal.strip()
+    for i in range(len(messages) - 1, -1, -1):
+        m = messages[i]
+        if isinstance(m, dict) and m.get("role") == "assistant":
+            m["content"] = ideal_stripped
             return True
     return False
 

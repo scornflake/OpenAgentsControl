@@ -13,6 +13,7 @@ class _DirectTokenizer:
         tokenize: bool = False,
         add_generation_prompt: bool = False,
         enable_thinking: bool = False,
+        chat_template_kwargs: dict[str, bool] | None = None,
     ) -> str:
         suffix = "|thinking" if enable_thinking else "|plain"
         return "".join(str(m.get("content", "")) for m in messages) + suffix

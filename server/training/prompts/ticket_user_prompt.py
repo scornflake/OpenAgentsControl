@@ -3,7 +3,7 @@
 Rows from **export-sft** on **ChatML** pipeline data embed HF ``messages`` directly; use
 :func:`messages_for_sft_row` to prefer those. When a row has no non-empty ``messages`` list,
 :func:`build_messages_from_generic_row` builds chat turns from generic ticket fields
-(**multi-turn** / **C** — thread via ``prior_comments``; **summarize** / **D** — summary-conditioned).
+(**multi-turn** — thread via ``prior_comments``; **summarize** — summary-conditioned).
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def _one_comment_body_text(item: dict[str, Any]) -> str:
     return body.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def build_messages_approach_c(row: dict[str, Any]) -> list[dict[str, str]]:
+def build_messages_multi_turn(row: dict[str, Any]) -> list[dict[str, str]]:
     """Multi-turn: ticket header as first user turn, then each prior comment body only (user/assistant from role)."""
     system_prompt = row.get("system_prompt")
     if not isinstance(system_prompt, str) or not system_prompt.strip():
@@ -45,7 +45,7 @@ def build_messages_approach_c(row: dict[str, Any]) -> list[dict[str, str]]:
         raise ValueError("missing ticket")
     prior = row.get("prior_comments")
     if not isinstance(prior, list):
-        raise ValueError("missing prior_comments for approach C")
+        raise ValueError("missing prior_comments for multi-turn")
     assistant_target = row.get("assistant_target")
     if not isinstance(assistant_target, str) or not assistant_target.strip():
         raise ValueError("missing assistant_target")
@@ -67,8 +67,8 @@ def build_messages_approach_c(row: dict[str, Any]) -> list[dict[str, str]]:
     return msgs
 
 
-def build_messages_approach_d(row: dict[str, Any]) -> list[dict[str, str]]:
-    """Summary-conditioned multi-turn: subject/tags as first user, problem summary as second user."""
+def build_messages_summarize(row: dict[str, Any]) -> list[dict[str, str]]:
+    """Summarize: subject/tags as first user, problem summary as second user."""
     system_prompt = row.get("system_prompt")
     if not isinstance(system_prompt, str) or not system_prompt.strip():
         raise ValueError("missing system_prompt")
@@ -77,7 +77,7 @@ def build_messages_approach_d(row: dict[str, Any]) -> list[dict[str, str]]:
         raise ValueError("missing ticket")
     ts = row.get("ticket_summary")
     if not isinstance(ts, str):
-        raise ValueError("missing ticket_summary for approach D")
+        raise ValueError("missing ticket_summary for summarize")
     assistant_target = row.get("assistant_target")
     if not isinstance(assistant_target, str) or not assistant_target.strip():
         raise ValueError("missing assistant_target")
@@ -144,10 +144,8 @@ def messages_for_sft_row(row: dict[str, Any], *, approach: str) -> list[dict[str
 
 def build_messages_from_generic_row(row: dict[str, Any], *, approach: str) -> list[dict[str, str]]:
     """Build chat ``messages`` from a generic (non–embedded-messages) Stage-5 row."""
-    if approach in ("multi-turn", "C"):
-        return build_messages_approach_c(row)
-    if approach in ("summarize", "D"):
-        return build_messages_approach_d(row)
-    raise ValueError(
-        f"invalid approach: {approach!r} (expected multi-turn, summarize, or legacy C/D aliases)"
-    )
+    if approach == "multi-turn":
+        return build_messages_multi_turn(row)
+    if approach == "summarize":
+        return build_messages_summarize(row)
+    raise ValueError(f"invalid approach: {approach!r} (expected multi-turn or summarize)")

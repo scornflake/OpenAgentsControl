@@ -29,7 +29,7 @@ class TestGenericSftPrompting(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_messages_from_generic_row({"ticket": {}}, approach="legacy-A")
 
-    def test_build_messages_from_generic_row_approach_c(self) -> None:
+    def test_build_messages_from_generic_row_multi_turn(self) -> None:
         row = {
             "system_prompt": "System prompt",
             "ticket": {
@@ -43,7 +43,7 @@ class TestGenericSftPrompting(unittest.TestCase):
             "ticket_summary": "unused",
             "assistant_target": "Gold reply",
         }
-        msgs = build_messages_from_generic_row(row, approach="C")
+        msgs = build_messages_from_generic_row(row, approach="multi-turn")
         self.assertEqual(len(msgs), 4)
         self.assertEqual(msgs[0]["role"], "system")
         self.assertEqual(msgs[1]["role"], "user")
@@ -55,19 +55,7 @@ class TestGenericSftPrompting(unittest.TestCase):
         self.assertEqual(msgs[3]["role"], "assistant")
         self.assertEqual(msgs[3]["content"], "Gold reply")
 
-    def test_multi_turn_alias_matches_c(self) -> None:
-        row = {
-            "system_prompt": "System prompt",
-            "ticket": {"subject": "S", "tags": [], "description": ""},
-            "prior_comments": [],
-            "ticket_summary": "",
-            "assistant_target": "x",
-        }
-        a = build_messages_from_generic_row(row, approach="multi-turn")
-        b = build_messages_from_generic_row(row, approach="C")
-        self.assertEqual(a, b)
-
-    def test_build_messages_from_generic_row_approach_d(self) -> None:
+    def test_build_messages_from_generic_row_summarize(self) -> None:
         row = {
             "system_prompt": "System prompt",
             "ticket": {"subject": "S", "tags": [], "description": ""},
@@ -75,7 +63,7 @@ class TestGenericSftPrompting(unittest.TestCase):
             "ticket_summary": "Summary text here.",
             "assistant_target": "Final",
         }
-        msgs = build_messages_from_generic_row(row, approach="D")
+        msgs = build_messages_from_generic_row(row, approach="summarize")
         self.assertEqual(len(msgs), 4)
         self.assertEqual(msgs[0]["role"], "system")
         self.assertEqual(msgs[1]["role"], "user")
@@ -93,7 +81,7 @@ class TestGenericSftPrompting(unittest.TestCase):
             "ticket_summary": "",
             "assistant_target": "Gold",
         }
-        msgs = build_messages_from_generic_row(row, approach="C")
+        msgs = build_messages_from_generic_row(row, approach="multi-turn")
         tp = ticket_prompt_text_from_messages(msgs)
         self.assertIn("Subject: Subj", tp)
         self.assertIn("Hi", tp)
@@ -108,7 +96,7 @@ class TestGenericSftPrompting(unittest.TestCase):
         )
         self.assertTrue(all(x.get("role") != "assistant" for x in m))
 
-    def test_messages_for_inference_approach_c_opening_only(self) -> None:
+    def test_messages_for_inference_multi_turn_opening_only(self) -> None:
         """Mirrors stage 9 web customer_message path: description + empty prior_comments."""
         m = messages_for_inference(
             approach="multi-turn",

@@ -21,11 +21,11 @@ This does not replace live product metrics; it supports **comparing experiments 
 
 ## 2. Stage 10 overview
 
-**Command:** `python -m training.train evaluate --experiment <exp> --endpoint <name> [--judge-endpoint <name>]` or [`server/10-evaluate.zsh`](../../server/10-evaluate.zsh).
+**Command:** `python -m training.train evaluate --experiment <exp> --judge <name>` or [`server/10-evaluate.zsh`](../../server/10-evaluate.zsh). The `--judge` argument is a **named OpenAI-compatible endpoint** in `config/openai_endpoints.yaml` used only for **LLM-as-judge** (not for generation).
 
 **Inputs:**
 
-- Experiment directory under `server/data/experiments/<name>/` with `training_config.yaml` pointing at `dataset_dir`.
+- Experiment directory under `server/data/experiments/<name>/` with `training_config.yaml` pointing at `dataset_dir`, and a **merged HuggingFace export** at `server/data/experiments/<name>/artifacts/merged-hf/` (from **stage 8** — [`8-export-merged.zsh`](../../server/8-export-merged.zsh)). Stage 10 loads this checkpoint for local generation.
 - `dataset_dir/sft/val.jsonl` (required). `dataset_dir/sft/test.jsonl` (optional, via `--include-test`). These splits are produced by **export-sft** from **`chatml.jsonl`**; each line has HF chat **`messages`** (`role` / `content`). Rows without prebuilt **`messages`** fall back to generic materialization (see `build_messages_from_generic_row` — rare for normal exports).
 
 **What is evaluated:**
@@ -43,10 +43,14 @@ This does not replace live product metrics; it supports **comparing experiments 
 | `generations/<split>/<model>.json` | Generated replies with gold + prompt recorded. |
 | `judgments/<split>.jsonl` | One judgment JSON line per example. |
 | `metrics.json` | ROUGE, BERTScore, and judge counts per split. |
-| `evaluation_manifest.json` | Run metadata (experiment, endpoint, model, config hash, etc.). |
+| `evaluation_manifest.json` | Run metadata (experiment, `merged_hf_dir`, `generation_model`, `judge` endpoint, config hash, etc.). |
 | `evaluation.html` | Human-readable HTML report. |
 
 **Preflight:** Prints a short summary (row counts, platinum overlap) and asks `Continue? [y/N]` unless `--yes` is passed.
+
+**Generation temperature:** Default is **0.2** (mostly deterministic; avoids some greedy-decoding pathologies). Pass **`--temperature 0`** for fully greedy, repeatable decoding. The judge uses its own temperature (`--judge-temperature`, default `0.0`).
+
+**Generation parallelism:** Local merged-HF generation uses a thread pool of at most **2** workers by default (`--generation-parallel`, max **2**). GPU `generate` calls are serialized with a lock so overlapping inference does not corrupt CUDA; extra threads mainly help overlap cache I/O and preparation.
 
 ---
 
@@ -83,7 +87,7 @@ ROUGE-1, ROUGE-2, and ROUGE-L F1 are computed using the `rouge-score` package (p
 BERTScore precision/recall/F1 are computed using the `bert-score` package. The default model is `roberta-large` (~500 MB download on first use). Override with `--bertscore-model`:
 
 ```zsh
-./10-evaluate.zsh data/experiments/MyExp --endpoint gen --bertscore-model distilbert-base-uncased
+./10-evaluate.zsh data/experiments/MyExp --judge openai-4o-mini --bertscore-model distilbert-base-uncased
 ```
 
 BERTScore uses GPU automatically if available.

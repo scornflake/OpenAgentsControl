@@ -16,24 +16,10 @@ from training.train.sft import (
 
 
 class TestResolveWriteChatmlAudit(unittest.TestCase):
-    def test_default_c_on(self) -> None:
-        self.assertTrue(
-            _resolve_write_chatml_audit(
-                approach="C", write_chatml_audit=False, no_write_chatml_audit=False
-            )
-        )
-
     def test_default_multi_turn_on(self) -> None:
         self.assertTrue(
             _resolve_write_chatml_audit(
                 approach="multi-turn", write_chatml_audit=False, no_write_chatml_audit=False
-            )
-        )
-
-    def test_default_d_on(self) -> None:
-        self.assertTrue(
-            _resolve_write_chatml_audit(
-                approach="D", write_chatml_audit=False, no_write_chatml_audit=False
             )
         )
 
@@ -44,10 +30,10 @@ class TestResolveWriteChatmlAudit(unittest.TestCase):
             )
         )
 
-    def test_no_write_overrides_c(self) -> None:
+    def test_no_write_overrides_multi_turn(self) -> None:
         self.assertFalse(
             _resolve_write_chatml_audit(
-                approach="C", write_chatml_audit=False, no_write_chatml_audit=True
+                approach="multi-turn", write_chatml_audit=False, no_write_chatml_audit=True
             )
         )
 

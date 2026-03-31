@@ -12,7 +12,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -21,6 +20,13 @@ from typing import Any
 import yaml
 
 from training.train.experiment_config import ExperimentPromptConfig, load_experiment_prompt_config
+from training.train.hf_inference import (
+    generate_reply_from_messages,
+    hf_generate,
+    load_hf_model_and_tokenizer,
+    load_tokenizer_compat,
+    maybe_strip_thinking_for_display,
+)
 
 
 def _here() -> Path:
@@ -163,40 +169,12 @@ def _run_gguf_chat(gguf_path: Path, extra_llama_args: list[str]) -> None:
 
 _END_MARKER = "###END###"
 
-# Qwen3.x merged chat_template.jinja splits assistant content on these literal tags.
-_THINK_TAG_OPEN = "\u003cthink\u003e"
-_THINK_TAG_CLOSE = "\u003c/think\u003e"
-_THINK_BLOCK_RE = re.compile(
-    re.escape(_THINK_TAG_OPEN) + r"[\s\S]*?" + re.escape(_THINK_TAG_CLOSE),
-    re.DOTALL,
-)
-
 
 def _append_chat_system_extra(base: str, extra: str) -> str:
     e = extra.strip()
     if not e:
         return base
     return f"{base.rstrip()}\n\n{e}"
-
-
-def _strip_thinking_blocks(text: str) -> str:
-    """Remove well-formed <think>…</think> spans only.
-
-    Unmatched leading <think> with no closing tag leaves the remainder unchanged.
-    Repeat until stable so multiple disjoint blocks are removed.
-    """
-    prev = None
-    out = text
-    while prev != out:
-        prev = out
-        out = _THINK_BLOCK_RE.sub("", out)
-    return out.strip()
-
-
-def _maybe_strip_thinking_for_display(text: str, *, enable_thinking: bool) -> str:
-    if enable_thinking:
-        return text
-    return _strip_thinking_blocks(text)
 
 
 def _read_multiline_input(end_marker: str = _END_MARKER) -> str:
@@ -241,7 +219,7 @@ def _run_hf_chat(
     system_text = _append_chat_system_extra(load_system_prompt(here, manifest), chat_system_message_extra)
 
     print(f"chat: loading {model_dir} …", file=sys.stderr)
-    tok = _load_tokenizer_compat(model_dir)
+    tok = load_tokenizer_compat(model_dir)
     try:
         model = AutoModelForCausalLM.from_pretrained(
             str(model_dir),
@@ -327,7 +305,7 @@ def _run_hf_chat(
             dev = next(model.parameters()).device
             inputs = {k: v.to(dev) for k, v in inputs.items()}
             prompt_len = inputs["input_ids"].shape[1]
-            out_ids = _hf_generate(
+            out_ids = hf_generate(
                 model,
                 tok,
                 inputs,
@@ -337,7 +315,7 @@ def _run_hf_chat(
                 top_p=None,
             )
             new_tokens = out_ids[0, prompt_len:]
-            reply = _maybe_strip_thinking_for_display(
+            reply = maybe_strip_thinking_for_display(
                 tok.decode(new_tokens, skip_special_tokens=True).strip(),
                 enable_thinking=enable_thinking,
             )
@@ -375,7 +353,7 @@ def _run_hf_chat(
             dev = next(model.parameters()).device
             inputs = {k: v.to(dev) for k, v in inputs.items()}
             prompt_len = inputs["input_ids"].shape[1]
-            out_ids = _hf_generate(
+            out_ids = hf_generate(
                 model,
                 tok,
                 inputs,
@@ -385,7 +363,7 @@ def _run_hf_chat(
                 top_p=None,
             )
             new_tokens = out_ids[0, prompt_len:]
-            reply = _maybe_strip_thinking_for_display(
+            reply = maybe_strip_thinking_for_display(
                 tok.decode(new_tokens, skip_special_tokens=True).strip(),
                 enable_thinking=enable_thinking,
             )
@@ -395,86 +373,6 @@ def _run_hf_chat(
             continue
 
         raise SystemExit(f"chat: unsupported approach {approach!r} (expected multi-turn or summarize)")
-
-
-def _load_hf_model_and_tokenizer(model_dir: Path) -> tuple[Any, Any]:
-    import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
-
-    print(f"chat: loading {model_dir} ...", file=sys.stderr)
-    tok = _load_tokenizer_compat(model_dir, tokenizer_cls=AutoTokenizer)
-    try:
-        model = AutoModelForCausalLM.from_pretrained(
-            str(model_dir),
-            torch_dtype=torch.bfloat16,
-            load_in_4bit=True,
-            device_map="auto",
-            trust_remote_code=True,
-        )
-    except Exception as e:
-        print(f"chat: 4-bit load failed ({e}); trying bfloat16 without quantisation ...", file=sys.stderr)
-        model = AutoModelForCausalLM.from_pretrained(
-            str(model_dir),
-            torch_dtype=torch.bfloat16,
-            device_map="auto",
-            trust_remote_code=True,
-        )
-    if getattr(tok, "pad_token", None) is None:
-        tok.pad_token = tok.eos_token
-    return model, tok
-
-
-def _load_tokenizer_compat(model_dir: Path, *, tokenizer_cls: Any | None = None) -> Any:
-    """Load tokenizer across transformers versions with/without fix_mistral_regex support."""
-    if tokenizer_cls is None:
-        from transformers import AutoTokenizer as tokenizer_cls
-    try:
-        return tokenizer_cls.from_pretrained(
-            str(model_dir),
-            trust_remote_code=True,
-            fix_mistral_regex=True,
-        )
-    except TypeError as e:
-        msg = str(e)
-        if "fix_mistral_regex" in msg and (
-            "multiple values for keyword argument" in msg
-            or "unexpected keyword argument" in msg
-        ):
-            print(
-                "chat: tokenizer backend rejected fix_mistral_regex; retrying without it for compatibility.",
-                file=sys.stderr,
-            )
-            return tokenizer_cls.from_pretrained(
-                str(model_dir),
-                trust_remote_code=True,
-            )
-        raise
-
-
-def _hf_generate(
-    model: Any,
-    tok: Any,
-    inputs: dict[str, Any],
-    *,
-    max_new_tokens: int,
-    temperature: float,
-    repetition_penalty: float,
-    top_p: float | None,
-) -> Any:
-    import torch
-
-    kwargs: dict[str, Any] = {
-        **inputs,
-        "max_new_tokens": max_new_tokens,
-        "do_sample": True,
-        "temperature": temperature,
-        "pad_token_id": tok.pad_token_id,
-        "repetition_penalty": repetition_penalty,
-    }
-    if top_p is not None:
-        kwargs["top_p"] = top_p
-    with torch.inference_mode():
-        return model.generate(**kwargs)
 
 
 def _generate_reply(
@@ -489,7 +387,7 @@ def _generate_reply(
     repetition_penalty: float,
     top_p: float | None,
 ) -> str:
-    return _generate_reply_messages(
+    return generate_reply_from_messages(
         model=model,
         tok=tok,
         messages=[
@@ -520,44 +418,6 @@ def _messages_to_display_text(messages: list[dict[str, str]]) -> str:
     return "\n\n".join(parts)
 
 
-def _generate_reply_messages(
-    *,
-    model: Any,
-    tok: Any,
-    messages: list[dict[str, str]],
-    max_new_tokens: int,
-    temperature: float,
-    enable_thinking: bool,
-    repetition_penalty: float,
-    top_p: float | None,
-) -> str:
-    from training.train.chat_template_compat import apply_chat_template_with_thinking
-
-    prompt = apply_chat_template_with_thinking(
-        tok,
-        messages,
-        tokenize=False,
-        add_generation_prompt=True,
-        enable_thinking=enable_thinking,
-    )
-    inputs = tok(prompt, return_tensors="pt")
-    dev = next(model.parameters()).device
-    inputs = {k: v.to(dev) for k, v in inputs.items()}
-    prompt_len = inputs["input_ids"].shape[1]
-    out_ids = _hf_generate(
-        model,
-        tok,
-        inputs,
-        max_new_tokens=max_new_tokens,
-        temperature=temperature,
-        repetition_penalty=repetition_penalty,
-        top_p=top_p,
-    )
-    new_tokens = out_ids[0, prompt_len:]
-    raw = tok.decode(new_tokens, skip_special_tokens=True).strip()
-    return _maybe_strip_thinking_for_display(raw, enable_thinking=enable_thinking)
-
-
 def _run_hf_web(
     *,
     model_dir: Path,
@@ -581,7 +441,7 @@ def _run_hf_web(
     )
     import uvicorn
 
-    model, tok = _load_hf_model_and_tokenizer(model_dir)
+    model, tok = load_hf_model_and_tokenizer(model_dir, label="chat")
     app = FastAPI(title="support-trainer chat web")
     template_path = Path(__file__).with_name("templates") / "chat_web.html"
     html = template_path.read_text(encoding="utf-8")
@@ -596,6 +456,8 @@ def _run_hf_web(
             fields = ["subject", "customer_message", "user_text_override"]
         elif approach == "summarize":
             fields = ["subject", "summary"]
+            if summarise_endpoint is not None:
+                fields.append("description")
         else:
             raise HTTPException(status_code=500, detail=f"Unsupported approach {approach!r}")
         return {
@@ -645,7 +507,6 @@ def _run_hf_web(
     @app.post("/api/chat")
     def chat(req: dict[str, Any] = Body(default_factory=dict)) -> dict[str, Any]:
         subject = str(req.get("subject") or "")
-        request_text = str(req.get("request") or "")
         summary = str(req.get("summary") or "")
         user_text_override = str(req.get("user_text_override") or "")
         ticket_json = str(req.get("ticket_json") or "")
@@ -702,7 +563,7 @@ def _run_hf_web(
                         status_code=400,
                         detail="Override multi-turn: JSON array of messages or {messages: [...]}.",
                     )
-                reply = _generate_reply_messages(
+                reply = generate_reply_from_messages(
                     model=model,
                     tok=tok,
                     messages=chat_msgs,
@@ -727,7 +588,7 @@ def _run_hf_web(
                     ticket=ticket_o,
                     prior_comments=prior_o,
                 )
-                reply = _generate_reply_messages(
+                reply = generate_reply_from_messages(
                     model=model,
                     tok=tok,
                     messages=chat_msgs,
@@ -759,7 +620,7 @@ def _run_hf_web(
                 ticket=ticket_o,
                 prior_comments=prior_o,
             )
-            reply = _generate_reply_messages(
+            reply = generate_reply_from_messages(
                 model=model,
                 tok=tok,
                 messages=chat_msgs,
@@ -779,7 +640,7 @@ def _run_hf_web(
                 ticket=ticket_stub(subject=subject),
                 ticket_summary=summary,
             )
-            reply = _generate_reply_messages(
+            reply = generate_reply_from_messages(
                 model=model,
                 tok=tok,
                 messages=chat_msgs,

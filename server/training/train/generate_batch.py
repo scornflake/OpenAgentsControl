@@ -38,12 +38,23 @@ import hashlib
 import json
 import os
 import secrets
+import threading
 import time
 from pathlib import Path
 from typing import Any
 
 from training.openai_endpoints import completion_token_limit_kwargs
 from training.platinum_store import default_platinum_path, is_platinum_excluded, load_platinum
+from training.train.hf_inference import generate_reply_from_messages, load_hf_model_and_tokenizer
+
+LOCAL_HF_COMPLETION_TOKENS_PARAM = "local_hf"
+
+# Stage 10 local merged-HF: cap thread pool (single GPU; lock serializes inference).
+MERGED_HF_GENERATION_PARALLEL_DEFAULT = 2
+MERGED_HF_GENERATION_PARALLEL_MAX = 2
+# Match stage 9 web chat defaults (`chat_local._run_hf_web`).
+MERGED_HF_REPETITION_PENALTY_DEFAULT = 1.15
+MERGED_HF_TOP_P_DEFAULT = 0.9
 
 GENERATION_SCHEMA_VERSION = 3
 GENERATION_CACHE_VERSION = 1
@@ -71,8 +82,10 @@ def generation_cache_key(
     max_tokens: int,
     completion_tokens_param: str,
     enable_thinking: bool,
+    repetition_penalty: float | None = None,
+    top_p: float | None = None,
 ) -> str:
-    payload = {
+    payload: dict[str, Any] = {
         "v": GENERATION_CACHE_VERSION,
         "prompt_hash": prompt_hash,
         "model": model,
@@ -81,6 +94,10 @@ def generation_cache_key(
         "ctp": completion_tokens_param,
         "enable_thinking": enable_thinking,
     }
+    if repetition_penalty is not None:
+        payload["repetition_penalty"] = repetition_penalty
+    if top_p is not None:
+        payload["top_p"] = top_p
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
@@ -344,6 +361,210 @@ def run_generate_batch(
     results = [results_by_id[i] for i in sorted(results_by_id.keys())]
 
     safe_name = model.replace("/", "-").replace(":", "-")
+    out_file = output_dir / f"{safe_name}.json"
+    with out_file.open("w", encoding="utf-8") as f:
+        json.dump(results, f, ensure_ascii=False, indent=2)
+
+    print(f"Saved: {out_file}")
+    return out_file
+
+
+def merged_hf_cache_model_id(merged_hf_dir: Path) -> str:
+    """Stable id for generation cache: resolved path + short hash of ``config.json``."""
+    cfg = merged_hf_dir / "config.json"
+    if not cfg.is_file():
+        return str(merged_hf_dir.resolve())
+    digest = hashlib.sha256(cfg.read_bytes()).hexdigest()[:16]
+    return f"{merged_hf_dir.resolve()}#{digest}"
+
+
+def _messages_for_hf_chat(msgs: list[Any]) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    for m in msgs:
+        if not isinstance(m, dict):
+            continue
+        r = m.get("role")
+        c = m.get("content")
+        if not isinstance(r, str):
+            continue
+        if isinstance(c, str):
+            out.append({"role": r, "content": c})
+        elif c is not None:
+            out.append({"role": r, "content": str(c)})
+    return out
+
+
+def run_generate_batch_merged_hf(
+    *,
+    merged_hf_dir: Path,
+    model_name_for_rows: str,
+    test_path: Path,
+    output_dir: Path,
+    max_tokens: int = 1024,
+    temperature: float = 0.2,
+    repetition_penalty: float = MERGED_HF_REPETITION_PENALTY_DEFAULT,
+    top_p: float = MERGED_HF_TOP_P_DEFAULT,
+    dataset_name: str = "",
+    evaluation_id: str = "",
+    progress_label: str = "generate",
+    progress_every: int = 25,
+    platinum_by_ticket: dict[int, Any] | None = None,
+    enable_thinking: bool = False,
+    cache_dir: Path | None = None,
+    parallel: int = MERGED_HF_GENERATION_PARALLEL_DEFAULT,
+) -> Path:
+    """Generate via merged HuggingFace checkpoint (local GPU; optional thread pool, capped at 2)."""
+    merged_hf_dir = merged_hf_dir.resolve()
+    cfg_path = merged_hf_dir / "config.json"
+    if not cfg_path.is_file():
+        raise SystemExit(f"generate-batch (merged-hf): missing {cfg_path}")
+
+    cache_model_id = merged_hf_cache_model_id(merged_hf_dir)
+
+    if parallel < 1:
+        raise SystemExit(f"generate-batch (merged-hf): parallel must be >= 1 (got {parallel})")
+    n_workers = min(int(parallel), MERGED_HF_GENERATION_PARALLEL_MAX)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    test_data: list[dict[str, Any]] = []
+    with test_path.open(encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            test_data.append(json.loads(line))
+
+    print(f"Generating with merged HF {merged_hf_dir} ({model_name_for_rows}) ...")
+    started = time.monotonic()
+
+    def _fmt_elapsed() -> str:
+        secs = int(max(0.0, time.monotonic() - started))
+        mm, ss = divmod(secs, 60)
+        hh, mm = divmod(mm, 60)
+        return f"{hh:02d}:{mm:02d}:{ss:02d}"
+
+    model, tok = load_hf_model_and_tokenizer(merged_hf_dir, label="generate-batch")
+    inference_lock = threading.Lock()
+
+    results_by_id: dict[int, dict[str, Any]] = {}
+    total = len(test_data)
+
+    def _generate_one(i: int, example: dict[str, Any]) -> dict[str, Any] | None:
+        current = i + 1
+        if platinum_by_ticket is not None and is_platinum_excluded(platinum_by_ticket, example.get("ticket_id")):
+            return None
+        msgs = example.get("messages")
+        if not isinstance(msgs, list) or not msgs:
+            return None
+        if isinstance(msgs[-1], dict) and msgs[-1].get("role") == "assistant":
+            prompt_messages = msgs[:-1]
+        else:
+            prompt_messages = msgs
+        prompt_messages = [m for m in prompt_messages if isinstance(m, dict)]
+        if not prompt_messages:
+            return None
+        hf_messages = _messages_for_hf_chat(prompt_messages)
+        if not hf_messages:
+            return None
+
+        ticket = eval_ticket_text(example)
+        gold = gold_text(example)
+        gold_source = "sft"
+        tid = example.get("ticket_id")
+        if platinum_by_ticket is not None and isinstance(tid, int):
+            pr = platinum_by_ticket.get(tid)
+            if pr is not None and not getattr(pr, "excluded", False):
+                ideal = getattr(pr, "ideal_response", None)
+                if isinstance(ideal, str):
+                    gold = ideal.strip()
+                    gold_source = "platinum"
+        prompt_text = "\n".join(
+            str(m.get("content", "")) for m in prompt_messages if isinstance(m.get("content"), str)
+        )
+        prompt_hash = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
+
+        if cache_dir is not None:
+            cache_key = generation_cache_key(
+                prompt_hash=prompt_hash,
+                model=cache_model_id,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                completion_tokens_param=LOCAL_HF_COMPLETION_TOKENS_PARAM,
+                enable_thinking=enable_thinking,
+                repetition_penalty=repetition_penalty,
+                top_p=top_p,
+            )
+            cached = read_generation_cache(cache_dir, cache_key)
+            if cached is not None:
+                reply = cached
+            else:
+                with inference_lock:
+                    cached2 = read_generation_cache(cache_dir, cache_key)
+                    if cached2 is not None:
+                        reply = cached2
+                    else:
+                        reply = generate_reply_from_messages(
+                            model=model,
+                            tok=tok,
+                            messages=hf_messages,
+                            max_new_tokens=max_tokens,
+                            temperature=temperature,
+                            enable_thinking=enable_thinking,
+                            repetition_penalty=repetition_penalty,
+                            top_p=top_p,
+                        )
+                        write_generation_cache(cache_dir, cache_key, reply)
+        else:
+            with inference_lock:
+                reply = generate_reply_from_messages(
+                    model=model,
+                    tok=tok,
+                    messages=hf_messages,
+                    max_new_tokens=max_tokens,
+                    temperature=temperature,
+                    enable_thinking=enable_thinking,
+                    repetition_penalty=repetition_penalty,
+                    top_p=top_p,
+                )
+
+        ticket_id = tid if isinstance(tid, int) else None
+        comment_idx = example.get("comment_idx") if isinstance(example.get("comment_idx"), int) else None
+        row = {
+            "schema_version": GENERATION_SCHEMA_VERSION,
+            "id": i,
+            "ticket": ticket,
+            "gold": gold,
+            "generated": reply,
+            "ticket_id": ticket_id,
+            "comment_idx": comment_idx,
+            "dataset_name": dataset_name or (str(example.get("__dataset_name")) if example.get("__dataset_name") else ""),
+            "evaluation_id": evaluation_id,
+            "model_name": model_name_for_rows,
+            "prompt_hash": prompt_hash,
+            "gold_source": gold_source,
+        }
+        validate_generation_row(row)
+        if current == 1 or current == total or (progress_every > 0 and current % progress_every == 0):
+            print(f"{progress_label} {current}/{total} ({_fmt_elapsed()})")
+        return row
+
+    if n_workers == 1:
+        for i, example in enumerate(test_data):
+            row = _generate_one(i, example)
+            if row is not None:
+                results_by_id[i] = row
+    else:
+        with ThreadPoolExecutor(max_workers=n_workers) as executor:
+            futures = [executor.submit(_generate_one, i, example) for i, example in enumerate(test_data)]
+            for fut in as_completed(futures):
+                row = fut.result()
+                if row is not None:
+                    results_by_id[int(row["id"])] = row
+
+    results = [results_by_id[i] for i in sorted(results_by_id.keys())]
+
+    safe_name = model_name_for_rows.replace("/", "-").replace(":", "-")
     out_file = output_dir / f"{safe_name}.json"
     with out_file.open("w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=2)

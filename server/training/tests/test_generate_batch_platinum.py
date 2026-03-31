@@ -68,7 +68,7 @@ class TestGenerateBatchPlatinum(unittest.TestCase):
             self.assertEqual(row["generated"], "model reply")
             mock_openai.return_value.chat.completions.create.assert_called()
             kwargs = mock_openai.return_value.chat.completions.create.call_args.kwargs
-            self.assertEqual(kwargs.get("extra_body"), {"enable_thinking": False})
+            self.assertIsNone(kwargs.get("extra_body"))
 
     @patch("openai.OpenAI")
     def test_without_platinum_uses_sft_gold(self, mock_openai: MagicMock) -> None:
@@ -109,7 +109,7 @@ class TestGenerateBatchPlatinum(unittest.TestCase):
             self.assertEqual(data[0]["gold"], "sft only")
             self.assertEqual(data[0]["gold_source"], "sft")
             kwargs = mock_openai.return_value.chat.completions.create.call_args.kwargs
-            self.assertEqual(kwargs.get("extra_body"), {"enable_thinking": False})
+            self.assertIsNone(kwargs.get("extra_body"))
 
     @patch("openai.OpenAI")
     def test_enable_thinking_true_flows_to_request_body(self, mock_openai: MagicMock) -> None:

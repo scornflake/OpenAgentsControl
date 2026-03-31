@@ -120,7 +120,7 @@ Not every ticket in `tickets.ndjson` has a completed row in **`stage_2_audit.jso
 | Layer | Meaning |
 |-------|--------|
 | **Phase 2 `configuration.yaml`** | **`approach: multi-turn`** — thread-style ChatML rows; **`approach: summarize`** — summary-conditioned rows using LLM-written `ticket_summary` / `comments_summary` from gold selection. |
-| **`training_config.yaml`** (Stage 6 / 9 / 10) | **`approach: multi-turn`** \| **`summarize`** (required). Legacy **`C`** / **`D`** are accepted as **aliases** for the same two shapes when **`training.train sft`** must materialize **generic** rows that lack prebuilt **`messages`**. **`A`** / **`B`** text-blob materialization was removed ([master plan step 6](../plans/ingest_refactor_master_plan.md)). |
+| **`training_config.yaml`** (Stage 6 / 9 / 10) | **`approach: multi-turn`** \| **`summarize`** (required). Used when **`training.train sft`** must materialize **generic** rows that lack prebuilt **`messages`**. Letter codes **`A`**–**`D`** are not accepted ([master plan step 6](../plans/ingest_refactor_master_plan.md)). |
 
 **Historical** (pre–Phase 2 generic export): single user-blob vs summary-blob prompting was documented as “Approach A” vs “Approach B” — see [historical-approach-a-full-thread.md](historical-approach-a-full-thread.md) and [historical-approach-b-summary.md](historical-approach-b-summary.md) (**archived**). Methodology discussion: [ticket_answering_methodology.md §3](ticket_answering_methodology.md#3-three-possible-training--testing-approaches).
 
@@ -132,7 +132,7 @@ Not every ticket in `tickets.ndjson` has a completed row in **`stage_2_audit.jso
 
 **Retired:** The legacy **`export-unsloth-data`** CLI (which wrote **`unsloth-data.jsonl`**) was removed; stage 3 already emits **`chatml.jsonl`**. For LoRA SFT, use **`export-sft`** then `./6-train-sft.zsh` (see [ingest_refactor_retire_export_unsloth_data.md](../plans/completed/ingest_refactor_retire_export_unsloth_data.md)).
 
-**Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads `sft/train.jsonl` (and optional `val.jsonl`). Rows from **`export-sft`** contain **`messages`**; the trainer uses them **as-is**. The **`approach`** field in `training_config.yaml` is used only when a JSONL row **omits** **`messages`** (rare); then **`build_messages_from_generic_row`** uses **`multi-turn`** / **`summarize`** or legacy **`C`** / **`D`** aliases — not **A** / **B** ([step 6](../plans/ingest_refactor_master_plan.md)).
+**Stage 6** ([`python -m training.train sft`](../../server/training/train/sft.py)) loads `sft/train.jsonl` (and optional `val.jsonl`). Rows from **`export-sft`** contain **`messages`**; the trainer uses them **as-is**. The **`approach`** field in `training_config.yaml` is used only when a JSONL row **omits** **`messages`** (rare); then **`build_messages_from_generic_row`** uses **`multi-turn`** or **`summarize`** ([step 6](../plans/ingest_refactor_master_plan.md)).
 
 - **Loss masking:** Cross-entropy on the **assistant** span; see [sft_data_flow_and_prompt_contracts.md](sft_data_flow_and_prompt_contracts.md).
 - **Inference / eval:** `evaluate.py` uses prebuilt **`messages`** when present on disk.

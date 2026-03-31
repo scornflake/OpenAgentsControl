@@ -1,6 +1,6 @@
 # Approach B — Summary-conditioned user prompt *(historical)*
 
-> **Status:** This document describes the **legacy** generic-row SFT shape (single **user** turn from **subject** + **`ticket_summary`**). The implementation **`format_approach_b`** / **`build_messages_from_generic_row(..., approach="B")`** was **removed** from the codebase in [master plan step 6](../plans/ingest_refactor_master_plan.md). Current ingest uses **`approach: summarize`** when the dataset uses summary-conditioned ChatML rows; Stage 6 uses **`summarize`** / **`D`** for generic materialization — not **B**.
+> **Status:** This document describes the **legacy** generic-row SFT shape (single **user** turn from **subject** + **`ticket_summary`**). The implementation **`format_approach_b`** / **`build_messages_from_generic_row(..., approach="B")`** was **removed** from the codebase in [master plan step 6](../plans/ingest_refactor_master_plan.md). Current ingest uses **`approach: summarize`** when the dataset uses summary-conditioned ChatML rows; Stage 6 uses **`summarize`** for generic materialization — not **B**.
 
 **Conceptual mapping:** The old “Approach B” *idea* (problem summary instead of full thread in the user turn) maps to **summarize** in Phase 2; see [DATA_FORMAT.md §4](DATA_FORMAT.md#4-ingest-approach-multi-turn--summarize).
 

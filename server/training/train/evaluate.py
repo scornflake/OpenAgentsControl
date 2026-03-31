@@ -22,7 +22,13 @@ from training.prompts.ticket_user_prompt import (
 )
 from training.train.experiment_config import load_experiment_prompt_config
 from training.train.evaluation_report_html import write_evaluation_html
-from training.train.generate_batch import run_generate_batch
+from training.train.generate_batch import (
+    MERGED_HF_GENERATION_PARALLEL_DEFAULT,
+    MERGED_HF_GENERATION_PARALLEL_MAX,
+    MERGED_HF_REPETITION_PENALTY_DEFAULT,
+    MERGED_HF_TOP_P_DEFAULT,
+    run_generate_batch_merged_hf,
+)
 from training.train.judge import run_judge
 from training.train.metrics import compute_metrics_for_generation_results
 
@@ -102,6 +108,21 @@ def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
     with path.open("w", encoding="utf-8", newline="\n") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+
+EVAL_DEFAULT_GENERATION_TEMPERATURE = 0.2
+
+
+def generation_model_label(exp_dir: Path) -> str:
+    """Human-readable id for merged-HF eval rows (from ``training_config.yaml``)."""
+    p = exp_dir / "training_config.yaml"
+    tc = yaml.safe_load(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    if not isinstance(tc, dict):
+        tc = {}
+    bm = tc.get("base_model")
+    if isinstance(bm, str) and bm.strip():
+        return f"{bm.strip()} (merged)"
+    return "merged-hf"
 
 
 def _safe_slug(s: str) -> str:
@@ -258,14 +279,9 @@ def main() -> None:
         help="Experiment name or path under server/data/experiments",
     )
     p.add_argument(
-        "--endpoint",
+        "--judge",
         required=True,
-        help="Named endpoint for generation (key in config/openai_endpoints.yaml)",
-    )
-    p.add_argument(
-        "--judge-endpoint",
-        default="",
-        help="Named endpoint for judge model (defaults to --endpoint)",
+        help="Named OpenAI-compatible endpoint for LLM-as-judge (config/openai_endpoints.yaml)",
     )
     p.add_argument(
         "--include-test",
@@ -274,7 +290,24 @@ def main() -> None:
         help="Also evaluate on test.jsonl in addition to val.jsonl",
     )
     p.add_argument("--max-new-tokens", type=int, default=1024, help="Max generated tokens per example")
-    p.add_argument("--temperature", type=float, default=0.0, help="Generation temperature")
+    p.add_argument(
+        "--temperature",
+        type=float,
+        default=EVAL_DEFAULT_GENERATION_TEMPERATURE,
+        help=(
+            f"Local merged-HF generation temperature (default: {EVAL_DEFAULT_GENERATION_TEMPERATURE}). "
+            "Use 0 for greedy decoding."
+        ),
+    )
+    p.add_argument(
+        "--generation-parallel",
+        type=int,
+        default=MERGED_HF_GENERATION_PARALLEL_DEFAULT,
+        help=(
+            f"Thread pool size for merged-HF generation (default {MERGED_HF_GENERATION_PARALLEL_DEFAULT}, "
+            f"max {MERGED_HF_GENERATION_PARALLEL_MAX}; GPU inference is serialized for safety)."
+        ),
+    )
     p.add_argument("--judge-max-tokens", type=int, default=300, help="Judge max output tokens")
     p.add_argument("--judge-temperature", type=float, default=0.0, help="Judge temperature")
     here_default = _here()
@@ -316,17 +349,26 @@ def main() -> None:
         help="Skip interactive preflight confirmation (for scripts/CI)",
     )
     args = p.parse_args()
+    gen_parallel = min(max(1, int(args.generation_parallel)), MERGED_HF_GENERATION_PARALLEL_MAX)
     run_started = time.monotonic()
 
     log.phase_start("Setup")
-    gen_ep = resolve_named_openai_endpoint(args.endpoint)
-    judge_name = args.judge_endpoint.strip() or args.endpoint
-    judge_ep = resolve_named_openai_endpoint(judge_name)
-    log.info(f"endpoint parallel generation={gen_ep['parallel']} judge={judge_ep['parallel']}")
-
     here = _here()
     exp_dir = _resolve_experiment_dir(args.experiment)
+    merged_hf = exp_dir / "artifacts" / "merged-hf"
+    if not (merged_hf / "config.json").is_file():
+        raise SystemExit(
+            f"evaluate: missing merged HuggingFace model at {merged_hf / 'config.json'}. "
+            f"Run: ./8-export-merged.zsh {exp_dir}"
+        )
+    judge_ep = resolve_named_openai_endpoint(args.judge.strip())
+    gen_label = generation_model_label(exp_dir)
     log.info(f"experiment={exp_dir.name}")
+    log.info(f"merged_hf={merged_hf.resolve()}")
+    log.info(
+        f"judge endpoint={judge_ep['name']} parallel={judge_ep['parallel']} "
+        f"generation_parallel={gen_parallel}"
+    )
     prompt_cfg = load_experiment_prompt_config(exp_dir, here=here, label="evaluate")
     dataset_dir = prompt_cfg.dataset_dir
     approach = prompt_cfg.approach
@@ -390,23 +432,21 @@ def main() -> None:
         gen_out_dir = paths.generations_dir / split_name
         n_rows = len(eval_datasets[split_name])
         log.info(f"[{idx}/{len(splits_to_run)}] generate {split_name} rows={n_rows}")
-        out_file = run_generate_batch(
+        out_file = run_generate_batch_merged_hf(
+            merged_hf_dir=merged_hf,
+            model_name_for_rows=gen_label,
             test_path=dataset_paths[split_name],
             output_dir=gen_out_dir,
-            base_url=gen_ep["base_url"],
-            api_key=gen_ep["api_key"],
-            model=gen_ep["model"],
             max_tokens=args.max_new_tokens,
             temperature=args.temperature,
-            completion_tokens_param=str(gen_ep.get("completion_tokens_param", "max_tokens")),
             dataset_name=split_name,
             evaluation_id=paths.eval_dir.name,
             progress_label=f"generate:{split_name}",
-            progress_every=25,
-            parallel=int(gen_ep["parallel"]),
+            progress_every=2,
             platinum_by_ticket=platinum if platinum else None,
             enable_thinking=enable_thinking,
             cache_dir=generation_cache_dir,
+            parallel=gen_parallel,
         )
         generated_files[split_name] = out_file
     log.phase_done(extra=f"splits={len(splits_to_run)}")
@@ -516,17 +556,19 @@ def main() -> None:
         "policy": "val_set",
         "splits_evaluated": [s for s, _ in splits_to_run],
         "approach": approach,
-        "endpoint": gen_ep["name"],
-        "judge_endpoint": judge_ep["name"],
-        "model": gen_ep["model"],
+        "merged_hf_dir": str(merged_hf.resolve()),
+        "generation_model": gen_label,
+        "judge": judge_ep["name"],
         "judge_model": judge_ep["model"],
         "generation": {
             "max_new_tokens": args.max_new_tokens,
             "temperature": args.temperature,
-            "parallel": int(gen_ep["parallel"]),
+            "parallel": gen_parallel,
+            "repetition_penalty": MERGED_HF_REPETITION_PENALTY_DEFAULT,
+            "top_p": MERGED_HF_TOP_P_DEFAULT,
             "enable_thinking": enable_thinking,
         },
-        "judge": {
+        "judge_request": {
             "max_tokens": args.judge_max_tokens,
             "temperature": args.judge_temperature,
             "parallel": int(judge_ep["parallel"]),

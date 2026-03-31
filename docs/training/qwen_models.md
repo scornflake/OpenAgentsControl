@@ -51,7 +51,7 @@ This is a **behavior intent** option, not a separate training mode. In this repo
 
 - **Stage 6 / SFT**: chat templating for token-length filtering and TRL `text` construction
 - **Stage 9 / chat**: local HF chat prompt rendering
-- **Stage 10 / evaluate**: generation requests to OpenAI-compatible endpoints
+- **Stage 10 / evaluate**: local generation from `artifacts/merged-hf/` (OpenAI-compatible endpoints are used only for the judge)
 
 Local tokenizer-backed flows decide transport in code: they try passing `enable_thinking` directly to `tokenizer.apply_chat_template(...)` and fall back to plain templating if that tokenizer does not support the kwarg. OpenAI-compatible endpoint flows keep their request-shape choice in endpoint/request code rather than in `training_config.yaml`.
 

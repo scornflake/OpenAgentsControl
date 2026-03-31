@@ -38,19 +38,13 @@ def load_experiment_prompt_config(
         raise SystemExit(f"{label}: invalid training_config.yaml (not a YAML mapping): {cfg_path}")
 
     raw_approach = cfg.get("approach")
-    if raw_approach in ("C", "multi-turn"):
+    if raw_approach == "multi-turn":
         approach: Approach = "multi-turn"
-    elif raw_approach in ("D", "summarize"):
+    elif raw_approach == "summarize":
         approach = "summarize"
-    elif raw_approach in ("A", "B"):
-        raise SystemExit(
-            f"{label}: training_config.yaml approach A/B are retired; set approach: multi-turn or summarize "
-            f"(see docs/plans/ingest_refactor_legacy_cleanup.md). Got {raw_approach!r}."
-        )
     else:
         raise SystemExit(
-            f"{label}: training_config.yaml must set approach: multi-turn | summarize "
-            f"(legacy C→multi-turn, D→summarize accepted; got {raw_approach!r})"
+            f"{label}: training_config.yaml must set approach: multi-turn or summarize (got {raw_approach!r})"
         )
 
     raw_dataset_dir = cfg.get("dataset_dir")

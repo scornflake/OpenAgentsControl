@@ -20,12 +20,12 @@ def _resolve_write_chatml_audit(
     write_chatml_audit: bool,
     no_write_chatml_audit: bool,
 ) -> bool:
-    """multi-turn/summarize (and legacy C/D) default on for audit JSONL output. Explicit flags override."""
+    """multi-turn/summarize default on for audit JSONL output. Explicit flags override."""
     if no_write_chatml_audit:
         return False
     if write_chatml_audit:
         return True
-    return approach in ("multi-turn", "summarize", "C", "D")
+    return approach in ("multi-turn", "summarize")
 
 
 def _json_safe_int(val: object) -> int | None:
@@ -117,11 +117,8 @@ def main() -> None:
     parser.add_argument(
         "--approach",
         required=True,
-        choices=("multi-turn", "summarize", "C", "D"),
-        help=(
-            "When rows lack prebuilt messages: generic row shape (ignored if messages present). "
-            "Use multi-turn or summarize; C/D are legacy aliases for the same two shapes."
-        ),
+        choices=("multi-turn", "summarize"),
+        help="When rows lack prebuilt messages: generic row shape (ignored if messages present).",
     )
     parser.add_argument(
         "--replay",
@@ -202,7 +199,7 @@ def main() -> None:
     wg.add_argument(
         "--no-write-chatml-audit",
         action="store_true",
-        help="Do not write audit JSONL (overrides default-on for multi-turn/summarize / C/D).",
+        help="Do not write audit JSONL (overrides default-on for multi-turn and summarize).",
     )
     args = parser.parse_args()
 

@@ -158,15 +158,7 @@ def _train_scope_from_evaluation_dir(eval_dir: Path, here: Path) -> tuple[str, s
             and bm.strip()
             and isinstance(dd, str)
             and dd.strip()
-            and ap
-            in (
-                "multi-turn",
-                "summarize",
-                "A",
-                "B",
-                "C",
-                "D",
-            )
+            and ap in ("multi-turn", "summarize")
         ):
             return bm.strip(), dd.strip(), ap
 

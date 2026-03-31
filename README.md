@@ -1,6 +1,6 @@
 # support-trainer
 
-Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then evaluate generations via **OpenAI-compatible APIs** (batch generation, LLM-as-judge, and bundled eval runs).
+Fine-tune chat models on support-ticket conversations (Unsloth / TRL), then **stage 10 evaluate** runs local merged-HF generation and uses an **OpenAI-compatible API** for LLM-as-judge (ad-hoc **generate-batch** can still call an API for baselines).
 
 All commands below assume the working directory is **`server/`** (`.venv`, `requirements.txt`, `config/`, `data/`).
 
@@ -112,7 +112,7 @@ Older monolithic layouts: re-run stage 3 if needed, ensure `training_config.yaml
 
 **Stage 9 — chat:** `python -m training.train chat --experiment <path>` or `./9-chat.zsh`.
 
-**Stage 10 — evaluate:** `python -m training.train evaluate …` or `./10-evaluate.zsh <experiment> --endpoint <name>`. Compare runs: `python -m training.train compare-evals`.
+**Stage 10 — evaluate:** `python -m training.train evaluate …` or `./10-evaluate.zsh <experiment> --judge <name>` (requires `artifacts/merged-hf/` from stage 8). Compare runs: `python -m training.train compare-evals`.
 
 **Batch + judge (manual):** set `OPENAI_API_KEY` (and optional `OPENAI_BASE_URL`):
 

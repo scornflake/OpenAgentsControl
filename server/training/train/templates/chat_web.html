@@ -10,7 +10,7 @@
   <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
     <header class="mb-6 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 shadow-xl">
       <h1 class="text-2xl font-semibold tracking-tight">support-trainer chat</h1>
-      <p class="mt-2 text-sm text-slate-400">Approach: <span id="approach" class="font-medium text-sky-300">...</span></p>
+      <p class="mt-2 text-sm text-slate-400">Mode: <span id="approach" class="font-medium text-sky-300">...</span></p>
       <p class="mt-1 text-sm text-slate-400">
         Thinking (<code class="text-xs text-slate-500">enable_thinking</code>):
         <span id="thinkingMode" class="font-medium">…</span>
@@ -25,11 +25,6 @@
           <label class="block text-sm">
             <span class="mb-1 block text-slate-300">Subject</span>
             <input id="subject" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2" />
-          </label>
-
-          <label id="requestRow" class="hidden block text-sm">
-            <span class="mb-1 block text-slate-300">Request</span>
-            <textarea id="request" class="min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none ring-sky-500/60 transition focus:ring-2"></textarea>
           </label>
 
           <label id="descriptionRow" class="hidden block text-sm">
@@ -132,7 +127,7 @@
     const HISTORY_STORAGE_KEY = "supportTrainerChatHistoryV1";
     const MAX_HISTORY_ITEMS = 30;
     const HISTORY_PREVIEW_COUNT = 5;
-    let approach = "A";
+    let approach = "multi-turn";
     let hasSummarise = false;
     let chatHistory = [];
     let systemPrompt = "";
@@ -140,7 +135,6 @@
 
     const fields = {
       subject: document.getElementById("subject"),
-      request: document.getElementById("request"),
       description: document.getElementById("description"),
       summary: document.getElementById("summary"),
       customerMessage: document.getElementById("customerMessage"),
@@ -155,31 +149,38 @@
       document.getElementById("status").textContent = msg;
     }
 
-    function setVisibilityForApproach() {
-      const showA = approach === "A";
-      const showB = approach === "B";
-      const showD = approach === "D";
-      const showBD = approach === "B" || approach === "D";
-      const showC = approach === "C";
-      const showSummarise = showBD && hasSummarise;
-      document.getElementById("requestRow").classList.toggle("hidden", !showA);
-      document.getElementById("overrideRow").classList.toggle("hidden", !(showA || showC));
-      document.getElementById("descriptionRow").classList.toggle("hidden", !showSummarise);
-      document.getElementById("summaryRow").classList.toggle("hidden", !showBD);
-      document.getElementById("summaryHint").classList.toggle("hidden", !showD);
-      document.getElementById("summariseBtn").classList.toggle("hidden", !showSummarise);
-      document.getElementById("customerMessageRow").classList.toggle("hidden", !showC);
-      const summaryLabel = document.getElementById("summaryLabel");
-      if (showD) {
-        summaryLabel.textContent = "Problem summary (plain text)";
-      } else {
-        summaryLabel.textContent = "Problem summary";
+    const FIELD_ROW_IDS = {
+      customer_message: "customerMessageRow",
+      user_text_override: "overrideRow",
+      summary: "summaryRow",
+      description: "descriptionRow",
+    };
+
+    /** Visibility follows `/api/meta` `fields` (subject is always shown). */
+    function applyFieldVisibility(metaFields) {
+      const allRows = ["descriptionRow", "summaryRow", "customerMessageRow", "overrideRow"];
+      for (const id of allRows) {
+        document.getElementById(id).classList.add("hidden");
       }
+      const names = Array.isArray(metaFields) ? metaFields : [];
+      const set = new Set(names);
+      for (const name of names) {
+        const rowId = FIELD_ROW_IDS[name];
+        if (rowId) {
+          document.getElementById(rowId).classList.remove("hidden");
+        }
+      }
+      const showSummariseBtn =
+        hasSummarise && approach === "summarize" && set.has("description");
+      document.getElementById("summariseBtn").classList.toggle("hidden", !showSummariseBtn);
+      document.getElementById("summaryHint").classList.toggle("hidden", approach !== "summarize");
+      const summaryLabel = document.getElementById("summaryLabel");
+      summaryLabel.textContent =
+        approach === "summarize" ? "Problem summary (plain text)" : "Problem summary";
       const ol = document.getElementById("overrideLabel");
-      if (approach === "A") {
-        ol.textContent = "Approach A override: full user text (optional)";
-      } else if (approach === "C") {
-        ol.textContent = "Advanced override: full messages JSON array or {messages: [...]} (optional)";
+      if (approach === "multi-turn" && set.has("user_text_override")) {
+        ol.textContent =
+          "Advanced override: full messages JSON array or {messages: [...]} (optional)";
       } else {
         ol.textContent = "Override (optional)";
       }
@@ -188,7 +189,6 @@
     function getFieldState() {
       return {
         subject: fields.subject.value,
-        request: fields.request.value,
         description: fields.description.value,
         summary: fields.summary.value,
         customerMessage: fields.customerMessage.value,
@@ -203,7 +203,6 @@
     function applyFieldState(state) {
       if (!state || typeof state !== "object") return;
       fields.subject.value = state.subject || "";
-      fields.request.value = state.request || "";
       fields.description.value = state.description || "";
       fields.summary.value = state.summary || "";
       fields.customerMessage.value = state.customerMessage || "";
@@ -277,7 +276,7 @@
           const reply = escapeHtml(item.reply || "");
           return (
             "<div class=\"rounded-xl border border-slate-800 bg-slate-950/70 p-3\">" +
-            "<p class=\"mb-2 text-xs text-slate-400\">#" + (total - idx) + " - " + escapeHtml(ts) + " - Approach " + escapeHtml(item.approach || "") + "</p>" +
+            "<p class=\"mb-2 text-xs text-slate-400\">#" + (total - idx) + " - " + escapeHtml(ts) + " — " + escapeHtml(item.approach || "") + "</p>" +
             "<details class=\"mb-2\"><summary class=\"cursor-pointer text-sm text-slate-300\">Input payload</summary><pre class=\"mt-2 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-950 p-2 text-xs text-slate-300\">" + payloadJson + "</pre></details>" +
             "<details class=\"mb-2\"><summary class=\"cursor-pointer text-sm text-slate-300\">Constructed user prompt</summary><pre class=\"mt-2 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-950 p-2 text-xs text-slate-300\">" + userText + "</pre></details>" +
             "<details><summary class=\"cursor-pointer text-sm text-slate-300\">Assistant reply</summary><pre class=\"mt-2 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-950 p-2 text-xs text-slate-300\">" + reply + "</pre></details>" +
@@ -307,7 +306,6 @@
     function resetFieldsToDefaults() {
       applyFieldState({
         subject: "",
-        request: "",
         description: "",
         summary: "",
         customerMessage: "",
@@ -347,7 +345,7 @@
       if (!fields.topP.value) {
         fields.topP.value = meta.defaults.top_p;
       }
-      setVisibilityForApproach();
+      applyFieldVisibility(meta.fields);
       saveFields();
     }
 
@@ -355,7 +353,6 @@
       setStatus("Generating...");
       const payload = {
         subject: fields.subject.value,
-        request: fields.request.value,
         summary: fields.summary.value,
         customer_message: fields.customerMessage.value,
         user_text_override: fields.userTextOverride.value,

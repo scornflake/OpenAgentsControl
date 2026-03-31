@@ -38,7 +38,7 @@ class ExperimentConfigTests(unittest.TestCase):
             self.assertFalse(cfg.enable_thinking)
             self.assertEqual(cfg.chat_system_message_extra, "")
 
-    def test_legacy_c_normalizes_to_multi_turn(self) -> None:
+    def test_approach_letter_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             exp_dir = root / "data" / "experiments" / "demo"
@@ -50,8 +50,8 @@ class ExperimentConfigTests(unittest.TestCase):
                 "approach: C\n",
                 encoding="utf-8",
             )
-            cfg = load_experiment_prompt_config(exp_dir, here=root, label="t")
-            self.assertEqual(cfg.approach, "multi-turn")
+            with self.assertRaisesRegex(SystemExit, "multi-turn or summarize"):
+                load_experiment_prompt_config(exp_dir, here=root, label="t")
 
     def test_missing_enable_thinking_defaults_false(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -163,7 +163,7 @@ class ExperimentConfigTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "chat_system_message_extra"):
                 load_experiment_prompt_config(exp_dir, here=root, label="chat")
 
-    def test_approach_a_b_rejected(self) -> None:
+    def test_invalid_approach_letter_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             exp_dir = root / "data" / "experiments" / "demo"
@@ -175,7 +175,7 @@ class ExperimentConfigTests(unittest.TestCase):
                 "approach: A\n",
                 encoding="utf-8",
             )
-            with self.assertRaisesRegex(SystemExit, "approach A/B"):
+            with self.assertRaisesRegex(SystemExit, "multi-turn or summarize"):
                 load_experiment_prompt_config(exp_dir, here=root, label="chat")
 
 

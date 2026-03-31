@@ -1,0 +1,11 @@
+dataset_dir: data/datasets/openai-4o
+base_model: meta-llama/Llama-3.1-8B-Instruct
+approach: multi-turn
+enable_thinking: false
+# ~24GB VRAM: 8B 4-bit base load + LoRA + eval; lower microbatch / context if OOM
+# (base load vs AMP: docs/training/terms.md)
+max_seq: 4096
+batch: 2
+grad_accum: 4
+eval_batch: 1
+eval_steps: 50

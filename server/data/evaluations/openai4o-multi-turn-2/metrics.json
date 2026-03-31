@@ -1,0 +1,35 @@
+{
+  "schema_version": 3,
+  "overall_judge_counts": {
+    "A": 125,
+    "B": 6,
+    "TIE": 0,
+    "total": 131
+  },
+  "platinum": {
+    "path": "/home/neil/Development/ai/support-trainer/server/data/platinum/platinum.jsonl",
+    "rows_loaded": 394
+  },
+  "datasets": [
+    {
+      "name": "val",
+      "rows": 131,
+      "judge_counts": {
+        "A": 125,
+        "B": 6,
+        "TIE": 0,
+        "total": 131
+      },
+      "rouge": {
+        "rouge1": 0.1527,
+        "rouge2": 0.0196,
+        "rougeL": 0.0989
+      },
+      "bertscore": {
+        "error": "RobertaTokenizer has no attribute build_inputs_with_special_tokens"
+      },
+      "platinum_gold_rows": 2,
+      "sft_gold_rows": 129
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "evaluation_id": "openai4o-summarized-1",
+  "run_n": 1,
+  "experiment": "openai4o-summarized",
+  "experiment_dir": "/home/neil/Development/ai/support-trainer/server/data/experiments/openai4o-summarized",
+  "dataset_dir": "/home/neil/Development/ai/support-trainer/server/data/datasets/openai-4o-summarised",
+  "policy": "val_set",
+  "splits_evaluated": [
+    "val"
+  ],
+  "approach": "summarize",
+  "merged_hf_dir": "/home/neil/Development/ai/support-trainer/server/data/experiments/openai4o-summarized/artifacts/merged-hf",
+  "generation_model": "Qwen/Qwen3.5-0.8B (merged)",
+  "judge": "openai-4o",
+  "judge_model": "gpt-4o-mini",
+  "generation": {
+    "max_new_tokens": 1024,
+    "temperature": 0.2,
+    "parallel": 2,
+    "repetition_penalty": 1.15,
+    "top_p": 0.9,
+    "enable_thinking": false
+  },
+  "judge_request": {
+    "max_tokens": 300,
+    "temperature": 0.0,
+    "parallel": 20
+  },
+  "judge_cache": {
+    "enabled": true,
+    "dir": "/home/neil/Development/ai/support-trainer/server/data/eval_cache/judge"
+  },
+  "generation_cache": {
+    "enabled": true,
+    "dir": "/home/neil/Development/ai/support-trainer/server/data/eval_cache/generation"
+  },
+  "metrics_config": {
+    "bertscore_model": "roberta-large",
+    "bertscore_device": null
+  },
+  "created_at_utc": "2026-03-31T21:18:34Z",
+  "config_hash_sha256": "cab9447234d09e175ae232788d21950053d056d68556afd2730cd271570cd348",
+  "training_config": {
+    "dataset_dir": "data/datasets/openai-4o-summarised",
+    "base_model": "Qwen/Qwen3.5-0.8B",
+    "approach": "summarize",
+    "enable_thinking": false,
+    "chat_system_message_extra": "Reply in concise support style. Do not repeat the ticket verbatim.\n",
+    "max_seq": 6144,
+    "batch": 4,
+    "grad_accum": 4,
+    "eval_batch": 1,
+    "eval_steps": 25,
+    "summarise_endpoint": "openai-4o"
+  },
+  "platinum": {
+    "path": "/home/neil/Development/ai/support-trainer/server/data/platinum/platinum.jsonl",
+    "rows_loaded": 394
+  }
+}

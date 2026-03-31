@@ -1,0 +1,37 @@
+{
+  "schema_version": 3,
+  "overall_judge_counts": {
+    "A": 101,
+    "B": 19,
+    "TIE": 14,
+    "total": 134
+  },
+  "platinum": {
+    "path": "/home/neil/Development/ai/support-trainer/server/data/platinum/platinum.jsonl",
+    "rows_loaded": 394
+  },
+  "datasets": [
+    {
+      "name": "val",
+      "rows": 134,
+      "judge_counts": {
+        "A": 101,
+        "B": 19,
+        "TIE": 14,
+        "total": 134
+      },
+      "rouge": {
+        "rouge1": 0.1818,
+        "rouge2": 0.039,
+        "rougeL": 0.1473
+      },
+      "bertscore": {
+        "precision": 0.8596,
+        "recall": 0.8624,
+        "f1": 0.8605
+      },
+      "platinum_gold_rows": 2,
+      "sft_gold_rows": 132
+    }
+  ]
+}

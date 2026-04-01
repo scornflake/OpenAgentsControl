@@ -84,10 +84,18 @@ Types live in `swb_readonly.models` (`Customer`, `PurchaseHistory`, `PurchaseHis
 
 After `pip install -e .` in `skills/.venv`, the server exposes read-only tools over stdio: `search_customers`, `list_sales`, `get_licenses`. It loads **`skills/.env`** the same way as the CLI (no tokens in MCP config).
 
-Run manually:
+Run manually from the **repository root**:
 
 ```bash
-/Users/neil/development/ai/support-trainer/skills/.venv/bin/python -m swb_readonly.mcp_server
+cd skills
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python -m swb_readonly.mcp_server
+```
+
+Or from the repository root **without** activating:
+
+```bash
+./skills/.venv/bin/python -m swb_readonly.mcp_server
 ```
 
 Or use the console script:

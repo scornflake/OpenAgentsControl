@@ -1,0 +1,14 @@
+---
+description: Prefer swb-readonly MCP for SWB license, purchase, and customer lookups
+alwaysApply: true
+---
+
+# Shinywhitebox (SWB) account data in Cursor
+
+When the task involves **Shinywhitebox / SWB products**, **license or registration codes**, **purchase history**, **which product someone bought**, or **looking up a customer by email** on the live backend:
+
+1. **Use the `swb-readonly` MCP tools first** when they are available: `search_customers`, `list_sales`, `get_licenses`. Ground truth for codes is the SWB API (`items[].code` on sales), not Stripe/Paddle vendor APIs.
+2. Use Zendesk or ticket exports for **conversation context**; use **swb-readonly** for **authoritative account and license rows**.
+3. If MCP is unavailable, fall back to the **`swb-api`** CLI in [`skills/`](skills/README.md) with `skills/.env` (see [`skills/README.md`](skills/README.md)).
+
+Do **not** use SWB MCP or `swb-api` to mutate data (read-only GET flows only).

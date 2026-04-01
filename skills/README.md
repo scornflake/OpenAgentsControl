@@ -80,6 +80,33 @@ with SWBReadonlyClient(load_env=False) as client:
 
 Types live in `swb_readonly.models` (`Customer`, `PurchaseHistory`, `PurchaseHistoryItem`, …).
 
+## MCP server (Cursor)
+
+After `pip install -e .` in `skills/.venv`, the server exposes read-only tools over stdio: `search_customers`, `list_sales`, `get_licenses`. It loads **`skills/.env`** the same way as the CLI (no tokens in MCP config).
+
+Run manually:
+
+```bash
+/Users/neil/development/ai/support-trainer/skills/.venv/bin/python -m swb_readonly.mcp_server
+```
+
+Or use the console script:
+
+```bash
+swb-mcp
+```
+
+Register in **Cursor** (`~/.cursor/mcp.json`), for example:
+
+```json
+"swb-readonly": {
+  "command": "/path/to/support-trainer/skills/.venv/bin/python",
+  "args": ["-m", "swb_readonly.mcp_server"]
+}
+```
+
+Adjust `command` to your clone path and venv Python.
+
 ## Further reading
 
 - Cursor skill (agent guidance): [`.cursor/skills/shinywhitebox-account-api/`](../.cursor/skills/shinywhitebox-account-api/)

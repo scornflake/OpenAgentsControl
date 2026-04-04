@@ -10,9 +10,11 @@ All commands below assume the working directory is **`server/`** (`.venv`, `requ
 |------|---------|
 | `server/training/train/` | `python -m training.train …` — LoRA SFT, OpenAI API fine-tune, batch gen, judge, GGUF/HF export, chat, evaluate |
 | `server/training/data/` | `python -m training.data …` — answer selection, SFT export, dataset utilities, HTML reports |
+| `server/training/ingest/` | Phase 2 ticket normalization and ChatML row building (used by `select-answers`; not a separate CLI entrypoint) |
 | `server/training/zendesk/` | `python -m training.zendesk …` — pull, `to-ndjson`, `list-agents` |
-| `server/config/` | YAML for Zendesk fields, **`configuration.yaml`** (dataset / stage 3 template), SFT export, prompts (`config/prompts/`) |
-| `server/data/experiments/` | Stage 6+ runs: `training_config.yaml` + `artifacts/` — see [server/data/experiments/README.md](server/data/experiments/README.md) |
+| `server/config/` | YAML for Zendesk fields, **`configuration.yaml`** (stage 3 template: `schema_version: 2`, `experiment`, `input` → `tickets.ndjson`, …), prompts (`config/prompts/`) |
+| `server/data/datasets/` | **Prepared datasets** (stages 2–5): `tickets.ndjson` + one folder per **`experiment`** name — see **Data locations** below and [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) |
+| `server/data/experiments/` | **Training runs** (stage 6+): `training_config.yaml` + `artifacts/` — `dataset_dir` points at a folder under `data/datasets/` — see [server/data/experiments/README.md](server/data/experiments/README.md) |
 | `server/requirements.txt` | Dependencies (Unsloth, TRL, Zendesk, httpx, …); local SFT needs **NVIDIA CUDA** |
 
 ## Python entrypoints
@@ -36,10 +38,10 @@ Numbered scripts mirror the default pipeline; each `cd`s to `server/` and prefer
 | `1-extract.zsh` | 1 — Zendesk pull | `pull --next-one` or `pull --limit N` if first arg is a positive integer; extra args forwarded |
 | `2-zendesk-to-ndjson.zsh` | 2 — raw JSON → NDJSON | `python -m training.zendesk to-ndjson` |
 | `3-grade-experiment-answers.zsh` | 3 — answer selection | **First arg:** `configuration.yaml` (e.g. `config/configuration.yaml`). Optional `few` before the config → `--limit` (default 5; override `FEW_LIMIT`). `--clean` deletes prior stage-3 outputs then runs; `--clean-only` deletes and exits (`--yes` skips delete confirmation) |
-| `4-visualize.zsh` | 4 — HTML report | `visualize-experiment` (pass dataset dir) |
+| `4-visualize.zsh` | 4 — HTML report | `visualize-experiment` (pass `data/datasets/<experiment>/`) |
 | `4-compare-processed.zsh` | 4 — dataset diff | `compare-processed --left-dir … --right-dir …` |
-| `5-export-sft.zsh` | 5 — SFT JSONL (HF `messages`) | `export-sft` reads `<dataset>/chatml.jsonl` → `<dataset>/sft/{train,val,test}.jsonl` |
-| `6-train-sft.zsh` | 6 — LoRA SFT | `training.train sft` from `<experiment>/training_config.yaml` |
+| `5-export-sft.zsh` | 5 — SFT JSONL (HF `messages`) | `export-sft` reads `data/datasets/<experiment>/chatml.jsonl` → `…/sft/{train,val,test}.jsonl` |
+| `6-train-sft.zsh` | 6 — LoRA SFT | `training.train sft` from `data/experiments/<train_name>/training_config.yaml` |
 | `6-openai-finetune.zsh` | 6b — OpenAI API SFT | **Disabled in-repo** (hard exit); remove the block in the script to enable billing-risk command → `training.train openai-finetune` |
 | `7-export-gguf.zsh` | 7 | `export-gguf` |
 | `8-export-merged.zsh` | 8 | `export-merged-hf` |
@@ -50,12 +52,12 @@ Other: `setup-venv.zsh`, `activate-venv.zsh`, `cli.zsh` (forwards to `python -m 
 
 ## Data locations (under `server/`)
 
-- `data/raw_zendesk/` — per-ticket JSON + `sync_state.json` (pull)
-- `data/datasets/tickets.ndjson` — stage 2 output (all tickets)
+- `data/raw_zendesk/` — per-ticket JSON + `sync_state.json` (stage 1 pull)
+- `data/datasets/tickets.ndjson` — stage 2 NDJSON (all tickets; default `to-ndjson` output; **`input`** in `configuration.yaml` points here)
 - `data/datasets/{train,val,test}.ndjson` — **optional** manual shards for external tools; **not** used by `export-sft`
-- `data/datasets/{dataset_id}/` — ingest: `chatml.jsonl` (primary for SFT; Unsloth/TRL training uses `export-sft` → `sft/*.jsonl`, not a separate `unsloth-data.jsonl`), `stage_2_audit.jsonl`, frozen `configuration.yaml`/prompts. Rename any on-disk `answers.jsonl` to `stage_2_audit.jsonl` (tools read the latter only). `filter-oversized-processed` and `strip-dropped-answers` drop matching rows in `chatml.jsonl` when that file exists so it stays aligned with `tickets.ndjson`
-- `data/datasets/{dataset_id}/sft/{train,val,test}.jsonl` — stage 5 (`export-sft`); manifest `export_manifest.json`
-- `data/experiments/{experiment}/` — `training_config.yaml` + `artifacts/` (adapter, checkpoints, optional `gguf/`, `merged-hf/`, `generations/`, …)
+- `data/datasets/{experiment}/` — **Prepared dataset** (Phase 2): directory name **must match** the **`experiment`** field in `configuration.yaml`. Stage 3 writes frozen `configuration.yaml`, copied prompts, **`chatml.jsonl`** (primary SFT source), **`stage_2_audit.jsonl`** (audit; rename legacy **`answers.jsonl`** → **`stage_2_audit.jsonl`** — tools do not read `answers.jsonl`), and optional **`parse_failures.jsonl`**. Training consumes **`export-sft`** output under `sft/`, not a separate `unsloth-data.jsonl`. `filter-oversized-processed` / `strip-dropped-answers` adjust `chatml.jsonl` when present so it stays aligned with `tickets.ndjson`
+- `data/datasets/{experiment}/sft/{train,val,test}.jsonl` — stage 5 (`export-sft`); manifest `export_manifest.json`
+- `data/experiments/{train_name}/` — **one folder per training run**: `training_config.yaml` (`dataset_dir` → `data/datasets/{experiment}/` relative to `server/`) + `artifacts/` (adapter, checkpoints, optional `gguf/`, `merged-hf/`, `generations/`, …)
 - `data/evaluations/` — stage 10 eval outputs (see `evaluate` / `10-evaluate.zsh`)
 - `data/replay_buffer.jsonl` — optional for `continue-sft --replay`
 - `data/eval_cache/judge/` — optional judge cache (evaluate)
@@ -63,7 +65,7 @@ Other: `setup-venv.zsh`, `activate-venv.zsh`, `cli.zsh` (forwards to `python -m 
 
 ## Migration: `data/datasets/` vs `data/experiments/`
 
-Processed datasets live under `data/datasets/<dataset_id>/`. Training runs live under `data/experiments/<train_name>/` with `dataset_dir` pointing at the processed folder.
+**Prepared data** lives under `data/datasets/<experiment>/` (same name as in `configuration.yaml`). **Training runs** live under `data/experiments/<train_name>/`; `training_config.yaml` sets **`dataset_dir`** to the prepared folder (e.g. `data/datasets/my-run`).
 
 Older monolithic layouts: re-run stage 3 if needed, ensure `training_config.yaml` has `dataset_dir` and `base_model`, then stage 5 → 6 as usual.
 
@@ -104,29 +106,28 @@ Older monolithic layouts: re-run stage 3 if needed, ensure `training_config.yaml
 
 **Stage 3 — answer selection:** `python -m training.data select-answers` with `config/configuration.yaml` (`schema_version: 2`, `provider: openai_compat` or `anthropic`; OpenAI-compatible endpoints in `config/openai_endpoints.yaml` from `openai_endpoints.example.yaml`). `select-answers --clean --config …` removes derived outputs then continues; `select-answers --clean-only --config …` removes only. Add `--yes` for non-interactive deletes. Or `./3-grade-experiment-answers.zsh config/configuration.yaml`.
 
-**Stage 5 — SFT JSONL:** `python -m training.data export-sft --dataset-dir data/datasets/<id> --base-dir . --split temporal` (see `--help` for `--approach`, `--as-of`, …). Or `./5-export-sft.zsh data/datasets/<id>`.
+**Stage 5 — SFT JSONL:** `python -m training.data export-sft --dataset-dir data/datasets/<experiment> --base-dir . --split temporal` (see `--help` for `--approach`, `--as-of`, …). Or `./5-export-sft.zsh data/datasets/<experiment>`.
 
-**Stage 6 — train:** `python -m training.train sft --data … --eval-data … --output data/experiments/<exp>/artifacts` or `./6-train-sft.zsh data/experiments/<exp>` (reads `training_config.yaml`, loads `HF_TOKEN` from `.env` for gated models). OOM hints: `--eval-batch 1`, lower `--batch` / `--max-seq` (see script header).
+**Stage 6 — train:** `python -m training.train sft --data … --eval-data … --output data/experiments/<train_name>/artifacts` or `./6-train-sft.zsh data/experiments/<train_name>` (reads `training_config.yaml`, loads `HF_TOKEN` from `.env` for gated models). OOM hints: `--eval-batch 1`, lower `--batch` / `--max-seq` (see script header).
 
 **Stage 7–8 — export:** `./7-export-gguf.zsh`, `./8-export-merged.zsh` or the matching `python -m training.train` subcommands. Stage 7’s `--quant` (e.g. `bf16`, `q8_0`) names **GGUF file** quantization, not SFT base load — see [GGUF export quantization](docs/training/terms.md#gguf-export-quantization-stage-7) in `docs/training/terms.md`.
 
-**Stage 9 — chat:** `python -m training.train chat --experiment <path>` or `./9-chat.zsh`.
+**Stage 9 — chat:** `python -m training.train chat --experiment <train_name>` or `./9-chat.zsh` — `<train_name>` is the folder under `data/experiments/` (a `data/experiments/...` path also works).
 
-**Stage 10 — evaluate:** `python -m training.train evaluate …` or `./10-evaluate.zsh <experiment> --judge <name>` (requires `artifacts/merged-hf/` from stage 8). Compare runs: `python -m training.train compare-evals`.
+**Stage 10 — evaluate:** `python -m training.train evaluate …` or `./10-evaluate.zsh data/experiments/<train_name> --judge <name>` (requires `artifacts/merged-hf/` from stage 8). Compare runs: `python -m training.train compare-evals`.
 
 **Batch + judge (manual):** set `OPENAI_API_KEY` (and optional `OPENAI_BASE_URL`):
 
 ```bash
-python -m training.train generate-batch --model gpt-4o-mini --test data/datasets/<id>/sft/test.jsonl
-python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/experiments/<exp>
+python -m training.train generate-batch --model gpt-4o-mini --test data/datasets/<experiment>/sft/test.jsonl
+python -m training.train judge --judge-model gpt-4o-mini --experiment-dir data/experiments/<train_name>
 ```
 
 **Continued training:** `python -m training.train continue-sft` — same module as `sft` with `--prev-adapter`, `--new-data`, optional `--replay`.
 
 ## Docs
 
-- [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — NDJSON, `chatml.jsonl`, `stage_2_audit.jsonl`, SFT JSONL; includes a **pytest command** for split/export coverage
-- [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — canonical on-disk shapes (`chatml.jsonl`, audit, SFT splits)
+- [docs/training/DATA_FORMAT.md](docs/training/DATA_FORMAT.md) — NDJSON, `chatml.jsonl`, `stage_2_audit.jsonl`, SFT JSONL; canonical on-disk shapes; includes a **pytest command** for split/export coverage
 - [docs/training/evaluation.md](docs/training/evaluation.md) — Stage 10 evaluation, judge, platinum ground truth
 - [docs/training/qwen_models.md](docs/training/qwen_models.md) — CUDA / WSL2 / VRAM
 - [docs/features/zendesk.md](docs/features/zendesk.md) — pull, sync, fields

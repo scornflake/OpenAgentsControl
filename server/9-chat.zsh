@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # Stage 9 — Local chat in WSL2 (web UI by default) with a model under an experiment’s artifacts/.
-# Loads `sft/export_manifest.json` from the prepared dataset (stage 5; schema v7 uses chatml_jsonl / chatml_sha256)
+# Loads `sft/export_manifest.json` from the prepared dataset (stage 5 `export-sft`; manifest schema v8).
 # so system + user prompts match training (multi-turn / summarize).
 # The <experiment> argument is passed to Python: short name (e.g. baseline-qwen35-s), path to
 # data/experiments/<name>, path to the experiment directory, or an explicit .../artifacts path.

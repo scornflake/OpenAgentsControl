@@ -50,6 +50,7 @@ class TestExportSft(unittest.TestCase):
         sig = inspect.signature(run_export_sft)
         self.assertNotIn("approach", sig.parameters)
         self.assertIn("min_quality", sig.parameters)
+        self.assertIn("only_assistant", sig.parameters)
 
     def test_min_quality_med_excludes_low_tier_row(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -543,6 +544,204 @@ class TestExportSft(unittest.TestCase):
 
             self.assertNotIn("__ts__", excluded_rows[0])
             self.assertNotIn("__platinum_applied__", excluded_rows[0])
+
+    def test_only_assistant_default_excludes_customer_gold(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dataset_dir = root / "dataset"
+            dataset_dir.mkdir(parents=True, exist_ok=True)
+            (dataset_dir / "configuration.yaml").write_text(
+                "\n".join(
+                    [
+                        "schema_version: 2",
+                        "approach: multi-turn",
+                        "experiment: test-exp",
+                        "provider: openai_compat",
+                        "generation: {}",
+                        "system_prompt_file: select_answer_system.txt",
+                        "user_prompt_file: select_answer_user.txt",
+                        "input: tickets.ndjson",
+                        "agent_ids_config: agent_ids.yaml",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            (dataset_dir / "select_answer_system.txt").write_text("sys", encoding="utf-8")
+            (dataset_dir / "select_answer_user.txt").write_text("usr", encoding="utf-8")
+            (root / "agent_ids.yaml").write_text("authors:\n  4175: Neil\n", encoding="utf-8")
+
+            sys_txt = "test system prompt"
+            for tid, created in ((2001, "2020-01-02T00:00:00Z"), (2002, "2020-01-03T00:00:00Z")):
+                ticket = {
+                    "ticket": {
+                        "id": tid,
+                        "created_at": created,
+                        "requester_id": 999,
+                        "subject": "s",
+                        "description": "d",
+                    },
+                    "comments": [{"id": 1, "author_id": 999, "body": "c", "public": True}],
+                }
+                with (root / "tickets.ndjson").open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(ticket, ensure_ascii=False) + "\n")
+
+            rows_chatml = [
+                _chatml_line(
+                    ticket_id=2001,
+                    comment_idx=1,
+                    answered=True,
+                    question_quality="high",
+                    system=sys_txt,
+                    user="question",
+                    assistant="agent fixes it",
+                    gold_from_role="agent",
+                ),
+                {
+                    "messages": [
+                        {"role": "system", "content": sys_txt},
+                        {"role": "user", "content": "question"},
+                        {"role": "user", "content": "never mind, resolved"},
+                    ],
+                    "ticket_id": 2002,
+                    "comment_idx": 2,
+                    "answered": True,
+                    "suppressed": False,
+                    "gold_from_role": "customer",
+                    "question_quality": "high",
+                    "question_quality_confidence": "high",
+                },
+            ]
+            with (dataset_dir / "chatml.jsonl").open("w", encoding="utf-8") as fh:
+                for row in rows_chatml:
+                    fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+            sft_cfg = root / "sft_export.yaml"
+            sft_cfg.write_text(f"schema_version: 1\nsystem_prompt: {sys_txt}\n", encoding="utf-8")
+
+            rc = run_export_sft(
+                dataset_dir=dataset_dir,
+                sft_config_path=sft_cfg,
+                trainable_only=True,
+                split_mode="hash",
+                seed="s",
+                train_ratio=1.0,
+                val_ratio=0.0,
+                test_ratio=0.0,
+                as_of=None,
+                out_dir=None,
+                base_dir=root,
+            )
+            self.assertEqual(rc, 0)
+            train_rows = [
+                json.loads(line)
+                for line in (dataset_dir / "sft" / "train.jsonl").read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(train_rows), 1)
+            self.assertEqual(train_rows[0]["ticket_id"], 2001)
+            manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
+            self.assertTrue(manifest.get("only_assistant"))
+            self.assertEqual(manifest["skipped"].get("gold_from_customer"), 1)
+
+    def test_only_assistant_false_includes_customer_gold(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dataset_dir = root / "dataset"
+            dataset_dir.mkdir(parents=True, exist_ok=True)
+            (dataset_dir / "configuration.yaml").write_text(
+                "\n".join(
+                    [
+                        "schema_version: 2",
+                        "approach: multi-turn",
+                        "experiment: test-exp",
+                        "provider: openai_compat",
+                        "generation: {}",
+                        "system_prompt_file: select_answer_system.txt",
+                        "user_prompt_file: select_answer_user.txt",
+                        "input: tickets.ndjson",
+                        "agent_ids_config: agent_ids.yaml",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            (dataset_dir / "select_answer_system.txt").write_text("sys", encoding="utf-8")
+            (dataset_dir / "select_answer_user.txt").write_text("usr", encoding="utf-8")
+            (root / "agent_ids.yaml").write_text("authors:\n  4175: Neil\n", encoding="utf-8")
+
+            sys_txt = "test system prompt"
+            for tid, created in ((2001, "2020-01-02T00:00:00Z"), (2002, "2020-01-03T00:00:00Z")):
+                ticket = {
+                    "ticket": {
+                        "id": tid,
+                        "created_at": created,
+                        "requester_id": 999,
+                        "subject": "s",
+                        "description": "d",
+                    },
+                    "comments": [{"id": 1, "author_id": 999, "body": "c", "public": True}],
+                }
+                with (root / "tickets.ndjson").open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(ticket, ensure_ascii=False) + "\n")
+
+            rows_chatml = [
+                _chatml_line(
+                    ticket_id=2001,
+                    comment_idx=1,
+                    answered=True,
+                    question_quality="high",
+                    system=sys_txt,
+                    user="question",
+                    assistant="agent fixes it",
+                    gold_from_role="agent",
+                ),
+                {
+                    "messages": [
+                        {"role": "system", "content": sys_txt},
+                        {"role": "user", "content": "question"},
+                        {"role": "user", "content": "never mind, resolved"},
+                    ],
+                    "ticket_id": 2002,
+                    "comment_idx": 2,
+                    "answered": True,
+                    "suppressed": False,
+                    "gold_from_role": "customer",
+                    "question_quality": "high",
+                    "question_quality_confidence": "high",
+                },
+            ]
+            with (dataset_dir / "chatml.jsonl").open("w", encoding="utf-8") as fh:
+                for row in rows_chatml:
+                    fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+            sft_cfg = root / "sft_export.yaml"
+            sft_cfg.write_text(f"schema_version: 1\nsystem_prompt: {sys_txt}\n", encoding="utf-8")
+
+            rc = run_export_sft(
+                dataset_dir=dataset_dir,
+                sft_config_path=sft_cfg,
+                trainable_only=True,
+                only_assistant=False,
+                split_mode="hash",
+                seed="s",
+                train_ratio=1.0,
+                val_ratio=0.0,
+                test_ratio=0.0,
+                as_of=None,
+                out_dir=None,
+                base_dir=root,
+            )
+            self.assertEqual(rc, 0)
+            train_rows = [
+                json.loads(line)
+                for line in (dataset_dir / "sft" / "train.jsonl").read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(train_rows), 2)
+            manifest = json.loads((dataset_dir / "sft" / "export_manifest.json").read_text(encoding="utf-8"))
+            self.assertFalse(manifest.get("only_assistant"))
+            self.assertEqual(manifest["skipped"].get("gold_from_customer"), 0)
 
 
 if __name__ == "__main__":

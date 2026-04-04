@@ -165,6 +165,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Include only rows with answered==true and suppressed==false (semantic gold, not mechanically excluded)",
     )
     ex.add_argument(
+        "--only-assistant",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        dest="only_assistant",
+        help=(
+            "Include only rows where gold_from_role is agent (exclude customer-answered / own-ticket resolutions). "
+            "Default: on. Use --no-only-assistant to include customer-gold rows."
+        ),
+    )
+    ex.add_argument(
         "--split",
         dest="split_mode",
         choices=("hash", "temporal"),
@@ -418,6 +428,7 @@ def _run_export_sft(args: argparse.Namespace) -> int:
         dataset_dir=args.dataset_dir,
         sft_config_path=args.config,
         trainable_only=args.trainable_only,
+        only_assistant=args.only_assistant,
         split_mode=args.split_mode,
         seed=args.seed,
         train_ratio=args.train_ratio,

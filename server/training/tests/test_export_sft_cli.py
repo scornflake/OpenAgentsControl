@@ -12,6 +12,12 @@ class TestExportSftCli(unittest.TestCase):
         p = build_parser()
         args = p.parse_args(["export-sft", "--dataset-dir", "data/datasets/x"])
         self.assertEqual(args.min_quality, "med")
+        self.assertTrue(args.only_assistant)
+
+    def test_no_only_assistant_disables_filter(self) -> None:
+        p = build_parser()
+        args = p.parse_args(["export-sft", "--dataset-dir", "d", "--no-only-assistant"])
+        self.assertFalse(args.only_assistant)
 
     def test_min_quality_choices(self) -> None:
         p = build_parser()

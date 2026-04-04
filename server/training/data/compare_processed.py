@@ -147,6 +147,7 @@ def _collect_candidate_generic_rows_for_tokens(
     ndjson_path: Path
     sft_path: Path
 
+    only_assistant: bool
     if manifest is not None:
         tr = manifest.get("tickets_ndjson")
         sc = manifest.get("sft_config")
@@ -161,6 +162,11 @@ def _collect_candidate_generic_rows_for_tokens(
         )
         split_mode = str(manifest.get("split_mode") or "temporal")
         as_of = _parse_manifest_as_of(manifest)
+        # Legacy manifests (schema < 8) did not record this; they included customer-gold rows.
+        if "only_assistant" in manifest:
+            only_assistant = bool(manifest["only_assistant"])
+        else:
+            only_assistant = False
     else:
         ndjson_rel = exp_cfg.get("input")
         if not isinstance(ndjson_rel, str) or not ndjson_rel.strip():
@@ -169,6 +175,7 @@ def _collect_candidate_generic_rows_for_tokens(
         sft_path = (base / "config" / "sft_export.yaml").resolve()
         trainable_only = trainable_only_no_manifest
         split_mode = "temporal"
+        only_assistant = True
 
     if split_mode not in ("hash", "temporal"):
         split_mode = "temporal"
@@ -260,6 +267,9 @@ def _collect_candidate_generic_rows_for_tokens(
         ):
             continue
         if trainable_only and not row.get("answered"):
+            continue
+
+        if only_assistant and row.get("gold_from_role") != "agent":
             continue
 
         built.append({"messages": msgs, "ticket_id": tid})

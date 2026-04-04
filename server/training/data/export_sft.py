@@ -41,7 +41,7 @@ SplitMode = Literal["hash", "temporal"]
 BucketName = Literal["train", "val", "test"]
 
 # Bump when ``export_manifest.json`` fields change incompatibly.
-EXPORT_MANIFEST_SCHEMA_VERSION = 7
+EXPORT_MANIFEST_SCHEMA_VERSION = 8
 
 
 def _load_yaml_mapping(path: Path) -> dict[str, Any]:
@@ -187,6 +187,7 @@ def run_export_sft(
     dataset_dir: Path,
     sft_config_path: Path | None,
     trainable_only: bool,
+    only_assistant: bool = True,
     split_mode: SplitMode,
     seed: str,
     train_ratio: float,
@@ -258,6 +259,7 @@ def run_export_sft(
     skipped_platinum_excluded = 0
     skipped_quality = 0
     skipped_suppressed = 0
+    skipped_customer_gold = 0
 
     for row in chatml_rows:
         errs = validate_export_chatml_row(row)
@@ -319,6 +321,10 @@ def run_export_sft(
             skipped_empty_answered_target += 1
             continue
         if trainable_only and not ex["answered"]:
+            continue
+
+        if only_assistant and row.get("gold_from_role") != "agent":
+            skipped_customer_gold += 1
             continue
 
         t_inner = rec.get("ticket")
@@ -386,6 +392,7 @@ def run_export_sft(
         "system_prompt_file": sys_rel,
         "system_prompt_sha256": system_prompt_sha256,
         "trainable_only": trainable_only,
+        "only_assistant": only_assistant,
         "split_mode": split_mode,
         "seed": seed,
         "train_ratio": train_ratio,
@@ -409,6 +416,7 @@ def run_export_sft(
             "platinum_excluded": skipped_platinum_excluded,
             "quality_below_floor": skipped_quality,
             "suppressed": skipped_suppressed,
+            "gold_from_customer": skipped_customer_gold,
         },
     }
     if resolved_platinum.is_file():
@@ -429,6 +437,17 @@ def run_export_sft(
         plat_line = (
             f"\n  Platinum: path={resolved_platinum} loaded={len(platinum)} applied_to_rows={platinum_applied_rows}"
         )
+    retained = len(buckets["train"]) + len(buckets["val"]) + len(buckets["test"])
+    only_asst_line = ""
+    if only_assistant:
+        only_asst_line = (
+            f"\n  only_assistant: skipped gold_from_role=customer={skipped_customer_gold} "
+            f"(customer answered own ticket); rows_in_splits={retained} (agent gold only)"
+        )
+    else:
+        only_asst_line = (
+            f"\n  only_assistant: off (customer-gold rows included); rows_in_splits={retained}"
+        )
     print(
         f"export-sft: wrote {out_root}/train.jsonl, val.jsonl, test.jsonl, excluded.jsonl "
         f"(ChatML messages, split {split_mode})\n"
@@ -439,6 +458,7 @@ def run_export_sft(
         f"quality_below_floor={skipped_quality} "
         f"empty_answered_target={skipped_empty_answered_target} suppressed={skipped_suppressed} date_window={skipped_dw} "
         f"as_of={skipped_as_of} temporal_no_ts={skipped_no_ts}"
+        f"{only_asst_line}"
         f"{plat_line}"
     )
     return 0

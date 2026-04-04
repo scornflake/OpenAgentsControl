@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "evaluation_id": "openai4o-multi-turn-1",
+  "run_n": 1,
+  "experiment": "openai4o-multi-turn",
+  "experiment_dir": "/home/neil/Development/ai/support-trainer/server/data/experiments/openai4o-multi-turn",
+  "dataset_dir": "/home/neil/Development/ai/support-trainer/server/data/datasets/openai-4o",
+  "policy": "val_set",
+  "splits_evaluated": [
+    "val"
+  ],
+  "approach": "multi-turn",
+  "merged_hf_dir": "/home/neil/Development/ai/support-trainer/server/data/experiments/openai4o-multi-turn/artifacts/merged-hf",
+  "generation_model": "Qwen/Qwen3.5-0.8B (merged)",
+  "judge": "openai-4o",
+  "judge_model": "gpt-4o-mini",
+  "generation": {
+    "max_new_tokens": 1024,
+    "temperature": 0.2,
+    "parallel": 2,
+    "repetition_penalty": 1.15,
+    "top_p": 0.9,
+    "enable_thinking": false
+  },
+  "judge_request": {
+    "max_tokens": 300,
+    "temperature": 0.0,
+    "parallel": 20
+  },
+  "judge_cache": {
+    "enabled": true,
+    "dir": "/home/neil/Development/ai/support-trainer/server/data/eval_cache/judge"
+  },
+  "generation_cache": {
+    "enabled": true,
+    "dir": "/home/neil/Development/ai/support-trainer/server/data/eval_cache/generation"
+  },
+  "metrics_config": {
+    "bertscore_model": "roberta-large",
+    "bertscore_device": null
+  },
+  "created_at_utc": "2026-04-01T00:25:06Z",
+  "config_hash_sha256": "e0bd784b905f3834324fcd74b305cd7af45b010c6e71d11e66fb6976bdbde740",
+  "training_config": {
+    "dataset_dir": "data/datasets/openai-4o",
+    "base_model": "Qwen/Qwen3.5-0.8B",
+    "approach": "multi-turn",
+    "enable_thinking": false,
+    "chat_system_message_extra": "Reply in concise support style. Do not repeat the ticket verbatim.\n",
+    "max_seq": 6144,
+    "batch": 4,
+    "grad_accum": 4,
+    "eval_batch": 1,
+    "eval_steps": 25
+  },
+  "platinum": {
+    "path": "/home/neil/Development/ai/support-trainer/server/data/platinum/platinum.jsonl",
+    "rows_loaded": 394
+  }
+}

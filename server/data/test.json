@@ -1,18 +1,43 @@
 {
-  "ticket_id": 100173,
-  "comment_id": 22117221894425,
-  "comment_idx": 4,
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a professional support agent for a software product. Follow company tone: clear, friendly, and accurate. Do not invent facts or steps that are not supported by the conversation. If the safe action is to escalate, say so briefly."
+    },
+    {
+      "role": "user",
+      "content": "Subject: Registration key not recognized\n\nI’ve been using iShowU for years with those infos :\nEmail : william@russeil.net\nkey : ISHOWU-ANmUcj-bTDXU-jEhQt-FPAgi-NRcfa-cMrEG-AiraD-zj\n\nBut it seems they are not stored in your database.\nWhat can I do ?\n\n   William Russeil\ncolinoe@icloud.com <mailto:colinoe@icloud.com>\n   06 43 33 55 94"
+    },
+    {
+      "role": "user",
+      "content": "At last, this key is not the right one.\nI used it after having lost the good one after a hard disk crash.\nI legally bought iShowU (still have a receipt)\n\n William Russeil\ncolinoe@icloud.com\n 06 43 33 55 94\n\n\n\n\n\n> Le 3 janv. 2020 à 12:19, shinywhitebox <support@shinywhitebox.zendesk.com> a écrit :"
+    },
+    {
+      "role": "assistant",
+      "content": "hi!\n\nAre you trying to unlock Instant (the new app) or the older 32bit iShowU?\n\nCan you send me a screenshot of what you're seeing please? It'll help give me some context with regard to what is going wrong."
+    },
+    {
+      "role": "user",
+      "content": "The version I have is 1.94.6\nThe registered email is william@russeil.net but this address does not exist any more.\nMac OS is 10.14.6\n\n\nI guess the password was for a previous version.\n\n\n William Russeil\ncolinoe@icloud.com\n 06 43 33 55 94\n\n\n\n\n\n> Le 11 janv. 2020 à 00:04, shinywhitebox <support@shinywhitebox.zendesk.com> a écrit :"
+    },
+    {
+      "role": "user",
+      "content": "Here is a copy of the email I received when I bought iShowU :\n\nPayment fee received:1 Quantity Payment for ishowu_6fdbf, US 20.001 Quantity Payment for VAT_France_EU372000052_TVA, US 3.92\nRegistered-To: William Russeil\nEmail: russeilwi@free.fr\nPostal: , , \nFranceTotal Amount Paid: USD 23.92\nDate: 2007-02-08\nProcessed: 2007-02-08\nPaymentMethod: card\nInvoice: I541907819\nTransactionID: CHSC19VDZGWC\nnote: shinywhitebox would like to thank you for your purchase\nnote: SV-KART20060612C\nnote: CV-KRM_zonic Xcoded_MO 01.00.05\nnote: KRM-Lang: fr\n\n William Russeil\ncolinoe@icloud.com\n 06 43 33 55 94\n\n> Le 13 janv. 2020 à 13:45, William Russeil \n a écrit :\n> \n> The version I have is 1.94.6\n> The registered email is william@russeil.net \n but this address does not exist any more.\n> Mac OS is 10.14.6\n> \n\n> \n> I guess the password was for a previous version.\n> \n> \n> William Russeil\n> colinoe@icloud.com \n 06 43 33 55 94\n> \n> \n> \n> \n> \n>\n> Le 11 janv. 2020 à 00:04, shinywhitebox \n> a écrit :\n>> \n>>"
+    },
+    {
+      "role": "user",
+      "content": "But the registered email is william@russeil.net \n\nThis address no longer exists.\nSo when I call page https://www.shinywhitebox.com/lost-key \n it sends key to a non existing email.\n\n William Russeil\ncolinoe@icloud.com\n 06 43 33 55 94\n\n> Le 13 janv. 2020 à 21:00, William Russeil \n a écrit :\n> \n> Here is a copy of the email I received when I bought iShowU :\n> \n> Payment fee received:1 Quantity Payment for ishowu_6fdbf, US 20.001 Quantity Payment for VAT_France_EU372000052_TVA, US 3.92\n> Registered-To: William Russeil\n> Email: russeilwi@free.fr \n\n> Postal: , , \n> FranceTotal Amount Paid: USD 23.92\n> Date: 2007-02-08\n> Processed: 2007-02-08\n> PaymentMethod: card\n> Invoice: I541907819\n> TransactionID: CHSC19VDZGWC\n> note: shinywhitebox would like to thank you for your purchase\n> note: SV-KART20060612C\n> note: CV-KRM_zonic Xcoded_MO 01.00.05\n> note: KRM-Lang: fr\n> \n> William Russeil\n> colinoe@icloud.com \n 06 43 33 55 94\n> \n> \n> \n> \n> \n>\n> Le 13 janv. 2020 à 13:45, William Russeil \n> a écrit :\n>> \n>> The version I have is 1.94.6\n>> The registered email is william@russeil.net \n but this address does not exist any more.\n>> Mac OS is 10.14.6\n>> \n\n>> \n>> I guess the password was for a previous version.\n>> \n>> \n>> William Russeil\n>> colinoe@icloud.com \n 06 43 33 55 94\n>> \n>> \n>> \n>> \n>> \n>>\n> Le 11 janv. 2020 à 00:04, shinywhitebox \n> a écrit :\n>>> \n>>>"
+    },
+    {
+      "role": "assistant",
+      "content": "ah.\nI'll update your account.  done.\n\nstill, the older apps don't use a key directly, but unlock using a email/pwd combination.\n\nI've update the email and you should have confirmation of that soon."
+    }
+  ],
+  "ticket_id": 60356,
+  "comment_idx": 6,
   "answered": true,
   "suppressed": false,
   "gold_from_role": "agent",
-  "llm_response": "{\"answered\":true,\"comment_idx\":4,\"confidence\":\"high\",\"reasoning\":\"The agent confirmed the refund directly and offered to assist further, addressing the customer's immediate concern.\",\"ticket_summary\":\"I can't get the SWB Audio app to load on my Mac OS Ventura; it disappears after the initial screen, and I need help or a refund.\",\"comments_summary\":\"Your refund has been processed. If you'd like to reinstall, I can assist with a remote session to check logs and console.\"}",
-  "confidence": "high",
-  "source": "llm",
-  "model": "gpt-4o-mini",
-  "reasoning": "The agent confirmed the refund directly and offered to assist further, addressing the customer's immediate concern.",
-  "ticket_summary": "I can't get the SWB Audio app to load on my Mac OS Ventura; it disappears after the initial screen, and I need help or a refund.",
-  "comments_summary": "Your refund has been processed. If you'd like to reinstall, I can assist with a remote session to check logs and console.",
   "question_quality": "high",
-  "question_quality_confidence": "high",
-  "created_at": "2026-03-31T20:32:24.364572+00:00"
+  "question_quality_confidence": "high"
 }

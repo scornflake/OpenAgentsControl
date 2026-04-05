@@ -1,0 +1,83 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "build",
+  "agent": {
+    "plan": {
+      "mode": "primary",
+      "temperature": 0.2
+    },
+    "build": {
+      "temperature": 0.2
+    }
+  },
+  "provider": {
+    "gmi": {
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://api.gmi-serving.com/v1",
+        "tools": true
+      },
+      "models": {
+        "anthropic/claude-sonnet-4.6": {
+          "name": "Sonnet 4.6"
+        },
+        "deepseek-ai/DeepSeek-V3.2": {
+          "name": "DeepSeek V3.2 0528"
+        },
+        "deepseek-ai/DeepSeek-V3.2-Speciale": {
+          "name": "DeepSeek R1 0528"
+        },
+        "MiniMaxAI/MiniMax-M2.5": {
+          "name": "MiniMax M2.5 (Reasoning)"
+        },
+        "Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8": {
+          "name": "Qwen3 Coder 480B A35B Instruct"
+        }
+      }
+    },
+    "lmstudio-win": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "LMStudio (win)",
+      "options": {
+        "baseURL": "http://192.168.1.218:1234/v1",
+        "tools": true
+      },
+      "models": {
+        "unsloth/qwen3.5-9b": {
+          "name": "Coder Lite"
+        },
+        "deepseek/deepSeek-r1-0528-qwen3-8b": {
+          "name": "Planner"
+        },
+        "google/gemma-4-26b-a4b": {
+          "name": "Gemma4 26B A4B"
+        },
+        "mistralai/devstral-small-2--2512": {
+          "name": "Devstral Small 2 2512 24b"
+        }
+      }
+    },
+    "lmstudio-mac": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "LMStudio (mac)",
+      "options": {
+        "baseURL": "http://192.168.1.223:1234/v1",
+        "tools": true
+      },
+      "models": {
+        "unsloth/qwen3.5-9b": {
+          "name": "Coder Lite"
+        },
+        "deepseek/deepSeek-r1-0528-qwen3-8b": {
+          "name": "DeepSeek R1 0528"
+        },
+        "google/gemma-4-26b-a4b": {
+          "name": "Gemma4 26B A4B"
+        },
+        "mistralai/devstral-small-2-2512": {
+          "name": "Devstral Small 2 2512 24b"
+        }
+      }
+    }
+   }
+}

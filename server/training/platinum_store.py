@@ -33,6 +33,12 @@ class PlatinumRow:
 
 
 def default_platinum_path(server_root: Path) -> Path:
+    """Return the default platinum store path.
+
+    Returns the path to the default platinum store file, located at
+    ``data/platinum/platinum.jsonl`` relative to the server root.
+    """
+    # Returns
     return (server_root / "data" / "platinum" / "platinum.jsonl").resolve()
 
 

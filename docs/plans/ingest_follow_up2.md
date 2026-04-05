@@ -2,9 +2,9 @@
 
 **Status:** planning draft.
 
-**Context:** Multi-turn SFT rows can still contain long quoted email, reseller boilerplate (e.g. Paddle), diagnostic / system-report dumps, and repeated stock agent templates (e.g. Catalina / 32-bit EOL blocks). This doc is a follow-up to alignment fixes such as [`only_assistant` / `gold_from_role`](poor_performance_fix.md) (supervised span) and focuses on **content noise** and **what additional filtering or stripping to add**.
+**Context:** Multi-turn SFT rows can still contain long quoted email, reseller boilerplate (e.g. Paddle), diagnostic / system-report dumps, and repeated stock agent templates (e.g. Catalina / 32-bit EOL blocks). This doc is a follow-up to alignment fixes such as [`only_assistant` / `gold_from_role`](poor_performance/poor_performance_fix.md) (supervised span) and focuses on **content noise** and **what additional filtering or stripping to add**.
 
-**Related:** [`docs/plans/poor_performance_fix.md`](poor_performance_fix.md), [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py), [`server/config/zendesk_body_strip.yaml`](../../server/config/zendesk_body_strip.yaml).
+**Related:** [`docs/plans/poor_performance_fix.md`](poor_performance/poor_performance_fix.md), [`server/training/data/export_sft.py`](../../server/training/data/export_sft.py), [`server/config/zendesk_body_strip.yaml`](../../server/config/zendesk_body_strip.yaml).
 
 ---
 

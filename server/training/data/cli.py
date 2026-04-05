@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from training.data import __version__
+from training.data.analyze_sft_noise import run_analyze_sft_noise
 from training.data.compare_processed import run_compare_processed
 from training.data.export_sft import parse_as_of_cli, run_export_sft
 from training.data.filter_oversized_processed import run_filter_oversized_processed
@@ -372,6 +373,31 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cp.set_defaults(_run=_run_compare_processed_cli)
 
+    sn = sub.add_parser(
+        "analyze-sft-noise",
+        help="Analyze noise in chatml.jsonl or sft/*.jsonl: token stats, quoted content, pattern hits, duplicates",
+    )
+    sn.add_argument(
+        "--input",
+        type=Path,
+        required=True,
+        help="Path to chatml.jsonl or sft/*.jsonl",
+    )
+    sn.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Output JSON path (default: print to console only)",
+    )
+    sn.add_argument(
+        "--per-row-limit",
+        type=int,
+        default=0,
+        metavar="N",
+        help="Limit high-quote rows in output to N ticket IDs (default: 0 = all)",
+    )
+    sn.set_defaults(_run=_run_analyze_sft_noise_cli)
+
     return p
 
 
@@ -452,6 +478,14 @@ def _run_compare_processed_cli(args: argparse.Namespace) -> int:
         base_dir=args.base_dir,
         no_token_breakdown=args.no_token_breakdown,
         trainable_only_no_manifest=args.trainable_only,
+    )
+
+
+def _run_analyze_sft_noise_cli(args: argparse.Namespace) -> int:
+    return run_analyze_sft_noise(
+        input_path=args.input,
+        output_path=args.output,
+        per_row_limit=args.per_row_limit,
     )
 
 

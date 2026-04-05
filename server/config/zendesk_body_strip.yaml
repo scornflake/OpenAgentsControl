@@ -30,6 +30,27 @@ diagnostics:
   # If true, omit the whole ticket from Stage 2 NDJSON when any diagnostic/crash detector would fire.
   drop_ticket_if_detected: true
 
+# After diagnostics: remove noise patterns identified in the noise analysis.
+# Runs after normalize and diagnostics, before signature stripping.
+# Patterns match extract_noise_details.py exactly.
+noise:
+  enabled: true
+  # Drop patterns (entire message is noise, no training value)
+  drop_canned_cancel: true
+  drop_eol_boilerplate: true
+  drop_swb_alert: true
+  drop_stripe_notif: true
+  drop_crash_trace: true
+  drop_paddle_bot: true
+  drop_paddle_order_fwd: true
+  # Extract patterns (keep useful content, strip noise)
+  strip_conv_id: true
+  strip_paddle_forward: true
+  strip_zendesk_merge: true
+  # Suffix strips (easy patterns)
+  strip_paddle_footer: true
+  strip_bing_translate: true
+
 # After diagnostics: remove Zendesk web-form follow-up line at start of body.
 # strip_reply_above_delimiter: first whole-line "##- Please type…" / "-- Please reply…" — drops all text
 # above that line (accepted trade-off on rare nested-email cases), then the line, then optional CC/dash

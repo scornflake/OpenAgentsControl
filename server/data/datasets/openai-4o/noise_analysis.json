@@ -1,0 +1,120 @@
+{
+  "total_rows": 3634,
+  "token_stats": {
+    "mean": 267.1,
+    "median": 187,
+    "p95": 720,
+    "max": 12517
+  },
+  "quoted_content": {
+    "rows_with_quotes": 65,
+    "quote_ratio_mean": 0.256,
+    "high_quote_rows": [
+      104948,
+      106554,
+      107864,
+      108634,
+      60356,
+      61141,
+      61163,
+      61177,
+      61183,
+      61204,
+      61324,
+      61604,
+      61607,
+      61922,
+      62077,
+      63817,
+      64993,
+      65425,
+      67282,
+      67987
+    ],
+    "high_quote_count": 22
+  },
+  "noise_dumps": {
+    "paddle_reseller_dump": {
+      "rows_affected": 24,
+      "total_noise_chars": 23313,
+      "avg_noise_chars_per_row": 971,
+      "sample_ticket_ids": [
+        104948,
+        106471,
+        108071,
+        108983,
+        60622,
+        60650,
+        60917,
+        61446,
+        61491,
+        61494,
+        61777,
+        61780,
+        64657,
+        65974,
+        66637,
+        67282,
+        67647,
+        67764,
+        67794,
+        68369
+      ]
+    }
+  },
+  "duplicate_agent_replies": {
+    "potential_duplicates": 18,
+    "top_templates": [
+      {
+        "hash": "9ca587e446901840",
+        "count": 15,
+        "length": 283
+      },
+      {
+        "hash": "83a97b31e11351d7",
+        "count": 15,
+        "length": 577
+      },
+      {
+        "hash": "7dc50e182b40f04b",
+        "count": 15,
+        "length": 399
+      },
+      {
+        "hash": "7b4ce3a0939f1136",
+        "count": 14,
+        "length": 686
+      },
+      {
+        "hash": "bd265e0219f841ee",
+        "count": 13,
+        "length": 298
+      },
+      {
+        "hash": "63d14f7725ba6f1f",
+        "count": 7,
+        "length": 1439
+      },
+      {
+        "hash": "bb2861d1a864c642",
+        "count": 6,
+        "length": 501
+      },
+      {
+        "hash": "5a8616ecfd2f4ab0",
+        "count": 6,
+        "length": 298
+      },
+      {
+        "hash": "73f7f42f785c4087",
+        "count": 5,
+        "length": 293
+      },
+      {
+        "hash": "ffa05c96fb19619e",
+        "count": 5,
+        "length": 399
+      }
+    ]
+  }
+}

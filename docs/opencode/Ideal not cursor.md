@@ -12,6 +12,12 @@
   - parallel web requests
   - ability to search codebase quickly. i.e: not run grep every time I write a message.
 
+- Ability to run vertically 
+  - not nice looking at a horizontal (terminal like) view, it's too small height wise.
+
+- Multiple sessions at once
+  - while one is executing, I want to ask questions, and do further research
+
 - Iterative Planning
   - With a validation step, using a different model 
   - TODO lists for plans

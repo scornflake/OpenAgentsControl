@@ -23,6 +23,7 @@ from training.zendesk.strip_config import (
 )
 from training.zendesk.strip_url_allowlist import footer_line_http_preserved
 from training.zendesk.strip_diagnostics import strip_diagnostic_noise
+from training.zendesk.strip_noise import strip_noise
 from training.zendesk.strip_violations import violations_post_strip
 
 
@@ -54,7 +55,9 @@ def _strip_reply_header_tails(
 
 
 # Gmail-style forwarded block: delimiter line, then From/Date/Subject/To/Cc/Bcc, blank line, body.
-_FORWARDED_DELIM_RE = re.compile(r"^-{5,}\s*Forwarded message\s*-{5,}\s*$", re.IGNORECASE)
+_FORWARDED_DELIM_RE = re.compile(
+    r"^-{5,}\s*Forwarded message\s*-{5,}\s*$", re.IGNORECASE
+)
 _FORWARDED_HEADER_LINE_RE = re.compile(
     r"^(From|Date|Subject|To|Cc|Bcc)\s*:\s*(.*)$",
     re.IGNORECASE,
@@ -126,6 +129,7 @@ def strip_pipeline_run(text: str, cfg: BodyStripConfig) -> str:
         return text
     cur = normalize_text(text)
     cur, _ = strip_diagnostic_noise(cur, cfg.diagnostics)
+    cur, _ = strip_noise(cur, cfg.noise)
     if cfg.boilerplate.strip_followup_opener:
         cur = strip_zendesk_followup_prefix(cur)
     if cfg.boilerplate.strip_reply_above_delimiter:
@@ -165,6 +169,8 @@ def strip_pipeline_run_with_events(
     cur = normalize_text(text)
     cur, diag_ev = strip_diagnostic_noise(cur, cfg.diagnostics)
     events.extend(diag_ev)
+    cur, noise_ev = strip_noise(cur, cfg.noise)
+    events.extend(noise_ev)
     if cfg.boilerplate.strip_followup_opener:
         nfu = strip_zendesk_followup_prefix(cur)
         if nfu != cur:
@@ -237,7 +243,9 @@ def _strip_signature_block(text: str, sig: SignatureStripConfig) -> str:
     if n == 0:
         return text
 
-    min_line_idx = _min_line_index_in_last_fraction(n, sig.delimiter_in_last_line_fraction)
+    min_line_idx = _min_line_index_in_last_fraction(
+        n, sig.delimiter_in_last_line_fraction
+    )
 
     for i in range(n - 1, -1, -1):
         if lines[i].strip() != sig.delimiter_line:
@@ -271,7 +279,11 @@ def _strip_signature_block(text: str, sig: SignatureStripConfig) -> str:
 
 
 def _strip_tail_name_company_block(text: str, sig: SignatureStripConfig) -> str:
-    if not sig.enabled or not sig.company_line_substrings or not sig.tail_name_company_enabled:
+    if (
+        not sig.enabled
+        or not sig.company_line_substrings
+        or not sig.tail_name_company_enabled
+    ):
         return text
 
     t = text.rstrip()
@@ -315,14 +327,22 @@ def _comma_line_has_name_and_company(last: str, sig: SignatureStripConfig) -> bo
     return line_looks_like_person_name(left_st)
 
 
-def _strip_optional_delimiter_line(rest: list[str], sig: SignatureStripConfig) -> list[str]:
+def _strip_optional_delimiter_line(
+    rest: list[str], sig: SignatureStripConfig
+) -> list[str]:
     if rest and rest[-1].strip() == sig.delimiter_line:
         return rest[:-1]
     return rest
 
 
-def _strip_tail_regards_comma_company_block(text: str, sig: SignatureStripConfig) -> str:
-    if not sig.enabled or not sig.company_line_substrings or not sig.tail_regards_comma_company_enabled:
+def _strip_tail_regards_comma_company_block(
+    text: str, sig: SignatureStripConfig
+) -> str:
+    if (
+        not sig.enabled
+        or not sig.company_line_substrings
+        or not sig.tail_regards_comma_company_enabled
+    ):
         return text
 
     t = text.rstrip()
@@ -355,7 +375,9 @@ def _strip_tail_regards_comma_company_block(text: str, sig: SignatureStripConfig
     return text
 
 
-def _line_start_trailer_cut(text: str, markers: tuple[str, ...], last_n_lines: int) -> int | None:
+def _line_start_trailer_cut(
+    text: str, markers: tuple[str, ...], last_n_lines: int
+) -> int | None:
     lines = text.split("\n")
     n = len(lines)
     if n == 0:
@@ -390,7 +412,9 @@ def _line_start_trailer_cut(text: str, markers: tuple[str, ...], last_n_lines: i
 def _strip_line_start_trailers(text: str, pipe) -> str:
     if not pipe.line_start_markers:
         return text
-    pos = _line_start_trailer_cut(text, pipe.line_start_markers, pipe.line_start_in_last_n_lines)
+    pos = _line_start_trailer_cut(
+        text, pipe.line_start_markers, pipe.line_start_in_last_n_lines
+    )
     if pos is None:
         return text
     return text[:pos].rstrip()
@@ -492,7 +516,9 @@ def _strip_footer_bad_lines(text: str, v: ViolationsConfig) -> str:
     return "\n".join(new_lines).rstrip()
 
 
-def _strip_tail_thanks_and_closings(text: str, v: ViolationsConfig, sig: SignatureStripConfig) -> str:
+def _strip_tail_thanks_and_closings(
+    text: str, v: ViolationsConfig, sig: SignatureStripConfig
+) -> str:
     """Remove Thanks/Regards patterns in the salutation tail and trailing thanks-only lines."""
     cur = text
     for _ in range(24):
@@ -523,7 +549,9 @@ def _regards_line_followed_by_comma_signature(
     return _comma_line_has_name_and_company(next_line, sig)
 
 
-def _strip_tail_thanks_and_closings_once(text: str, v: ViolationsConfig, sig: SignatureStripConfig) -> str:
+def _strip_tail_thanks_and_closings_once(
+    text: str, v: ViolationsConfig, sig: SignatureStripConfig
+) -> str:
     lines = text.split("\n")
     if not lines:
         return text
@@ -541,12 +569,18 @@ def _strip_tail_thanks_and_closings_once(text: str, v: ViolationsConfig, sig: Si
 
     # 2) Full text: Thanks, name same line
     for i, line in enumerate(lines):
-        if line_thanks_comma_then_person_name(line) and _prefix_len_before(lines, i) >= min_pre:
+        if (
+            line_thanks_comma_then_person_name(line)
+            and _prefix_len_before(lines, i) >= min_pre
+        ):
             return "\n".join(lines[:i] + lines[i + 1 :]).rstrip()
 
     # 2b) Full text: Regards, name same line (e.g. "Regards, Charlie Ray")
     for i, line in enumerate(lines):
-        if line_regards_comma_then_person_name(line) and _prefix_len_before(lines, i) >= min_pre:
+        if (
+            line_regards_comma_then_person_name(line)
+            and _prefix_len_before(lines, i) >= min_pre
+        ):
             return "\n".join(lines[:i] + lines[i + 1 :]).rstrip()
 
     # 3) Thanks-only line + person name on next line (anywhere)

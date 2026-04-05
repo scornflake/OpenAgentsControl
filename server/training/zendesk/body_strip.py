@@ -18,6 +18,7 @@ from training.zendesk.strip_config import (
     BoilerplateStripConfig,
     DiagnosticsStripConfig,
     ForwardedStripConfig,
+    NoiseStripConfig,
     ReplyHeaderStripConfig,
     SignatureStripConfig,
     load_body_strip_config,
@@ -27,7 +28,10 @@ from training.zendesk.strip_diagnostics import (
     strip_csat_subject_line,
     strip_diagnostic_noise,
 )
-from training.zendesk.strip_pipeline import strip_pipeline_run, strip_pipeline_run_with_events
+from training.zendesk.strip_pipeline import (
+    strip_pipeline_run,
+    strip_pipeline_run_with_events,
+)
 
 # Re-export for callers that imported from body_strip.
 __all__ = [
@@ -35,6 +39,7 @@ __all__ = [
     "BodyStripConfig",
     "DiagnosticsStripConfig",
     "ForwardedStripConfig",
+    "NoiseStripConfig",
     "ReplyHeaderStripConfig",
     "SignatureStripConfig",
     "apply_body_strip_to_record",
@@ -51,13 +56,19 @@ def _field_has_diagnostic_noise(text: str, diag: DiagnosticsStripConfig) -> bool
     return bool(ev)
 
 
-def ticket_has_diagnostic_or_crash_noise(obj: dict[str, Any], cfg: BodyStripConfig) -> bool:
+def ticket_has_diagnostic_or_crash_noise(
+    obj: dict[str, Any], cfg: BodyStripConfig
+) -> bool:
     """True if existing diagnostic/crash detectors would strip something (subject or body fields).
 
     Used by Stage 2 (and any tool that still projects tickets for labeling) to omit entire tickets when ``diagnostics.drop_ticket_if_detected``
     is set. No-op when body strip or diagnostics is disabled.
     """
-    if not cfg.enabled or not cfg.diagnostics.enabled or not cfg.diagnostics.drop_ticket_if_detected:
+    if (
+        not cfg.enabled
+        or not cfg.diagnostics.enabled
+        or not cfg.diagnostics.drop_ticket_if_detected
+    ):
         return False
 
     d = cfg.diagnostics
@@ -83,6 +94,7 @@ def ticket_has_diagnostic_or_crash_noise(obj: dict[str, Any], cfg: BodyStripConf
             if isinstance(body, str) and _field_has_diagnostic_noise(body, d):
                 return True
     return False
+
 
 # ``load_body_strip_config`` lives in ``strip_config``; imported for re-export above.
 
@@ -121,9 +133,13 @@ def apply_body_strip_to_record(
                 ticket["subject"] = s2
                 if verbose_emit:
                     if s1 != s0:
-                        verbose_emit(ticket_id, "ticket.subject", "diagnostic", "crash_subject")
+                        verbose_emit(
+                            ticket_id, "ticket.subject", "diagnostic", "crash_subject"
+                        )
                     if s2 != s1:
-                        verbose_emit(ticket_id, "ticket.subject", "diagnostic", "csat_subject")
+                        verbose_emit(
+                            ticket_id, "ticket.subject", "diagnostic", "csat_subject"
+                        )
 
         desc = ticket.get("description")
         if isinstance(desc, str):

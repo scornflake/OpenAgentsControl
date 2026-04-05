@@ -1,0 +1,195 @@
+{
+  "total_rows": 3635,
+  "token_stats": {
+    "mean": 318.5,
+    "median": 201,
+    "p95": 914,
+    "max": 12517
+  },
+  "quoted_content": {
+    "rows_with_quotes": 70,
+    "quote_ratio_mean": 0.257,
+    "high_quote_rows": [
+      104948,
+      106554,
+      107864,
+      108069,
+      108634,
+      60356,
+      61141,
+      61163,
+      61177,
+      61183,
+      61204,
+      61324,
+      61604,
+      61607,
+      61922,
+      62077,
+      63817,
+      64993,
+      65425,
+      67282
+    ],
+    "high_quote_count": 24
+  },
+  "noise_dumps": {
+    "paddle_reseller_dump": {
+      "rows_affected": 90,
+      "total_noise_chars": 126615,
+      "avg_noise_chars_per_row": 1407,
+      "sample_ticket_ids": [
+        104948,
+        106471,
+        106639,
+        108071,
+        108983,
+        60622,
+        60622,
+        60632,
+        60650,
+        60662,
+        60667,
+        60744,
+        60771,
+        60807,
+        60824,
+        60916,
+        60917,
+        60955,
+        61036,
+        61113
+      ]
+    },
+    "graphics_displays_dump": {
+      "rows_affected": 28,
+      "total_noise_chars": 39840,
+      "avg_noise_chars_per_row": 1423,
+      "sample_ticket_ids": [
+        100735,
+        105737,
+        108020,
+        108431,
+        108669,
+        109554,
+        60648,
+        60713,
+        60735,
+        60803,
+        60804,
+        60859,
+        60931,
+        60936,
+        60953,
+        61006,
+        61087,
+        61328,
+        61336,
+        62076
+      ]
+    },
+    "machine_info_dump": {
+      "rows_affected": 17,
+      "total_noise_chars": 118691,
+      "avg_noise_chars_per_row": 6982,
+      "sample_ticket_ids": [
+        105737,
+        108020,
+        108431,
+        108669,
+        109554,
+        109570,
+        60648,
+        60803,
+        60859,
+        60931,
+        60953,
+        61006,
+        61087,
+        61336,
+        62741,
+        63396,
+        66002
+      ]
+    },
+    "bluetooth_dump": {
+      "rows_affected": 17,
+      "total_noise_chars": 59012,
+      "avg_noise_chars_per_row": 3471,
+      "sample_ticket_ids": [
+        105737,
+        108020,
+        108431,
+        108669,
+        109554,
+        109570,
+        60648,
+        60803,
+        60859,
+        60931,
+        60953,
+        61006,
+        61087,
+        61336,
+        62741,
+        63396,
+        66002
+      ]
+    }
+  },
+  "duplicate_agent_replies": {
+    "potential_duplicates": 19,
+    "top_templates": [
+      {
+        "hash": "0eeffe93f0ce5235",
+        "count": 22,
+        "length": 1608
+      },
+      {
+        "hash": "9ca587e446901840",
+        "count": 15,
+        "length": 283
+      },
+      {
+        "hash": "83a97b31e11351d7",
+        "count": 15,
+        "length": 577
+      },
+      {
+        "hash": "7dc50e182b40f04b",
+        "count": 15,
+        "length": 399
+      },
+      {
+        "hash": "7b4ce3a0939f1136",
+        "count": 14,
+        "length": 686
+      },
+      {
+        "hash": "bd265e0219f841ee",
+        "count": 13,
+        "length": 298
+      },
+      {
+        "hash": "63d14f7725ba6f1f",
+        "count": 7,
+        "length": 1439
+      },
+      {
+        "hash": "bb2861d1a864c642",
+        "count": 6,
+        "length": 501
+      },
+      {
+        "hash": "5a8616ecfd2f4ab0",
+        "count": 6,
+        "length": 298
+      },
+      {
+        "hash": "73f7f42f785c4087",
+        "count": 5,
+        "length": 293
+      }
+    ]
+  }
+}

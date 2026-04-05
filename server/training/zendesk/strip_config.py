@@ -94,6 +94,35 @@ class ForwardedStripConfig:
 
 
 @dataclass(frozen=True)
+class NoiseStripConfig:
+    """Noise pattern stripping (stage-2 pre-pass).
+
+    Removes automated system dumps, reseller boilerplate, and canned responses
+    identified in the noise analysis. Runs after normalize and diagnostics,
+    before signature stripping.
+
+    Patterns match extract_noise_details.py exactly.
+    """
+
+    enabled: bool
+    # Drop patterns (entire message is noise, no training value)
+    drop_canned_cancel: bool
+    drop_eol_boilerplate: bool
+    drop_swb_alert: bool
+    drop_stripe_notif: bool
+    drop_crash_trace: bool
+    drop_paddle_bot: bool
+    drop_paddle_order_fwd: bool
+    # Extract patterns (keep useful content, strip noise)
+    strip_conv_id: bool
+    strip_paddle_forward: bool
+    strip_zendesk_merge: bool
+    # Suffix strips (easy patterns)
+    strip_paddle_footer: bool
+    strip_bing_translate: bool
+
+
+@dataclass(frozen=True)
 class BodyStripConfig:
     schema_version: int
     enabled: bool
@@ -104,6 +133,7 @@ class BodyStripConfig:
     boilerplate: BoilerplateStripConfig
     reply_header: ReplyHeaderStripConfig
     forwarded_strip: ForwardedStripConfig
+    noise: NoiseStripConfig
 
 
 def load_body_strip_config(path: Path) -> BodyStripConfig:
@@ -127,6 +157,7 @@ def load_body_strip_config(path: Path) -> BodyStripConfig:
     boil = _parse_boilerplate(doc.get("boilerplate"), path)
     rh = _parse_reply_header_strip(doc.get("reply_header_strip"), path)
     fwd = _parse_forwarded_strip(doc.get("forwarded_strip"), path)
+    noise = _parse_noise(doc.get("noise"), path)
 
     return BodyStripConfig(
         schema_version=sv,
@@ -138,6 +169,7 @@ def load_body_strip_config(path: Path) -> BodyStripConfig:
         boilerplate=boil,
         reply_header=rh,
         forwarded_strip=fwd,
+        noise=noise,
     )
 
 
@@ -146,14 +178,20 @@ def _parse_signature(doc: object, path: Path) -> SignatureStripConfig:
         raise ProjectionError(f"body strip config {path}: signature must be a mapping")
     en = doc.get("enabled", True)
     if not isinstance(en, bool):
-        raise ProjectionError(f"body strip config {path}: signature.enabled must be a boolean")
+        raise ProjectionError(
+            f"body strip config {path}: signature.enabled must be a boolean"
+        )
     delim = doc.get("delimiter_line", "--")
     if not isinstance(delim, str) or not delim.strip():
-        raise ProjectionError(f"body strip config {path}: signature.delimiter_line must be a non-empty string")
+        raise ProjectionError(
+            f"body strip config {path}: signature.delimiter_line must be a non-empty string"
+        )
 
     min_pre = doc.get("min_prefix_chars", 30)
     if not isinstance(min_pre, int) or min_pre < 0:
-        raise ProjectionError(f"body strip config {path}: signature.min_prefix_chars must be a non-negative integer")
+        raise ProjectionError(
+            f"body strip config {path}: signature.min_prefix_chars must be a non-negative integer"
+        )
 
     frac = doc.get("delimiter_in_last_line_fraction", 0.4)
     if not isinstance(frac, (int, float)) or not (0 < float(frac) <= 1):
@@ -173,11 +211,15 @@ def _parse_signature(doc: object, path: Path) -> SignatureStripConfig:
     elif isinstance(raw_co, list) and all(isinstance(x, str) for x in raw_co):
         co = tuple(raw_co)
     else:
-        raise ProjectionError(f"body strip config {path}: signature.company_line_substrings must be a list of strings")
+        raise ProjectionError(
+            f"body strip config {path}: signature.company_line_substrings must be a list of strings"
+        )
 
     tail_en = doc.get("tail_name_company_enabled", True)
     if not isinstance(tail_en, bool):
-        raise ProjectionError(f"body strip config {path}: signature.tail_name_company_enabled must be a boolean")
+        raise ProjectionError(
+            f"body strip config {path}: signature.tail_name_company_enabled must be a boolean"
+        )
 
     tail_rc = doc.get("tail_regards_comma_company_enabled", True)
     if not isinstance(tail_rc, bool):
@@ -199,11 +241,15 @@ def _parse_signature(doc: object, path: Path) -> SignatureStripConfig:
 
 def _compile_pat(raw: object, field: str, path: Path) -> Pattern[str]:
     if not isinstance(raw, str) or not raw.strip():
-        raise ProjectionError(f"body strip config {path}: {field} must be a non-empty regex string")
+        raise ProjectionError(
+            f"body strip config {path}: {field} must be a non-empty regex string"
+        )
     try:
         return re.compile(raw)
     except re.error as e:
-        raise ProjectionError(f"body strip config {path}: {field} invalid regex: {e}") from e
+        raise ProjectionError(
+            f"body strip config {path}: {field} invalid regex: {e}"
+        ) from e
 
 
 def _parse_pipeline(doc: object, path: Path) -> PipelineConfig:
@@ -212,7 +258,9 @@ def _parse_pipeline(doc: object, path: Path) -> PipelineConfig:
 
     mr = doc.get("max_rounds", 8)
     if not isinstance(mr, int) or mr < 1:
-        raise ProjectionError(f"body strip config {path}: pipeline.max_rounds must be a positive integer")
+        raise ProjectionError(
+            f"body strip config {path}: pipeline.max_rounds must be a positive integer"
+        )
 
     mstar = _compile_pat(
         doc.get("marketing_star_bad_regex", ""),
@@ -226,7 +274,9 @@ def _parse_pipeline(doc: object, path: Path) -> PipelineConfig:
     elif isinstance(ls_raw, list) and all(isinstance(x, str) and x for x in ls_raw):
         ls_mk = tuple(ls_raw)
     else:
-        raise ProjectionError(f"body strip config {path}: pipeline.line_start_markers must be a list of non-empty strings")
+        raise ProjectionError(
+            f"body strip config {path}: pipeline.line_start_markers must be a list of non-empty strings"
+        )
 
     ls_n = doc.get("line_start_in_last_n_lines", 6)
     if not isinstance(ls_n, int) or ls_n < 1:
@@ -240,7 +290,9 @@ def _parse_pipeline(doc: object, path: Path) -> PipelineConfig:
     elif isinstance(sub_raw, list) and all(isinstance(x, str) and x for x in sub_raw):
         sub = tuple(sub_raw)
     else:
-        raise ProjectionError(f"body strip config {path}: pipeline.substring_markers must be a list of non-empty strings")
+        raise ProjectionError(
+            f"body strip config {path}: pipeline.substring_markers must be a list of non-empty strings"
+        )
 
     fsl = doc.get("footer_substring_last_lines", 8)
     if not isinstance(fsl, int) or fsl < 1:
@@ -264,11 +316,15 @@ def _parse_violations(doc: object, path: Path) -> ViolationsConfig:
 
     ts = doc.get("tail_lines_salutation", 12)
     if not isinstance(ts, int) or ts < 1:
-        raise ProjectionError(f"body strip config {path}: violations.tail_lines_salutation must be a positive integer")
+        raise ProjectionError(
+            f"body strip config {path}: violations.tail_lines_salutation must be a positive integer"
+        )
 
     tf = doc.get("tail_lines_footer", 8)
     if not isinstance(tf, int) or tf < 1:
-        raise ProjectionError(f"body strip config {path}: violations.tail_lines_footer must be a positive integer")
+        raise ProjectionError(
+            f"body strip config {path}: violations.tail_lines_footer must be a positive integer"
+        )
 
     bad = _compile_pat(
         doc.get("bad_star_marketing_regex", ""),
@@ -328,16 +384,22 @@ def _parse_diagnostics(raw: object, path: Path) -> DiagnosticsStripConfig:
             drop_ticket_if_detected=True,
         )
     if not isinstance(raw, dict):
-        raise ProjectionError(f"body strip config {path}: diagnostics must be a mapping or omitted")
+        raise ProjectionError(
+            f"body strip config {path}: diagnostics must be a mapping or omitted"
+        )
 
     en = raw.get("enabled", True)
     if not isinstance(en, bool):
-        raise ProjectionError(f"body strip config {path}: diagnostics.enabled must be a boolean")
+        raise ProjectionError(
+            f"body strip config {path}: diagnostics.enabled must be a boolean"
+        )
 
     def _bool(key: str, default: bool = True) -> bool:
         v = raw.get(key, default)
         if not isinstance(v, bool):
-            raise ProjectionError(f"body strip config {path}: diagnostics.{key} must be a boolean")
+            raise ProjectionError(
+                f"body strip config {path}: diagnostics.{key} must be a boolean"
+            )
         return v
 
     drop_td = raw.get("drop_ticket_if_detected", True)
@@ -357,6 +419,7 @@ def _parse_diagnostics(raw: object, path: Path) -> DiagnosticsStripConfig:
         drop_ticket_if_detected=drop_td,
     )
 
+
 def _parse_boilerplate(raw: object, path: Path) -> BoilerplateStripConfig:
     """Missing key → strip follow-up opener on (see zendesk_body_strip.yaml)."""
     if raw is None:
@@ -366,13 +429,19 @@ def _parse_boilerplate(raw: object, path: Path) -> BoilerplateStripConfig:
             reply_above_max_lines_below=12,
         )
     if not isinstance(raw, dict):
-        raise ProjectionError(f"body strip config {path}: boilerplate must be a mapping or omitted")
+        raise ProjectionError(
+            f"body strip config {path}: boilerplate must be a mapping or omitted"
+        )
     v = raw.get("strip_followup_opener", True)
     if not isinstance(v, bool):
-        raise ProjectionError(f"body strip config {path}: boilerplate.strip_followup_opener must be a boolean")
+        raise ProjectionError(
+            f"body strip config {path}: boilerplate.strip_followup_opener must be a boolean"
+        )
     ra = raw.get("strip_reply_above_delimiter", True)
     if not isinstance(ra, bool):
-        raise ProjectionError(f"body strip config {path}: boilerplate.strip_reply_above_delimiter must be a boolean")
+        raise ProjectionError(
+            f"body strip config {path}: boilerplate.strip_reply_above_delimiter must be a boolean"
+        )
     mlb = raw.get("reply_above_max_lines_below", 12)
     if not isinstance(mlb, int) or mlb < 0:
         raise ProjectionError(
@@ -390,11 +459,15 @@ def _parse_reply_header_strip(raw: object, path: Path) -> ReplyHeaderStripConfig
     if raw is None:
         return ReplyHeaderStripConfig(enabled=False, max_rounds=12, patterns=())
     if not isinstance(raw, dict):
-        raise ProjectionError(f"body strip config {path}: reply_header_strip must be a mapping or omitted")
+        raise ProjectionError(
+            f"body strip config {path}: reply_header_strip must be a mapping or omitted"
+        )
 
     en = raw.get("enabled", True)
     if not isinstance(en, bool):
-        raise ProjectionError(f"body strip config {path}: reply_header_strip.enabled must be a boolean")
+        raise ProjectionError(
+            f"body strip config {path}: reply_header_strip.enabled must be a boolean"
+        )
 
     mr = raw.get("max_rounds", 12)
     if not isinstance(mr, int) or mr < 1:
@@ -406,16 +479,22 @@ def _parse_reply_header_strip(raw: object, path: Path) -> ReplyHeaderStripConfig
     if plist is None:
         return ReplyHeaderStripConfig(enabled=en, max_rounds=mr, patterns=())
     if not isinstance(plist, list):
-        raise ProjectionError(f"body strip config {path}: reply_header_strip.patterns must be a list or omitted")
+        raise ProjectionError(
+            f"body strip config {path}: reply_header_strip.patterns must be a list or omitted"
+        )
 
     out: list[tuple[str, Pattern[str]]] = []
     for i, p in enumerate(plist):
         if not isinstance(p, dict):
-            raise ProjectionError(f"body strip config {path}: reply_header_strip.patterns[{i}] must be a mapping")
+            raise ProjectionError(
+                f"body strip config {path}: reply_header_strip.patterns[{i}] must be a mapping"
+            )
         pid = p.get("id")
         raws = p.get("regex")
         if not isinstance(pid, str) or not pid.strip():
-            raise ProjectionError(f"body strip config {path}: reply_header_strip.patterns[{i}].id must be a non-empty string")
+            raise ProjectionError(
+                f"body strip config {path}: reply_header_strip.patterns[{i}].id must be a non-empty string"
+            )
         pat = _compile_pat(raws, f"reply_header_strip.patterns[{i}].regex", path)
         out.append((pid.strip(), pat))
 
@@ -427,11 +506,15 @@ def _parse_forwarded_strip(raw: object, path: Path) -> ForwardedStripConfig:
     if raw is None:
         return ForwardedStripConfig(enabled=False, max_rounds=4)
     if not isinstance(raw, dict):
-        raise ProjectionError(f"body strip config {path}: forwarded_strip must be a mapping or omitted")
+        raise ProjectionError(
+            f"body strip config {path}: forwarded_strip must be a mapping or omitted"
+        )
 
     en = raw.get("enabled", True)
     if not isinstance(en, bool):
-        raise ProjectionError(f"body strip config {path}: forwarded_strip.enabled must be a boolean")
+        raise ProjectionError(
+            f"body strip config {path}: forwarded_strip.enabled must be a boolean"
+        )
 
     mr = raw.get("max_rounds", 4)
     if not isinstance(mr, int) or mr < 1:
@@ -441,3 +524,56 @@ def _parse_forwarded_strip(raw: object, path: Path) -> ForwardedStripConfig:
 
     return ForwardedStripConfig(enabled=en, max_rounds=mr)
 
+
+def _parse_noise(raw: object, path: Path) -> NoiseStripConfig:
+    """Missing section → all noise stripping disabled (see zendesk_body_strip.yaml)."""
+    if raw is None:
+        return NoiseStripConfig(
+            enabled=False,
+            drop_canned_cancel=False,
+            drop_eol_boilerplate=False,
+            drop_swb_alert=False,
+            drop_stripe_notif=False,
+            drop_crash_trace=False,
+            drop_paddle_bot=False,
+            drop_paddle_order_fwd=False,
+            strip_conv_id=False,
+            strip_paddle_forward=False,
+            strip_zendesk_merge=False,
+            strip_paddle_footer=False,
+            strip_bing_translate=False,
+        )
+    if not isinstance(raw, dict):
+        raise ProjectionError(
+            f"body strip config {path}: noise must be a mapping or omitted"
+        )
+
+    en = raw.get("enabled", True)
+    if not isinstance(en, bool):
+        raise ProjectionError(
+            f"body strip config {path}: noise.enabled must be a boolean"
+        )
+
+    def _bool(key: str, default: bool = True) -> bool:
+        v = raw.get(key, default)
+        if not isinstance(v, bool):
+            raise ProjectionError(
+                f"body strip config {path}: noise.{key} must be a boolean"
+            )
+        return v
+
+    return NoiseStripConfig(
+        enabled=en,
+        drop_canned_cancel=_bool("drop_canned_cancel", True),
+        drop_eol_boilerplate=_bool("drop_eol_boilerplate", True),
+        drop_swb_alert=_bool("drop_swb_alert", True),
+        drop_stripe_notif=_bool("drop_stripe_notif", True),
+        drop_crash_trace=_bool("drop_crash_trace", True),
+        drop_paddle_bot=_bool("drop_paddle_bot", True),
+        drop_paddle_order_fwd=_bool("drop_paddle_order_fwd", True),
+        strip_conv_id=_bool("strip_conv_id", True),
+        strip_paddle_forward=_bool("strip_paddle_forward", True),
+        strip_zendesk_merge=_bool("strip_zendesk_merge", True),
+        strip_paddle_footer=_bool("strip_paddle_footer", True),
+        strip_bing_translate=_bool("strip_bing_translate", True),
+    )

@@ -1,4 +1,4 @@
-<!-- Context: project-intelligence/technical | Priority: critical | Version: 2.0 | Updated: 2026-04-05 -->
+<!-- Context: project-intelligence/technical | Priority: critical | Version: 2.1 | Updated: 2026-04-07 -->
 
 # Technical Domain
 
@@ -84,6 +84,17 @@ data/
 
 See `decisions-log.md` for full decision history with alternatives.
 
+## Naming Conventions
+
+| Type | Convention | Example |
+|------|-----------|---------|
+| Files | snake_case | data_processor.py |
+| Modules | lowercase with underscores | training.data |
+| Classes | PascalCase | DataProcessor |
+| Functions | snake_case | process_data |
+| Variables | snake_case | user_data |
+| Constants | UPPER_SNAKE_CASE | MAX_TOKENS |
+
 ## Integration Points
 
 | System | Purpose | Protocol | Direction |
@@ -130,6 +141,14 @@ Monitoring: Logging via stdout/stderr, basic metrics collection
 - [ ] Be able to set up local development environment with venv
 - [ ] Know how to run tests (`pytest training/tests/`)
 - [ ] Understand the data flow from raw tickets to SFT format
+
+## 📂 Codebase References
+
+**Implementation**: `server/training/` - Core Python package with data processing logic
+**Config**: `server/requirements.txt` - Python dependencies
+**Scripts**: `server/*.zsh` - Pipeline orchestration scripts
+**Data**: `data/datasets/`, `data/experiments/` - Dataset storage and training outputs
+**Tests**: `server/training/tests/` - Unit and integration tests
 
 ## Related Files
 

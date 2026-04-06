@@ -13,29 +13,33 @@
 ## Project Identity
 
 ```
-Project Name: [Name]
-Tagline: [One-line description]
-Problem Statement: [What problem are we solving?]
-Solution: [How we're solving it]
+Project Name: support-trainer
+Tagline: help support staff answer tickets by auto-answering for them as drafts for human review
+Problem Statement: A high proportion of tickets are repedtive. We are seeking to automate some of the day to day workflow of answering questions
+Solution: Training an LLM on past ticket questions and responses
 ```
 
 ## Target Users
 
-| User Segment | Who They Are | What They Need | Pain Points |
-|--------------|--------------|----------------|-------------|
-| [Primary] | [Description] | [Their needs] | [Their frustrations] |
-| [Secondary] | [Description] | [Their needs] | [Their frustrations] |
+| User Segment  | Who They Are                                        | What They Need                                                              | Pain Points                    |
+|---------------|-----------------------------------------------------|-----------------------------------------------------------------------------|--------------------------------|
+| Support Staff | Me. The person who has to answer tickets, most days | Anything to speed up the process                                            | Repeating myself, again and again |
+| Users         | People who have bought shinywhitebox products       | Being able to get answers to their questions in a timely manner | Waiting days for me to respond |
 
 ## Value Proposition
 
 **For Users**:
-- [Key benefit 1]
-- [Key benefit 2]
-- [Key benefit 3]
+- Staff
+  - Less "grind"
+  - Quicker turnaround, quicker to get on to some other real work
+  - Reducing the feeling of resentment towards users... for asking questions.
+- Users
+  - Getting answers quicker
+  - Feeling like they are heard, quicker
 
 **For Business**:
-- [Key value 1]
-- [Key value 2]
+- Less user churn due to frustration
+- Happier support stagg
 
 ## Success Metrics
 
@@ -63,9 +67,9 @@ Market Position: [Where we fit in the market]
 
 ## Roadmap Context
 
-**Current Focus**: [What we're working on now]
-**Next Milestone**: [Upcoming goal]
-**Long-term Vision**: [Where this is heading]
+**Current Focus**: Trying to get **any** model trained to an extent that it can answer basic questions without a) saying stupid crap or b) saying **wrong** things, making things up. 
+**Next Milestone**: Figure out how to turn this into a service that is integrated with Zendesk 
+**Long-term Vision**: Hands off "auto drafts" of **some** tickets, where the model can determine, with acccuracy, that it has a reasonable answer.
 
 ## Business Constraints
 

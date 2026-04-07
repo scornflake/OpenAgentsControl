@@ -120,6 +120,9 @@ class NoiseStripConfig:
     # Suffix strips (easy patterns)
     strip_paddle_footer: bool
     strip_bing_translate: bool
+    # New patterns for email headers and Paddle metadata
+    strip_email_headers: bool
+    strip_paddle_metadata: bool
 
 
 @dataclass(frozen=True)
@@ -542,6 +545,8 @@ def _parse_noise(raw: object, path: Path) -> NoiseStripConfig:
             strip_zendesk_merge=False,
             strip_paddle_footer=False,
             strip_bing_translate=False,
+            strip_email_headers=False,
+            strip_paddle_metadata=False,
         )
     if not isinstance(raw, dict):
         raise ProjectionError(
@@ -576,4 +581,6 @@ def _parse_noise(raw: object, path: Path) -> NoiseStripConfig:
         strip_zendesk_merge=_bool("strip_zendesk_merge", True),
         strip_paddle_footer=_bool("strip_paddle_footer", True),
         strip_bing_translate=_bool("strip_bing_translate", True),
+        strip_email_headers=_bool("strip_email_headers", True),
+        strip_paddle_metadata=_bool("strip_paddle_metadata", True),
     )

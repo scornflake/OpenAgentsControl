@@ -3,7 +3,7 @@ schema_version: 2
 
 approach: summarize
 
-experiment: openai-4o-summarised
+experiment: openai-4o-summarized
 
 provider: openai_compat
 

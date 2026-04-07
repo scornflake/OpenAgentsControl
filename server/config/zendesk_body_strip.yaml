@@ -50,6 +50,9 @@ noise:
   # Suffix strips (easy patterns)
   strip_paddle_footer: true
   strip_bing_translate: true
+  # New patterns for email headers and Paddle metadata
+  strip_email_headers: true
+  strip_paddle_metadata: true
 
 # After diagnostics: remove Zendesk web-form follow-up line at start of body.
 # strip_reply_above_delimiter: first whole-line "##- Please type…" / "-- Please reply…" — drops all text

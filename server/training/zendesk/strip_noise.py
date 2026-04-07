@@ -122,7 +122,99 @@ def find_stripe_notif(content: str) -> tuple[int, int, str] | None:
     return None
 
 
+def find_email_headers(content: str) -> tuple[int, int, str] | None:
+    """Detect email header blocks (From, To, Date, Received) at start of content.
+
+    Matches consecutive header lines that appear at the beginning of
+    forwarded emails or Zendesk ticket exports. Does NOT match Subject
+    as a standalone header (Subject provides context).
+    """
+    # Pattern: From: line followed by other headers (allowing blank lines between)
+    # The key is that we need From: plus at least one of To:/Date:/Received:
+    header_line = r"(?:To|Date|Received|Subject|Cc|Bcc)\s*:[^\n]*"
+
+    # Pattern 1: Header block at start of content
+    # From: line, then optional blank lines, then other headers, then blank line
+    pattern_start = (
+        r"^From\s*:[^\n]*\n(?:[ \t]*\n)*(?:" + header_line + r"\n(?:[ \t]*\n)*)+\n"
+    )
+    m = re.match(pattern_start, content, re.MULTILINE)
+    if m:
+        return m.start(), m.end(), "email_headers"
+
+    # Pattern 2: Header block in middle of content
+    pattern_mid = (
+        r"\nFrom\s*:[^\n]*\n(?:[ \t]*\n)*(?:" + header_line + r"\n(?:[ \t]*\n)*)+\n"
+    )
+    m = re.search(pattern_mid, content)
+    if m:
+        return m.start(), m.end(), "email_headers"
+
+    return None
+
+
+def find_paddle_metadata(content: str) -> tuple[int, int, str] | None:
+    """Detect Paddle metadata blocks (Buyer email, Order number, Product name).
+
+    These are often left behind after conv_id or paddle_forward extraction.
+    """
+    # Look for any of the Paddle metadata patterns
+    patterns = [
+        r"Buyer email:\s*\S+@\S+",
+        r"Order number:\s*\d+",
+        r"Product name:\s*[^\n]+",
+    ]
+
+    # First, find any metadata pattern
+    first_match = None
+    for pattern in patterns:
+        m = re.search(pattern, content)
+        if m:
+            first_match = m
+            break
+
+    if not first_match:
+        return None
+
+    # Find the block containing all adjacent metadata
+    # Start from the beginning of the metadata block (look for separator before)
+    block_start = first_match.start()
+    pre_content = content[:block_start]
+
+    # Look backwards for a separator (--, ---, or double newline)
+    for sep_pattern in [r"--\s*$", r"---\s*$", r"\n\n\s*$"]:
+        sep_match = re.search(sep_pattern, pre_content, re.MULTILINE)
+        if sep_match:
+            candidate_start = sep_match.end()
+            # Verify this is reasonable (within 200 chars)
+            if block_start - candidate_start < 200:
+                block_start = candidate_start
+                break
+
+    # Find the end of the metadata block
+    block_end = first_match.end()
+    remaining = content[block_end:]
+
+    for line in remaining.split("\n"):
+        line_stripped = line.strip()
+        if not line_stripped:
+            block_end += 1  # Include the newline
+            continue
+        # Check if this line is metadata
+        if any(re.search(p, line_stripped) for p in patterns):
+            block_end += len(line) + 1
+        elif line_stripped in ("--", "---"):
+            block_end += len(line) + 1
+            break  # Stop at separator
+        else:
+            break  # Not metadata, stop
+
+    return block_start, block_end, "paddle_metadata"
+
+
 DETECTORS = [
+    find_email_headers,  # Must be early to catch header blocks
+    find_paddle_metadata,  # Catch leftover Paddle metadata
     find_swb_alert,
     find_crash_trace,
     find_paddle_bot,
@@ -464,6 +556,22 @@ def strip_noise(
             # Strip from match to end
             cur = cur[:match_start].rstrip()
             events.append(("noise", "bing_translate"))
+            continue
+
+        # ── email header stripping ──
+        if category == "email_headers" and cfg.strip_email_headers:
+            # Strip the header block, keep content after
+            cur = cur[:match_start] + cur[match_end:]
+            cur = cur.lstrip("\n")
+            events.append(("noise", "email_headers"))
+            continue
+
+        # ── paddle metadata stripping ──
+        if category == "paddle_metadata" and cfg.strip_paddle_metadata:
+            # Strip the metadata block, keep content before and after
+            cur = cur[:match_start] + cur[match_end:]
+            cur = cur.strip()
+            events.append(("noise", "paddle_metadata"))
             continue
 
     return cur, events

@@ -1,6 +1,11 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "default_agent": "build",
+  "share": "auto",
+  "server": {
+    "port": 4096,
+    "hostname": "0.0.0.0"
+  },
+  "default_agent": "OpenAgent",
   "agent": {
     "plan": {
       "mode": "primary",
@@ -79,5 +84,5 @@
         }
       }
     }
-   }
+  }
 }

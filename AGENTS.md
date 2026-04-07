@@ -19,3 +19,10 @@
 - No backwards compatibility for obsolete paths/flags; update scripts/docs together
 - Tests use unittest, run from `server/` or with PYTHONPATH set
 - Concise code: short functions, early returns, minimal abstraction until second use case
+
+## WSL2 (critical)
+
+- **All shell commands must run inside WSL2** — never PowerShell or cmd
+- Path mapping: `d:\Development\ai\support-trainer` → `/mnt/d/Development/ai/support-trainer`
+- VENV_DIR redirects venv to native ext4 filesystem for performance
+- Run `./validate-wsl.zsh` if environment seems broken

@@ -1,0 +1,32 @@
+[
+  {
+    "ticket_id": 100039,
+    "field": "ticket.description",
+    "content": "From: Ivanna Zita <\nivanna41@gmail.com\n>\n\nDate: Thu, Aug 3, 2023 at 3:05\u202fPM\n\nSubject: .8.2023\n\nTo: <\nzitaied@telus.net\n>\n\n\n Virus-free.\nwww.avg.com\n (\n)",
+    "headers_found": [
+      "From: Ivanna Zita <\nivanna41@gmail.com\n>",
+      "Date: Thu, Aug 3, 2023 at 3:05\u202fPM",
+      "To: <\nzitaied@telus.net\n>"
+    ]
+  },
+  {
+    "ticket_id": 100126,
+    "field": "comments[4].body",
+    "content": "Hi Neil,\n\nThe file was uploaded using \u2018The SEAC Naul\u2019 Dropbox account or tech@tseac.ie\n\nMany thanks!\n\nShane\n\nFrom: Neil Clayton (shinywhitebox) \n\nDate: Monday, 28 August 2023 at 20:15\nTo: Tech \n\nSubject: Neil Clayton has updated \"No Audio Playback Output on MacOS Ventura\"\n\n\nNeil Clayton (shinywhitebox)\n\nAug 29, 2023, 7:15\u202fAM GMT 12\nHi - what is your dropbox name please? I need to differentiate the files between support requests...  (I don't see a file with 'shane' in the name)",
+    "headers_found": [
+      "From: Neil Clayton (shinywhitebox) ",
+      "Date: Monday, 28 August 2023 at 20:15\nTo: Tech ",
+      "To: Tech "
+    ]
+  },
+  {
+    "ticket_id": 100670,
+    "field": "ticket.description",
+    "content": "Hello there\n\n\u00a0\n\nI just purchased IshowU Instant advanced features and installed a new download\nof Ishowu Instant but the software is not recognising my new licence key or my\nemail (info@rids.co.uk [info@rids.co.uk]).\u00a0 I have been using IshowU instant for\nsome years and so I am sure I must be in your records somewhere.\u00a0 I had not, to\ndate, tried to install the advanced features.\n\n\u00a0\n\nSadly, when I downloaded the new copy of Ishowu instant today, I allowed it to\noverwrite my old copy and so I can\u2019t use the package.\n\n\u00a0\n\nPlease can you help?\n\n\u00a0\n\nBest wishes\n\n\u00a0\n\nRichard\n\n\u00a0\n\nFrom: \"shinywhitebox ltd (via Paddle.com)\" <help@paddle.com>\nDate: Tuesday, 29 August 2023 at 17:06\nTo: <info@rids.co.uk>\nSubject: Your iShowU Instant Advanced Features order\n\n\u00a0\n\n[https://paddle.s3.amazonaws.com/vendors/email/logo/11223/YD03FTOpRnSzPUlfHjeQ_swb.png]\n\n\n\n\u00a0\n\n[https://paddle.s3.amazonaws.com/user/11223/mYjFZAh7Qa2WnKa0vxVT_icon_with_shadow.png]\n\niShowU Instant Advanced Features\n\nshinywhitebox ltd\n\n\u00a0\n\n\n\n\u00a0\n\nLic",
+    "headers_found": [
+      "From: \"shinywhitebox ltd (via Paddle.com)\" <help@paddle.com>\nDate: Tuesday, 29 August 2023 at 17:06\nTo: <info@rids.co.uk>\nSubject: Your iShowU Instant Advanced Features order",
+      "Date: Tuesday, 29 August 2023 at 17:06\nTo: <info@rids.co.uk>\nSubject: Your iShowU Instant Advanced Features order",
+      "To: <info@rids.co.uk>\nSubject: Your iShowU Instant Advanced Features order"
+    ]
+  }
+]
